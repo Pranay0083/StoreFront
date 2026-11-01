@@ -62,6 +62,16 @@ describe('ProductQueryBuilder', () => {
     expect(new ProductQueryBuilder().sortBy(undefined, 'rating').build().sort).toEqual({ rating: -1, _id: -1 });
   });
 
+  it('ranks text matches by relevance only when asked and only for text queries', () => {
+    const ranked = new ProductQueryBuilder().matchingText('cotton tee').sortBy(undefined, 'rating').rankByRelevance();
+    expect(ranked.build().sort).toEqual({ score: { $meta: 'textScore' }, _id: 1 });
+    expect(new ProductQueryBuilder().sortBy(undefined, 'rating').rankByRelevance().build().sort).toEqual({ rating: -1, _id: -1 });
+    expect(new ProductQueryBuilder().matchingText('tee').sortBy('price-asc').rankByRelevance(false).build().sort).toEqual({
+      price: 1,
+      _id: 1,
+    });
+  });
+
   it('continues after a keyset cursor without skipping, keeping totals unfiltered', () => {
     const id = new Types.ObjectId();
     const cursor = encodeCursor('price-asc', { _id: id, price: 2_000, createdAt: new Date(), rating: 4 });

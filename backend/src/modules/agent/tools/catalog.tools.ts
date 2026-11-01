@@ -50,6 +50,7 @@ export class SearchProductsTool extends AgentTool<typeof SearchSchema> {
         .featuredOnly(args.featured === true)
         .matchingText(args.query)
         .sortBy(args.sort, 'rating')
+        .rankByRelevance(!args.sort)
         .take(limit),
     );
     if (!items.length && args.query) {

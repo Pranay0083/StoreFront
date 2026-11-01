@@ -7,7 +7,7 @@ export interface ProductQuery {
   filter: FilterQuery<ProductRecord>;
   /** The filter without the keyset condition, for totals. */
   countFilter: FilterQuery<ProductRecord>;
-  sort: Record<string, SortOrder>;
+  sort: Record<string, SortOrder | { $meta: 'textScore' }>;
   skip: number;
   limit: number;
 }
@@ -24,6 +24,7 @@ const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export class ProductQueryBuilder {
   private readonly filter: FilterQuery<ProductRecord> = {};
   private sortName: ProductSort = 'newest';
+  private relevance = false;
   private cursorFilter?: FilterQuery<ProductRecord>;
   private skipCount = 0;
   private limitCount = 24;
@@ -77,6 +78,12 @@ export class ProductQueryBuilder {
     return this;
   }
 
+  /** Ranks text matches by how well they match instead of by the sort; not for keyset-paginated lists. */
+  rankByRelevance(enabled = true): this {
+    this.relevance = enabled;
+    return this;
+  }
+
   get sort(): ProductSort {
     return this.sortName;
   }
@@ -104,6 +111,8 @@ export class ProductQueryBuilder {
   build(): ProductQuery {
     const countFilter = { ...this.filter };
     const filter = this.cursorFilter ? { ...countFilter, $and: [this.cursorFilter] } : countFilter;
-    return { filter, countFilter, sort: sortSpec(this.sortName), skip: this.skipCount, limit: this.limitCount };
+    const sort =
+      this.relevance && '$text' in this.filter ? { score: { $meta: 'textScore' as const }, _id: 1 as const } : sortSpec(this.sortName);
+    return { filter, countFilter, sort, skip: this.skipCount, limit: this.limitCount };
   }
 }
