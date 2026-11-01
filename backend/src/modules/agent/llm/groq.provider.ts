@@ -28,6 +28,42 @@ function toGroqMessages(system: string, messages: LLMMessage[]): ChatCompletionM
 const stopReason = (finish: string | null | undefined, hasTools: boolean): LLMStopReason =>
   hasTools || finish === 'tool_calls' ? 'tool_use' : finish === 'length' ? 'max_tokens' : 'end';
 
+/** Groq's 400 when it rejects the model's tool call for not matching the tool's schema. */
+export const isRejectedToolCall = (err: unknown) => (err as { error?: { code?: string } } | null)?.error?.code === 'tool_use_failed';
+
+/**
+ * Groq validates tool arguments itself and fails the whole completion when the model gets one wrong
+ * (say `limit: 10` where the schema allows 8). Hand the rejected call back as an ordinary tool call
+ * instead: the tool registry validates it, returns the problem to the model as a tool error, and
+ * the model corrects itself rather than the customer seeing "the assistant is unavailable".
+ */
+export function recoverRejectedToolCalls(err: unknown, model: string): LLMResponse | null {
+  if (!isRejectedToolCall(err)) return null;
+  let generated: unknown;
+  try {
+    generated = JSON.parse((err as { error: { failed_generation?: string } }).error.failed_generation ?? '');
+  } catch {
+    return null;
+  }
+  const calls = (Array.isArray(generated) ? generated : [generated]).filter(
+    (c): c is { name: string; arguments?: unknown } => typeof (c as { name?: unknown } | null)?.name === 'string',
+  );
+  if (!calls.length) return null;
+  const batch = Date.now().toString(36);
+  return {
+    content: '',
+    toolCalls: calls.map((c, i) => ({
+      id: `rejected_${batch}_${i}`,
+      name: c.name,
+      arguments: typeof c.arguments === 'string' ? c.arguments : JSON.stringify(c.arguments ?? {}),
+    })),
+    stopReason: 'tool_use',
+    // Groq does not report usage for a rejected generation.
+    usage: { inputTokens: 0, outputTokens: 0 },
+    model,
+  };
+}
+
 /** Adapter for Groq's OpenAI-compatible chat completions API. */
 export class GroqProvider implements LLMProvider {
   readonly name = 'groq';
@@ -42,6 +78,16 @@ export class GroqProvider implements LLMProvider {
   }
 
   async generate(request: LLMRequest, options: GenerateOptions = {}): Promise<LLMResponse> {
+    try {
+      return await this.complete(request, options);
+    } catch (err) {
+      const recovered = recoverRejectedToolCalls(err, this.model);
+      if (recovered) return recovered;
+      throw err;
+    }
+  }
+
+  private async complete(request: LLMRequest, options: GenerateOptions): Promise<LLMResponse> {
     const body = {
       model: this.model,
       messages: toGroqMessages(request.system, request.messages),

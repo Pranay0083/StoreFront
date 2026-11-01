@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import type Groq from 'groq-sdk';
 import { toAnthropicMessages } from './anthropic.provider';
+import { GroqProvider } from './groq.provider';
 import { LLMProviderFactory } from './llm-provider.factory';
 import type { LLMProvider, LLMRequest, LLMResponse } from './llm.types';
 import { ModelPricing } from './model-pricing';
@@ -42,6 +44,33 @@ describe('toAnthropicMessages', () => {
         { type: 'tool_use', id: 't3', name: 'c', input: { x: 1 } },
       ],
     });
+  });
+});
+
+describe('GroqProvider', () => {
+  const rejected = (failedGeneration: string) =>
+    Object.assign(new Error('Tool call validation failed'), {
+      status: 400,
+      error: { code: 'tool_use_failed', failed_generation: failedGeneration },
+    });
+  const groqThatThrows = (err: unknown) =>
+    new GroqProvider('key', 'openai/gpt-oss-120b', {
+      chat: { completions: { create: vi.fn().mockRejectedValue(err) } },
+    } as unknown as Groq);
+  const request: LLMRequest = { system: '', messages: [{ role: 'user', content: 'tees' }], tools: [], maxTokens: 100 };
+
+  it('turns a tool call Groq rejected for its schema into a normal call the registry can validate', async () => {
+    const provider = groqThatThrows(rejected('{"name": "search_products", "arguments": {"query": "tee", "limit": 10}}'));
+    const res = await provider.generate(request);
+    expect(res.stopReason).toBe('tool_use');
+    expect(res.toolCalls).toEqual([
+      { id: expect.stringMatching(/^rejected_/), name: 'search_products', arguments: '{"query":"tee","limit":10}' },
+    ]);
+  });
+
+  it('still throws other errors and rejections it cannot parse', async () => {
+    await expect(groqThatThrows(rejected('not json')).generate(request)).rejects.toThrow('Tool call validation failed');
+    await expect(groqThatThrows(Object.assign(new Error('bad key'), { status: 401 })).generate(request)).rejects.toThrow('bad key');
   });
 });
 
