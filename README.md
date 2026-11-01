@@ -39,7 +39,8 @@ without them the same code runs on in-memory implementations.
   - Groq and Claude adapters behind an `LLMProvider` interface.
   - Streaming over SSE.
   - Prompt-injection defences, with confirm-before-write actions.
-  - Token cost tracking and a graded eval suite.
+  - Token cost tracking.
+  - A 34-scenario eval suite that confirms actions end to end and checks the database, run against several models ([agent evals](docs/agent-evals.md)).
 - **Growth and back office.**
   - Feature flags and A/B experiments with a two-proportion z-test.
   - Frequently-bought-together recommendations mined with association rules.
@@ -359,7 +360,7 @@ capacity. Methodology is in [docs/performance.md](docs/performance.md).
 | Property-based | fast-check: the optimizer equals brute force on random carts, is never worse than greedy, and allocations sum exactly | `npm test -w backend` |
 | Concurrency | 50 parallel checkouts for 1 unit, verify vs webhook races, 20 checkouts on a 5-use promotion | `npm test -w backend` |
 | Real infrastructure | BullMQ, Redis stores, pub/sub and Meilisearch against containers (skipped cleanly without them) | `TEST_REDIS_URL=… TEST_MEILI_URL=… npm test -w backend` |
-| Agent evals | Graded scenarios with scripted models and negative controls; optional live scorecard | `npm test`, `npm run eval:agent -w backend` |
+| Agent evals | 34 scenarios (multi-turn, confirmed actions, safety) graded on tool use, outcome, grounding and database state; scripted references and negative controls in CI, live runs across models ([scorecard](docs/evals/scorecard.md)) | `npm test`, `npm run eval:agent -w backend` |
 | End-to-end | Playwright in Chromium: bundle offer → cart discount → demo pay → live order update; promo rejection; CSRF; admin simulator | `npm run e2e:build -w frontend && npm run e2e -w frontend` |
 | Lighthouse CI | Budgets on the home and product pages | `npm run lhci -w frontend` |
 | Load | k6: browse, search, pricing, hot-SKU spike, webhook burst, soak, plus a correctness verifier | `npm run loadtest:up`, then e.g. `npm run loadtest:checkout` |
@@ -403,7 +404,7 @@ docs/                    architecture, ADRs, performance and the detailed guides
 - [Orders, payments and pricing](docs/orders-and-payments.md): lifecycle, guarantees, refund saga, webhooks, indexes, going live with Razorpay
 - [Platform infrastructure and growth tooling](docs/platform.md): jobs, caches, search, observability, flags, recommendations, realtime, imports
 - [Security model](docs/security.md)
-- [Shopping assistant](docs/assistant.md)
+- [Shopping assistant](docs/assistant.md) and its [evals](docs/agent-evals.md)
 - [Storefront rendering](docs/frontend.md)
 - [Performance and load testing](docs/performance.md)
 - [Deployment and scripts](docs/deployment.md)
