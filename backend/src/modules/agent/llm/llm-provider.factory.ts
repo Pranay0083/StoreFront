@@ -13,7 +13,8 @@ export class LLMProviderFactory {
     return provider ? new ResilientLLMProvider(provider) : null;
   }
 
-  private static vendor(config: LLMProviderConfig): LLMProvider | null {
+  /** The bare vendor adapter, without retry or circuit breaking (the eval runner paces calls itself). */
+  static vendor(config: LLMProviderConfig): LLMProvider | null {
     const choice = config.LLM_PROVIDER === 'auto' ? (config.ANTHROPIC_API_KEY ? 'anthropic' : 'groq') : config.LLM_PROVIDER;
     if (choice === 'anthropic')
       return config.ANTHROPIC_API_KEY ? new AnthropicProvider(config.ANTHROPIC_API_KEY, config.ANTHROPIC_MODEL) : null;
