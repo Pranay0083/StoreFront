@@ -16,6 +16,14 @@ function parameters(tool: AgentTool): Record<string, unknown> {
 const isPendingAction = (v: unknown): v is PendingActionView =>
   !!v && typeof v === 'object' && typeof (v as PendingActionView).id === 'string' && typeof (v as PendingActionView).type === 'string';
 
+/** Models sometimes pad arguments (" L" for size L); trim every string before validating. */
+const trimStrings = (value: unknown): unknown => {
+  if (typeof value === 'string') return value.trim();
+  if (Array.isArray(value)) return value.map(trimStrings);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, trimStrings(v)]));
+  return value;
+};
+
 /** Single source of tool definitions for the chat agent and the MCP server. */
 export class ToolRegistry {
   private readonly tools = new Map<string, AgentTool>();
@@ -56,7 +64,7 @@ export class ToolRegistry {
         return { ok: false, result: { error: 'Tool arguments were not valid JSON' } };
       }
     }
-    const parsed = tool.schema.safeParse(input ?? {});
+    const parsed = tool.schema.safeParse(trimStrings(input ?? {}));
     if (!parsed.success) {
       return {
         ok: false,

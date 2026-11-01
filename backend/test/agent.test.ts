@@ -18,6 +18,8 @@ describe('tool registry', () => {
       count: 1,
       products: [expect.objectContaining({ title: 'Silk Slip Dress', url: '/products/silk-slip-dress' })],
     });
+    // Models sometimes pad arguments; " Women " still matches the category.
+    expect((await tools.execute('search_products', { category: ' Women ' }, guest)).result).toMatchObject({ count: 1 });
     const fallback = await tools.execute('search_products', '{"query":"oxf"}', guest);
     expect(fallback.result).toMatchObject({ count: 1, products: [expect.objectContaining({ title: 'Oxford Shirt' })] });
   });
