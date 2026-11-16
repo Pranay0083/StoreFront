@@ -146,10 +146,10 @@ export class CustomerSegmentCondition extends Condition {
   }
 }
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 const storeClock = new Intl.DateTimeFormat('en-US', {
   timeZone: STORE_TIME_ZONE,
-  weekday: 'short',
+  weekday: 'long',
   hour: 'numeric',
   minute: 'numeric',
   second: 'numeric',
@@ -159,7 +159,7 @@ const storeClock = new Intl.DateTimeFormat('en-US', {
 /** The store's wall clock at `now`. */
 export function storeTime(now: Date): { day: number; hour: number; minute: number; second: number } {
   const parts = Object.fromEntries(storeClock.formatToParts(now).map(p => [p.type, p.value]));
-  return { day: WEEKDAYS.indexOf(parts.weekday), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
+  return { day: WEEKDAY_NAMES.indexOf(parts.weekday as (typeof WEEKDAY_NAMES)[number]), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
 }
 
 /** Time windows are evaluated in the store's time zone so flash sales match the storefront clock. */
@@ -185,7 +185,7 @@ export class DateWindow extends Condition {
 
   describe(): string {
     const parts = [];
-    if (this.daysOfWeek) parts.push(`on ${this.daysOfWeek.map(d => WEEKDAYS[d]).join('/')}`);
+    if (this.daysOfWeek) parts.push(`on ${this.daysOfWeek.map(d => WEEKDAY_NAMES[d].slice(0, 3)).join('/')}`);
     if (this.hours) parts.push(`between ${this.hours.start}:00 and ${this.hours.end}:00 ${STORE_TIME_ZONE_LABEL}`);
     if (this.from || this.to) parts.push('during the sale window');
     return parts.join(' ') || 'any time';

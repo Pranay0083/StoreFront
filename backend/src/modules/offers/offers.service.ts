@@ -17,7 +17,7 @@ import { CacheNamespace, type CacheObserver, type CacheProvider } from '../../co
 import { NotFoundError } from '../../core/errors';
 import type { Wiring } from '../../core/lifecycle';
 import type { logger as appLogger } from '../../core/logger';
-import { describeTierReward } from '../pricing/domain/actions';
+import { clearanceEligibility, describeTierReward } from '../pricing/domain/actions';
 import { matchesSelector } from '../pricing/domain/selector';
 import type { PricingEngine } from '../pricing/pricing.service';
 import type { CatalogProduct, PieceQuery, PricingCatalog } from '../pricing/pricing.ports';
@@ -28,7 +28,6 @@ import { minSpendOf, offerHeadline, offerTerms, paymentMethodOf, percentOffOf, s
 const MAX_PIECES = 48;
 const SLOT_CANDIDATES = 6;
 const POOL = 12;
-const DAY_MS = 86_400_000;
 /** A safety net only: events and the next scheduled change already drop the read model. */
 const TTL_SECONDS = 300;
 
@@ -222,8 +221,7 @@ export class OffersService {
         return { pieces: pieces(products), carts: singleCarts(products) };
       }
       case 'clearance': {
-        const query = { minStock: action.minStock, createdBefore: new Date(now.getTime() - action.minAgeDays * DAY_MS) };
-        const products = await this.matching(action.selector, MAX_PIECES, query);
+        const products = await this.matching(action.selector, MAX_PIECES, clearanceEligibility(action, now));
         return { pieces: pieces(products, action.minStock), carts: singleCarts(products, { minStock: action.minStock }) };
       }
       case 'percentOff':

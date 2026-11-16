@@ -11,9 +11,9 @@ import {
 } from '@storefront/contracts';
 import { describeTierReward } from '../pricing/domain/actions';
 import { buildCondition } from '../pricing/domain/condition.factory';
+import { WEEKDAY_NAMES } from '../pricing/domain/conditions';
 import { describeSelector } from '../pricing/domain/selector';
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const SEGMENTS: Record<CustomerSegment, string> = {
   guest: 'At guest checkout',
   signedIn: 'When you are signed in',
@@ -46,7 +46,7 @@ function term(spec: ConditionSpec): string[] {
       return [`With at least ${spec.minQty} of ${describeSelector(spec.selector)} in the bag`];
     case 'dateWindow': {
       const out: string[] = [];
-      if (spec.daysOfWeek) out.push(`Every ${joinWords(spec.daysOfWeek.map(d => DAYS[d]))}`);
+      if (spec.daysOfWeek) out.push(`Every ${joinWords(spec.daysOfWeek.map(d => WEEKDAY_NAMES[d]))}`);
       if (spec.hours) out.push(`From ${hour(spec.hours.start)} to ${hour(spec.hours.end)} ${STORE_TIME_ZONE_LABEL}`);
       if (spec.from) out.push(`From ${storeDate.format(new Date(spec.from))}`);
       if (spec.to) out.push(`Until ${storeDate.format(new Date(spec.to))}`);
