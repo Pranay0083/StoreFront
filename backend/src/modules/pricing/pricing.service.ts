@@ -1,27 +1,24 @@
 import {
   ERROR_CODES,
   lineKey,
-  percentOf,
   type AppliedPromotion,
-  type BundleOffer,
-  type BundleOfferComponent,
+  type CustomerSegment,
   type PaymentMethod,
   type PriceBreakdown,
   type PriceQuote,
   type PricingItem,
 } from '@storefront/contracts';
 import { createHash, randomUUID } from 'node:crypto';
-import { AppError, BadRequestError, ForbiddenError, NotFoundError } from '../../core/errors';
+import { AppError, BadRequestError, ForbiddenError } from '../../core/errors';
+import type { PricingMetrics } from '../../core/observability/metrics';
 import type { Session } from '../../core/persistence/transaction';
-import type { ActivePromotionCache } from './active-promotion.cache';
-import { BuyXGetYAction, FixedBundlePriceAction, MixAndMatchAction } from './domain/actions';
-import { type CustomerProfile, GUEST, type PricingLine } from './domain/pricing-line';
-import type { CompiledPromotion } from './domain/promotion';
+import { type CustomerProfile, GUEST, type PricingLine, SEGMENT_PROFILES } from './domain/pricing-line';
+import { CompiledPromotion } from './domain/promotion';
 import { PromotionEngine } from './domain/promotion-engine';
-import { matchesSelector } from './domain/selector';
 import type { CatalogProduct, CustomerHistory, PricingCatalog } from './pricing.ports';
+import type { PromotionCache } from './promotion.cache';
 import type { PromotionRedemptionRepository } from './promotion-redemption.model';
-import type { PromotionRepository } from './promotion.repository';
+import { type PromotionRepository, toDefinition } from './promotion.repository';
 import type { QuoteRepository } from './quote.model';
 
 export interface PricingCart {
@@ -39,10 +36,19 @@ export interface RedemptionOwner {
   userId: string;
 }
 
-/** The contract checkout depends on: quote a cart, then verify the quote when the order is placed. */
+/** Prices a cart as someone else would see it, e.g. an admin simulation or a storefront worked example. */
+export interface PriceOverrides {
+  /** Price for this kind of customer instead of the caller. */
+  segment?: CustomerSegment;
+  now?: Date;
+  /** Draft promotions apply as if they were active. */
+  includeDrafts?: boolean;
+}
+
+/** The contract checkout and the read models depend on: price or quote a cart, then verify the quote when the order is placed. */
 export interface PricingEngine {
   /** Prices a cart server-side without issuing a quote. */
-  price(cart: PricingCart, caller: PricingCaller): Promise<PriceBreakdown>;
+  price(cart: PricingCart, caller: PricingCaller, overrides?: PriceOverrides): Promise<PriceBreakdown>;
   quote(cart: PricingCart, caller: PricingCaller): Promise<PriceQuote>;
   /** Re-prices the cart and returns the breakdown only if it still matches the quote. */
   verifyQuote(quoteId: string, cart: PricingCart, caller: PricingCaller): Promise<PriceBreakdown>;
@@ -50,12 +56,6 @@ export interface PricingEngine {
   redeem(owner: RedemptionOwner, applied: readonly AppliedPromotion[], session: Session): Promise<void>;
   /** Gives an order's promotion uses back. Idempotent per order; returns false when there was nothing to release. */
   release(orderId: string, session: Session): Promise<boolean>;
-}
-
-export interface PriceOverrides {
-  promotions?: readonly CompiledPromotion[];
-  customer?: CustomerProfile;
-  now?: Date;
 }
 
 export class QuoteExpiredError extends AppError {
@@ -113,19 +113,23 @@ function normalizeItems(items: readonly PricingItem[]): PricingItem[] {
   return [...merged.values()].sort((a, b) => a.productId.localeCompare(b.productId) || a.size.localeCompare(b.size));
 }
 
-export function hashCart(cart: PricingCart, caller: PricingCaller): string {
+/** Codes are case-insensitive; not every caller comes through the HTTP schema that upper-cases them. */
+const normalizeCodes = (codes: readonly string[] = []): string[] =>
+  [...new Set(codes.map(c => c.trim().toUpperCase()).filter(Boolean))].sort();
+
+function hashCart(cart: PricingCart, caller: PricingCaller): string {
   return sha256({
     items: normalizeItems(cart.items)
       .map(i => [i.productId, i.size, i.qty])
       .sort(),
-    codes: [...new Set((cart.codes ?? []).map(c => c.trim().toUpperCase()))].sort(),
+    codes: normalizeCodes(cart.codes),
     paymentMethod: cart.paymentMethod ?? null,
     userId: caller.userId ?? null,
   });
 }
 
 /** Hash of everything that affects what the customer pays (not explanations or suggestions). */
-export function hashBreakdown(b: PriceBreakdown): string {
+function hashBreakdown(b: PriceBreakdown): string {
   return sha256({
     lines: b.lines.map(l => ({
       productId: l.productId,
@@ -156,43 +160,40 @@ const toLine = (p: CatalogProduct, size: { size: string; stock: number }, qty: n
   productCreatedAt: p.createdAt,
 });
 
-const toComponent = (p: CatalogProduct): BundleOfferComponent => ({
-  productId: p.id,
-  slug: p.slug,
-  title: p.title,
-  ...(p.image && { image: p.image }),
-  price: p.price,
-});
-
 export class PricingService implements PricingEngine {
+  private readonly engine = new PromotionEngine();
+
   constructor(
     private readonly catalog: PricingCatalog,
     private readonly history: CustomerHistory,
-    private readonly cache: ActivePromotionCache,
+    private readonly cache: PromotionCache,
     private readonly promotions: PromotionRepository,
     private readonly quotes: QuoteRepository,
     private readonly redemptions: PromotionRedemptionRepository,
-    private readonly engine = new PromotionEngine(),
-    private readonly clock: () => Date = () => new Date(),
+    private readonly metrics: PricingMetrics,
   ) {}
 
+  /** Every pricing run (quotes, quote verification, simulations, offer examples) is timed here. */
   async price(cart: PricingCart, caller: PricingCaller, overrides: PriceOverrides = {}): Promise<PriceBreakdown> {
+    const started = performance.now();
     const lines = await this.hydrate(cart.items);
-    const codes = cart.codes ?? [];
-    const customer = overrides.customer ?? (await this.customerProfile(caller.userId));
-    const promotions = overrides.promotions ?? (await this.cache.index()).candidatesFor(lines, codes);
+    const codes = normalizeCodes(cart.codes);
+    const customer = overrides.segment ? SEGMENT_PROFILES[overrides.segment] : await this.customerProfile(caller.userId);
+    const promotions = overrides.includeDrafts ? await this.activeAndDrafts() : (await this.cache.index()).candidatesFor(lines, codes);
     const suggestionPool = await this.suggestionPool(promotions, lines);
-    return this.engine.price(
-      { lines, customer, paymentMethod: cart.paymentMethod, codes, now: overrides.now ?? this.clock(), suggestionPool },
+    const breakdown = this.engine.price(
+      { lines, customer, paymentMethod: cart.paymentMethod, codes, now: overrides.now ?? new Date(), suggestionPool },
       promotions,
     );
+    this.metrics.observeQuote(breakdown.optimizer, performance.now() - started);
+    return breakdown;
   }
 
   async quote(cart: PricingCart, caller: PricingCaller): Promise<PriceQuote> {
     const breakdown = await this.price(cart, caller);
     const quoteId = randomUUID();
     const contentHash = hashBreakdown(breakdown);
-    const expiresAt = new Date(this.clock().getTime() + QUOTE_TTL_MS);
+    const expiresAt = new Date(Date.now() + QUOTE_TTL_MS);
     await this.quotes.create({
       _id: quoteId,
       userId: caller.userId ?? null,
@@ -206,7 +207,7 @@ export class PricingService implements PricingEngine {
 
   async verifyQuote(quoteId: string, cart: PricingCart, caller: PricingCaller): Promise<PriceBreakdown> {
     const stored = await this.quotes.findById(quoteId);
-    if (!stored || stored.expiresAt <= this.clock()) throw new QuoteExpiredError();
+    if (!stored || stored.expiresAt <= new Date()) throw new QuoteExpiredError();
     if (stored.userId !== (caller.userId ?? null)) throw new ForbiddenError('This quote belongs to a different customer');
     if (stored.cartHash !== hashCart(cart, caller)) throw new QuoteMismatchError();
     const fresh = await this.price(cart, caller);
@@ -245,61 +246,6 @@ export class PricingService implements PricingEngine {
     return true;
   }
 
-  /** "Bought together" offers a product page can advertise. */
-  async bundlesForProduct(productId: string): Promise<BundleOffer[]> {
-    const [product] = await this.catalog.findByIds([productId]);
-    if (!product) throw new NotFoundError('Product not found');
-    const now = this.clock();
-    const selectable = { productId: product.id, slug: product.slug, category: product.category };
-    const offers: BundleOffer[] = [];
-
-    for (const promo of (await this.cache.index()).touching(selectable)) {
-      const action = promo.consumingAction();
-      if (!action || promo.requiresCode || !promo.def.showOnStorefront || !promo.isLive(now)) continue;
-      const base = {
-        promotionId: promo.id,
-        name: promo.name,
-        description: promo.def.description,
-        actionType: promo.def.action.type,
-        summary: action.summary(),
-      };
-
-      if (action instanceof FixedBundlePriceAction) {
-        const components = await this.resolveComponents(action, product);
-        if (!components) continue;
-        const listPrice = components.reduce((s, c) => s + c.price, 0);
-        if (listPrice <= action.price) continue;
-        offers.push({ ...base, components, bundlePrice: action.price, listPrice, savings: listPrice - action.price });
-      } else if (action instanceof MixAndMatchAction) {
-        const listPrice = product.price * action.quantity;
-        offers.push({ ...base, bundlePrice: action.price, listPrice, savings: Math.max(0, listPrice - action.price) });
-      } else if (action instanceof BuyXGetYAction) {
-        const listPrice = product.price * (action.buyQty + action.getQty);
-        const savings = percentOf(product.price * action.getQty, action.percentOff);
-        offers.push({ ...base, bundlePrice: listPrice - savings, listPrice, savings });
-      }
-    }
-    return offers;
-  }
-
-  private async resolveComponents(action: FixedBundlePriceAction, product: CatalogProduct): Promise<BundleOfferComponent[] | null> {
-    const selectable = { productId: product.id, slug: product.slug, category: product.category };
-    const components: BundleOfferComponent[] = [];
-    let usedSelf = false;
-    for (const slot of action.components) {
-      let pick: CatalogProduct | undefined;
-      if (!usedSelf && matchesSelector(slot.selector, selectable)) {
-        pick = product;
-        usedSelf = true;
-      } else {
-        pick = (await this.catalog.findMatching([slot.selector], 2)).find(p => p.id !== product.id);
-      }
-      if (!pick) return null;
-      for (let i = 0; i < slot.qty; i++) components.push(toComponent(pick));
-    }
-    return components;
-  }
-
   private async hydrate(items: readonly PricingItem[]): Promise<PricingLine[]> {
     const normalized = normalizeItems(items);
     const products = new Map((await this.catalog.findByIds([...new Set(normalized.map(i => i.productId))])).map(p => [p.id, p]));
@@ -314,7 +260,12 @@ export class PricingService implements PricingEngine {
 
   private async customerProfile(userId?: string): Promise<CustomerProfile> {
     if (!userId) return GUEST;
-    return { id: userId, signedIn: true, isFirstOrder: (await this.history.completedOrderCount(userId)) === 0 };
+    return { signedIn: true, isFirstOrder: (await this.history.completedOrderCount(userId)) === 0 };
+  }
+
+  private async activeAndDrafts(): Promise<CompiledPromotion[]> {
+    const records = await this.promotions.findByStatuses(['active', 'draft']);
+    return records.map(r => new CompiledPromotion({ ...toDefinition(r), status: 'active' })).sort(CompiledPromotion.compare);
   }
 
   private async suggestionPool(promotions: readonly CompiledPromotion[], lines: readonly PricingLine[]): Promise<PricingLine[]> {

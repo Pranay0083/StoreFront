@@ -47,14 +47,14 @@ import {
   RecommendationsController,
   recommendationsRoutes,
 } from '../modules/recommendations/recommendations.routes';
+import { RecommendationRepository } from '../modules/recommendations/recommendation.model';
 import { RecommendationsService } from '../modules/recommendations/recommendations.service';
 import { RealtimeHub } from '../modules/realtime/realtime.hub';
 import { RealtimeController, realtimeRoutes, registerRealtimeHandlers } from '../modules/realtime/realtime.routes';
 import { ImportsController, importsRoutes } from '../modules/imports/imports.routes';
 import { ImportsService } from '../modules/imports/imports.service';
 import { StorefrontRevalidator } from '../modules/storefront/storefront-revalidator';
-import { MongoOfferCatalog } from '../modules/offers/offer-catalog';
-import { OffersController, offersRoutes } from '../modules/offers/offers.routes';
+import { OffersController, offersRoutes, productBundlesRoutes } from '../modules/offers/offers.routes';
 import { OffersService } from '../modules/offers/offers.service';
 import { ApiDocs, docsUiRoutes, OPENAPI_OVERRIDES, openApiRoutes } from '../modules/docs/docs.routes';
 import { createSearchProvider } from '../modules/search/search.factory';
@@ -92,14 +92,14 @@ import { ReviewRepository } from '../modules/reviews/review.repository';
 import { ReviewsController } from '../modules/reviews/reviews.controller';
 import { reviewsRoutes } from '../modules/reviews/reviews.routes';
 import { ReviewsService } from '../modules/reviews/reviews.service';
-import { BroadcastingPromotionCache } from '../modules/pricing/broadcasting-promotion.cache';
 import { PricingController, PromotionsController } from '../modules/pricing/pricing.controller';
 import { MongoPricingCatalog } from '../modules/pricing/pricing.ports';
 import { registerPricingHandlers } from '../modules/pricing/pricing.handlers';
 import { adminPromotionsRoutes, pricingRoutes } from '../modules/pricing/pricing.routes';
 import { PromotionRedemptionRepository } from '../modules/pricing/promotion-redemption.model';
-import { InstrumentedPricingService } from '../modules/pricing/instrumented-pricing.service';
+import { PromotionCache } from '../modules/pricing/promotion.cache';
 import { PromotionRepository } from '../modules/pricing/promotion.repository';
+import { PricingService } from '../modules/pricing/pricing.service';
 import { PromotionsService } from '../modules/pricing/promotions.service';
 import { QuoteRepository } from '../modules/pricing/quote.model';
 import type { Env } from './config/env';
@@ -160,25 +160,19 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const cachedCatalog = new CachingCatalog(catalog, infra.cache, env.CATALOG_CACHE_TTL_SECONDS, metrics.cacheObserver());
   cachedCatalog.registerInvalidation(eventBus);
   const cart = new CartService(repositories.carts, repositories.products);
-  const promotionCache = new BroadcastingPromotionCache(repositories.promotions, infra.pubsub, logger);
+  const promotionCache = new PromotionCache(repositories.promotions, infra.pubsub, logger);
   const orderQueries = new OrderQueries();
-  const pricing = new InstrumentedPricingService(
-    new MongoPricingCatalog(),
+  const pricingCatalog = new MongoPricingCatalog();
+  const pricing = new PricingService(
+    pricingCatalog,
     orderQueries,
     promotionCache,
     repositories.promotions,
     repositories.quotes,
     repositories.promotionRedemptions,
-  ).withMetrics(metrics);
-  const offers = new OffersService(
-    repositories.promotions,
-    new MongoOfferCatalog(),
-    pricing,
-    infra.cache,
-    logger,
-    env.CATALOG_CACHE_TTL_SECONDS,
-    metrics.cacheObserver(),
+    metrics,
   );
+  const offers = new OffersService(promotionCache, pricingCatalog, pricing, infra.cache, logger, metrics.cacheObserver());
   offers.registerInvalidation(eventBus);
   const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, relay, tx, logger, {
     reservationTtlMs: env.RESERVATION_TTL_MINUTES * 60_000,
@@ -192,6 +186,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     orders: repositories.orders,
     users: repositories.users,
     pricing,
+    offers,
     actions: agentActions,
   });
   const rawGateway = createPaymentGateway({
@@ -211,6 +206,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const experiments = new ExperimentsService(infra.cache, 30, metrics.cacheObserver());
   registerExperimentHandlers(eventBus, experiments);
   const recommendations = new RecommendationsService(
+    { products: repositories.products, orders: repositories.orders, recommendations: new RecommendationRepository() },
     infra.cache,
     logger,
     { rebuildIntervalMs: env.RECOMMENDATIONS_REBUILD_INTERVAL_MS, lookbackDays: env.RECOMMENDATIONS_LOOKBACK_DAYS },
@@ -224,11 +220,11 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const storefront = env.STOREFRONT_REVALIDATE_SECRET
     ? new StorefrontRevalidator(
         { url: env.STOREFRONT_REVALIDATE_URL ?? `${env.FRONTEND_URL}/api/revalidate`, secret: env.STOREFRONT_REVALIDATE_SECRET },
-        repositories.products,
+        { products: repositories.products, jobs, promotions: promotionCache },
         logger,
       )
     : undefined;
-  storefront?.register(eventBus, jobs, repositories.promotions);
+  storefront?.register(eventBus);
 
   const reservations = new ReservationExpiry(orders, jobs, logger, { sweepIntervalMs: env.RESERVATION_SWEEP_INTERVAL_MS });
   reservations.register(eventBus);
@@ -317,7 +313,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     ),
     promotionCache,
     pricing,
-    promotions: new PromotionsService(repositories.promotions, promotionCache, pricing, tx, outbox),
+    promotions: new PromotionsService(repositories.promotions, promotionCache, pricing, tx, outbox, logger),
     offers,
     storefront,
     jobsAdmin: new JobsAdminService(jobs, infra.deadLetters, outbox, relay),
@@ -368,6 +364,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     ['/agent', agentRoutes(controllers.agent, guards)],
     ['/mcp', mcpRoutes(controllers.mcp)],
     ['/pricing', pricingRoutes(controllers.pricing, guards)],
+    ['/pricing', productBundlesRoutes(controllers.offers)],
     ['/offers', offersRoutes(controllers.offers)],
     ['/experiments', experimentsRoutes(controllers.experiments, guards)],
     ['/realtime', realtimeRoutes(controllers.realtime, guards)],

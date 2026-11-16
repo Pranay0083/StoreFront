@@ -1,7 +1,10 @@
 import type { PriceBreakdown } from '@storefront/contracts';
 import { Types } from 'mongoose';
 import { describe, expect, it, vi } from 'vitest';
+import pino from 'pino';
 import { MemoryLruCache } from '../../core/cache/cache';
+import { LocalPubSub } from '../../core/pubsub';
+import { PromotionCache } from '../pricing/promotion.cache';
 import type { PromotionRecord } from '../pricing/promotion.model';
 import { OffersService } from './offers.service';
 
@@ -27,30 +30,30 @@ const record = (overrides: Partial<PromotionRecord>): PromotionRecord =>
 
 function service(records: PromotionRecord[]) {
   const clock = { now: T0 };
-  const findActive = vi.fn(async () => records);
+  const findActive = async () => records;
   const pricing = { price: vi.fn(async () => ({}) as PriceBreakdown) };
+  const promotions = new PromotionCache({ findActive }, new LocalPubSub(), pino({ level: 'silent' }));
   const offers = new OffersService(
-    { findActive },
-    { matching: async () => [] },
+    promotions,
+    { findByIds: async () => [], findMatching: async () => [] },
     pricing,
     new MemoryLruCache(100, () => clock.now.getTime()),
     { warn: vi.fn() },
-    300,
     undefined,
     () => clock.now,
   );
-  return { offers, clock, findActive };
+  return { offers, clock, liveAt: vi.spyOn(promotions, 'liveAt') };
 }
 
 describe('OffersService', () => {
   it('serves the cached read model until something changes', async () => {
-    const { offers, findActive } = service([record({ name: 'Ships free' })]);
+    const { offers, liveAt } = service([record({ name: 'Ships free' })]);
     expect((await offers.live()).offers.map(o => o.name)).toEqual(['Ships free']);
     await offers.live();
-    expect(findActive).toHaveBeenCalledTimes(1);
+    expect(liveAt).toHaveBeenCalledTimes(1);
     await offers.invalidate();
     await offers.live();
-    expect(findActive).toHaveBeenCalledTimes(2);
+    expect(liveAt).toHaveBeenCalledTimes(2);
   });
 
   it('drops an offer at its end and adds one at its start without any event', async () => {

@@ -1,6 +1,7 @@
 import type { UserRepository } from '../../auth/user.repository';
 import type { CatalogService } from '../../catalog/catalog.service';
 import type { OrderRepository } from '../../orders/order.repository';
+import type { OffersService } from '../../offers/offers.service';
 import type { PricingService } from '../../pricing/pricing.service';
 import type { ReviewRepository } from '../../reviews/review.repository';
 import type { PendingActionService } from '../actions/pending-action.service';
@@ -17,6 +18,7 @@ export interface ToolDependencies {
   orders: OrderRepository;
   users: UserRepository;
   pricing: PricingService;
+  offers: Pick<OffersService, 'bundlesForProduct'>;
   actions: PendingActionService;
 }
 
@@ -29,7 +31,7 @@ export function buildToolRegistry(d: ToolDependencies): ToolRegistry {
     new GetMyOrdersTool(d.orders),
     new GetStoreInfoTool(),
     new GetBestPriceTool(d.pricing, d.catalog),
-    new SuggestBundlesTool(d.pricing, d.catalog),
+    new SuggestBundlesTool(d.offers, d.catalog),
     new AddToCartTool(d.catalog, d.actions),
     new CancelOrderTool(d.orders, d.actions),
     new RequestRefundTool(d.orders, d.actions),

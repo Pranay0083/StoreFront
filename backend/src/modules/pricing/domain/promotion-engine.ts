@@ -1,11 +1,5 @@
 import { formatINR, type Paise, type PaymentMethod, type PriceBreakdown, type RejectedCode } from '@storefront/contracts';
-import {
-  type BundleApplication,
-  type BundleCandidate,
-  optimizeBundles,
-  type OptimizerOptions,
-  type OptimizerResult,
-} from './bundle-optimizer';
+import { type BundleApplication, type BundleCandidate, optimizeBundles, type OptimizerResult } from './bundle-optimizer';
 import { computeMarkdowns, type MarkdownResult } from './markdown';
 import { suggestNearMisses } from './near-miss';
 import { type CustomerProfile, effectiveSubtotal, listSubtotal, type PricingContext, type PricingLine } from './pricing-line';
@@ -17,18 +11,15 @@ export interface PriceRequest {
   lines: readonly PricingLine[];
   customer: CustomerProfile;
   paymentMethod?: PaymentMethod;
-  codes?: readonly string[];
   now: Date;
+  /** Upper-case promo codes, as the pricing service normalises them. */
+  codes?: readonly string[];
   /** Catalog products outside the cart that "add one more" suggestions may recommend. */
   suggestionPool?: readonly PricingLine[];
 }
 
-export interface EngineOptions {
-  optimizer?: OptimizerOptions;
-  /** Upper bound on stack-group combinations evaluated exhaustively. */
-  maxSelections?: number;
-  suggestions?: boolean;
-}
+/** Upper bound on stack-group combinations evaluated exhaustively. */
+const MAX_SELECTIONS = 64;
 
 type Plan = BundleApplication<CompiledPromotion>[];
 
@@ -60,15 +51,13 @@ const cheapest = <T extends { state: PricingState }>(xs: readonly T[]): T | unde
  * comparing every stack-group choice and every exclusive offer on its own, then explains the outcome.
  */
 export class PromotionEngine {
-  constructor(private readonly options: EngineOptions = {}) {}
-
   price(request: PriceRequest, promotions: readonly CompiledPromotion[]): PriceBreakdown {
     const { now, customer, paymentMethod } = request;
     const sorted = [...promotions].sort(CompiledPromotion.compare);
     const rejected: RejectedCode[] = [];
 
     const redeemed = new Set<CompiledPromotion>();
-    for (const code of new Set((request.codes ?? []).map(c => c.trim().toUpperCase()).filter(Boolean))) {
+    for (const code of new Set(request.codes)) {
       const match = sorted.find(p => p.requiresCode && p.def.code === code);
       const live = match?.liveness(now);
       if (!match) rejected.push({ code, reason: 'This code is not valid' });
@@ -104,7 +93,7 @@ export class PromotionEngine {
     const orderLevel = shared.filter(isOrderLevel);
     const evaluate = (plan: Plan, chosen: readonly CompiledPromotion[]) => this.run(markdowns, plan, chosen);
 
-    const optimizer = optimizeBundles(markdowns.lines, bundleOffers, this.options.optimizer);
+    const optimizer = optimizeBundles(markdowns.lines, bundleOffers);
     const plans: Array<{ label: Scenario['label']; plan: Plan }> = [{ label: 'optimal', plan: optimizer.applications }];
     if (optimizer.greedySavings < optimizer.savings) plans.push({ label: 'greedy', plan: optimizer.greedyApplications });
     if (optimizer.applications.length) plans.push({ label: 'none', plan: [] });
@@ -114,7 +103,7 @@ export class PromotionEngine {
       selections.map(sel => ({ label, plan, ...sel, optimizer, state: evaluate(plan, sel.chosen) })),
     );
     for (const exclusive of eligible.filter(p => p.exclusive)) {
-      const solo = optimizeBundles(markdowns.lines, bundleOffersOf([exclusive]), this.options.optimizer);
+      const solo = optimizeBundles(markdowns.lines, bundleOffersOf([exclusive]));
       const chosen = isOrderLevel(exclusive) ? [exclusive] : [];
       scenarios.push({
         label: 'exclusive',
@@ -139,19 +128,16 @@ export class PromotionEngine {
       });
     }
 
-    const suggestions =
-      this.options.suggestions === false
-        ? []
-        : suggestNearMisses({
-            lines: markdowns.lines,
-            ctx,
-            state: best.state,
-            bundleOffers,
-            currentPlan: optimizer.applications,
-            cartPromotions: orderLevel,
-            ineligibleCartPromotions: ineligible.filter(p => p.cartAction()),
-            pool: request.suggestionPool?.length ? computeMarkdowns(request.suggestionPool, markdownPromos, now).lines : [],
-          });
+    const suggestions = suggestNearMisses({
+      lines: markdowns.lines,
+      ctx,
+      state: best.state,
+      bundleOffers,
+      currentPlan: optimizer.applications,
+      cartPromotions: orderLevel,
+      ineligibleCartPromotions: ineligible.filter(p => p.cartAction()),
+      pool: request.suggestionPool?.length ? computeMarkdowns(request.suggestionPool, markdownPromos, now).lines : [],
+    });
 
     return this.toBreakdown(best, rejected, this.explain(best, scenarios, orderLevel, eligible), suggestions);
   }
@@ -180,7 +166,7 @@ export class PromotionEngine {
     for (const p of promos) if (p.stackGroup) groups.set(p.stackGroup, [...(groups.get(p.stackGroup) ?? []), p]);
 
     const combinations = [...groups.values()].reduce((n, members) => n * members.length, 1);
-    if (combinations > (this.options.maxSelections ?? 64)) {
+    if (combinations > MAX_SELECTIONS) {
       const groupChoice = new Map<string, CompiledPromotion>();
       for (const [group, members] of groups) {
         groupChoice.set(

@@ -8,18 +8,14 @@ import type {
 import type { Response } from 'express';
 import { BadRequestError } from '../../core/errors';
 import type { AuthedReq, IdParams, Req } from '../../core/http/types';
-import type { PricingService } from './pricing.service';
+import type { PricingEngine } from './pricing.service';
 import type { PromotionsService } from './promotions.service';
 
 export class PricingController {
-  constructor(private readonly pricing: PricingService) {}
+  constructor(private readonly pricing: Pick<PricingEngine, 'quote'>) {}
 
   quote = async (req: Req<PricingQuoteRequest>, res: Response) => {
     res.json(await this.pricing.quote(req.body, { userId: req.user?.id }));
-  };
-
-  bundles = async (req: Req<unknown, unknown, IdParams>, res: Response) => {
-    res.json({ productId: req.params.id, offers: await this.pricing.bundlesForProduct(req.params.id) });
   };
 }
 

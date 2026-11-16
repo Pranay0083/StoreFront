@@ -1,5 +1,5 @@
 import { defaultShowOnStorefront, type PromotionInput, type PromotionStatus, type PromotionUpdate } from '@storefront/contracts';
-import mongoose, { type ClientSession } from 'mongoose';
+import type { ClientSession } from 'mongoose';
 import type { PromotionDefinition } from './domain/promotion';
 import { PromotionModel, type PromotionRecord, PromotionVersionModel, type PromotionVersionRecord } from './promotion.model';
 
@@ -15,7 +15,7 @@ const toPersisted = <T extends Partial<PromotionInput>>(input: T) => {
 };
 
 /** Documents written before migration 090 (or inserted raw, like the demo seed) take their activation's default. */
-export const isAdvertised = (r: Pick<PromotionRecord, 'activation' | 'showOnStorefront'>): boolean =>
+const isAdvertised = (r: Pick<PromotionRecord, 'activation' | 'showOnStorefront'>): boolean =>
   r.showOnStorefront ?? defaultShowOnStorefront(r.activation as PromotionDefinition['activation']);
 
 export function toDefinition(r: PromotionRecord): PromotionDefinition {
@@ -42,13 +42,11 @@ export function toDefinition(r: PromotionRecord): PromotionDefinition {
 
 export class PromotionRepository {
   findActive(): Promise<PromotionRecord[]> {
-    return PromotionModel.find({ status: 'active' }).sort({ priority: -1, _id: 1 }).lean<PromotionRecord[]>();
+    return PromotionModel.find({ status: 'active' }).lean<PromotionRecord[]>();
   }
 
   findByStatuses(statuses: readonly PromotionStatus[]): Promise<PromotionRecord[]> {
-    return PromotionModel.find({ status: { $in: statuses } })
-      .sort({ priority: -1, _id: 1 })
-      .lean<PromotionRecord[]>();
+    return PromotionModel.find({ status: { $in: statuses } }).lean<PromotionRecord[]>();
   }
 
   list(status?: PromotionStatus): Promise<PromotionRecord[]> {
@@ -65,20 +63,15 @@ export class PromotionRepository {
     return (await PromotionModel.exists({ code, ...(exceptId && { _id: { $ne: exceptId } }) })) !== null;
   }
 
-  /**
-   * Creates the promotion and its version-1 snapshot atomically. Pass `session` to join the caller's
-   * transaction (so an outbox event commits with the write); otherwise the repository opens its own.
-   */
-  async create(input: PromotionInput, by: string, session?: ClientSession): Promise<PromotionRecord> {
-    return this.inTransaction(session, async s => {
-      const showOnStorefront = input.showOnStorefront ?? defaultShowOnStorefront(input.activation);
-      const [doc] = await PromotionModel.create([{ ...toPersisted(input), showOnStorefront, version: 1, createdBy: by, updatedBy: by }], {
-        session: s,
-      });
-      const record = doc.toObject() as PromotionRecord;
-      await this.snapshot(record, by, s);
-      return record;
+  /** Creates the promotion and its version-1 snapshot inside the caller's transaction. */
+  async create(input: PromotionInput, by: string, session: ClientSession): Promise<PromotionRecord> {
+    const showOnStorefront = input.showOnStorefront ?? defaultShowOnStorefront(input.activation);
+    const [doc] = await PromotionModel.create([{ ...toPersisted(input), showOnStorefront, version: 1, createdBy: by, updatedBy: by }], {
+      session,
     });
+    const record = doc.toObject() as PromotionRecord;
+    await this.snapshot(record, by, session);
+    return record;
   }
 
   /**
@@ -90,23 +83,20 @@ export class PromotionRepository {
     id: string,
     patch: PromotionUpdate,
     by: string,
-    expectedVersion?: number,
-    unset: readonly string[] = [],
-    outer?: ClientSession,
+    session: ClientSession,
+    { expectedVersion, unset = [] }: { expectedVersion?: number; unset?: readonly string[] } = {},
   ): Promise<PromotionRecord | null> {
-    return this.inTransaction(outer, async session => {
-      const record = await PromotionModel.findOneAndUpdate(
-        { _id: id, ...(expectedVersion !== undefined && { version: expectedVersion }) },
-        {
-          $set: { ...toPersisted(patch), updatedBy: by },
-          $inc: { version: 1 },
-          ...(unset.length && { $unset: Object.fromEntries(unset.map(f => [f, 1])) }),
-        },
-        { new: true, session, runValidators: true },
-      ).lean<PromotionRecord>();
-      if (record) await this.snapshot(record, by, session);
-      return record;
-    });
+    const record = await PromotionModel.findOneAndUpdate(
+      { _id: id, ...(expectedVersion !== undefined && { version: expectedVersion }) },
+      {
+        $set: { ...toPersisted(patch), updatedBy: by },
+        $inc: { version: 1 },
+        ...(unset.length && { $unset: Object.fromEntries(unset.map(f => [f, 1])) }),
+      },
+      { new: true, session, runValidators: true },
+    ).lean<PromotionRecord>();
+    if (record) await this.snapshot(record, by, session);
+    return record;
   }
 
   versions(id: string): Promise<PromotionVersionRecord[]> {
@@ -128,10 +118,6 @@ export class PromotionRepository {
 
   async releaseRedemption(id: string, session?: ClientSession): Promise<void> {
     await PromotionModel.updateOne({ _id: id, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }, { session });
-  }
-
-  private inTransaction<T>(session: ClientSession | undefined, work: (session: ClientSession) => Promise<T>): Promise<T> {
-    return session ? work(session) : mongoose.connection.transaction(work);
   }
 
   private async snapshot(record: PromotionRecord, by: string, session: ClientSession): Promise<void> {

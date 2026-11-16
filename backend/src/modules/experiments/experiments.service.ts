@@ -1,19 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  Evaluation,
-  Experiment,
-  ExperimentInput,
-  ExperimentResults,
-  ExperimentStatus,
-  ExperimentUpdate,
-  FeatureFlag,
-  FlagInput,
-  FlagUpdate,
-  VariantComparison,
-  VariantResult,
+import {
+  EXPERIMENT_TRANSITIONS,
+  type Evaluation,
+  type Experiment,
+  type ExperimentInput,
+  type ExperimentResults,
+  type ExperimentUpdate,
+  type FeatureFlag,
+  type FlagInput,
+  type FlagUpdate,
+  type VariantComparison,
+  type VariantResult,
 } from '@storefront/contracts';
-import type { CacheObserver, CacheProvider } from '../../core/cache/cache';
-import { CacheNamespace } from '../../core/cache/cache';
+import { CacheNamespace, type CacheObserver, type CacheProvider } from '../../core/cache/cache';
 import { ConflictError, NotFoundError } from '../../core/errors';
 import type { AuthUser } from '../../core/http/types';
 import { inRollout, matchesAudience, pickVariant } from './bucketing';
@@ -27,16 +26,12 @@ import {
 } from './experiments.model';
 import { twoProportionZTest } from './stats';
 
-export const ALPHA = 0.05;
+const ALPHA = 0.05;
 const SRM_TOLERANCE = 0.05;
 const SRM_MIN_VISITORS = 500;
 
-const STATUS_TRANSITIONS: Record<ExperimentStatus, ExperimentStatus[]> = {
-  draft: ['running'],
-  running: ['paused', 'completed'],
-  paused: ['running', 'completed'],
-  completed: [],
-};
+/** A signed-in user's own subject id, which assignments made on their account are keyed on. */
+const userSubject = (userId: string) => `user:${userId}`;
 
 interface Definitions {
   flags: FlagRecord[];
@@ -72,7 +67,7 @@ const toExperiment = (e: ExperimentRecord): Experiment => ({
 export class ExperimentsService {
   private readonly definitionsCache: CacheNamespace;
 
-  constructor(cache: CacheProvider, ttlSeconds = 30, observer?: CacheObserver) {
+  constructor(cache: CacheProvider, ttlSeconds: number, observer?: CacheObserver) {
     this.definitionsCache = new CacheNamespace(cache, 'experiments', ttlSeconds, observer);
   }
 
@@ -92,7 +87,7 @@ export class ExperimentsService {
    * assignment survives login. Without a client id a signed-in user is keyed on their account.
    */
   private subjectFor(viewer: Viewer, anonymousId?: string): string {
-    return anonymousId ?? (viewer ? `user:${viewer.id}` : `anon_${randomUUID().replace(/-/g, '')}`);
+    return anonymousId ?? (viewer ? userSubject(viewer.id) : `anon_${randomUUID().replace(/-/g, '')}`);
   }
 
   async evaluate(viewer: Viewer, anonymousId?: string): Promise<Evaluation> {
@@ -102,7 +97,7 @@ export class ExperimentsService {
       await ExperimentAssignmentModel.updateMany({ subjectId: anonymousId, userId: { $exists: false } }, { $set: { userId: viewer.id } });
     }
 
-    const rolloutSubject = viewer ? `user:${viewer.id}` : subjectId;
+    const rolloutSubject = viewer ? userSubject(viewer.id) : subjectId;
     const flagValues: Record<string, boolean> = {};
     for (const flag of flags) {
       flagValues[flag.key] =
@@ -114,7 +109,7 @@ export class ExperimentsService {
     if (eligible.length) {
       const existing = await ExperimentAssignmentModel.find({
         experimentKey: { $in: eligible.map(e => e.key) },
-        $or: [{ subjectId }, ...(viewer ? [{ userId: viewer.id }, { subjectId: `user:${viewer.id}` }] : [])],
+        $or: [{ subjectId }, ...(viewer ? [{ userId: viewer.id }, { subjectId: userSubject(viewer.id) }] : [])],
       })
         .sort({ assignedAt: 1 })
         .lean();
@@ -129,7 +124,7 @@ export class ExperimentsService {
           },
           { upsert: true, new: true },
         ).lean();
-        assignments[experiment.key] = stored!.variant;
+        assignments[experiment.key] = stored?.variant ?? variant;
       }
     }
     return { subjectId, flags: flagValues, experiments: assignments };
@@ -140,7 +135,7 @@ export class ExperimentsService {
     const now = new Date();
     const subjects = [
       ...(anonymousId ? [{ subjectId: anonymousId }] : []),
-      ...(viewer ? [{ userId: viewer.id }, { subjectId: `user:${viewer.id}` }] : []),
+      ...(viewer ? [{ userId: viewer.id }, { subjectId: userSubject(viewer.id) }] : []),
     ];
     if (!subjects.length) return false;
     const assignment = await ExperimentAssignmentModel.findOneAndUpdate(
@@ -159,7 +154,7 @@ export class ExperimentsService {
       experimentKey: { $in: running },
       exposures: { $gt: 0 },
       firstExposedAt: { $lte: at },
-      $or: [{ userId: order.userId }, { subjectId: `user:${order.userId}` }],
+      $or: [{ userId: order.userId }, { subjectId: userSubject(order.userId) }],
     })
       .sort({ firstExposedAt: 1 })
       .lean();
@@ -300,15 +295,16 @@ export class ExperimentsService {
       if (before !== after) throw new ConflictError('Variants and weights are locked once an experiment has started');
     }
     if (patch.status && patch.status !== current.status) {
-      if (!STATUS_TRANSITIONS[current.status].includes(patch.status)) {
+      if (!EXPERIMENT_TRANSITIONS[current.status].includes(patch.status)) {
         throw new ConflictError(`Illegal experiment transition: ${current.status} → ${patch.status}`);
       }
       if (patch.status === 'running' && !current.startedAt) set.startedAt = new Date();
       if (patch.status === 'completed') set.endedAt = new Date();
     }
     const updated = await ExperimentModel.findOneAndUpdate({ key }, { $set: set }, { new: true }).lean<ExperimentRecord>();
+    if (!updated) throw new NotFoundError('Experiment not found');
     await this.invalidate();
-    return toExperiment(updated!);
+    return toExperiment(updated);
   }
 
   async deleteExperiment(key: string): Promise<void> {

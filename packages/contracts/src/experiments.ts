@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Paise } from './money';
 import { ROLES } from './rbac';
 
-const key = z
+export const ExperimentKeySchema = z
   .string()
   .trim()
   .regex(/^[a-z0-9][a-z0-9-]{1,48}$/, 'Keys are 2-49 lowercase letters, digits or dashes');
@@ -23,7 +23,7 @@ export type Audience = z.infer<typeof AudienceSchema>;
 
 export const FlagInputSchema = z
   .object({
-    key,
+    key: ExperimentKeySchema,
     description: z.string().trim().max(300).default(''),
     enabled: z.boolean().default(false),
     rolloutPercent: z.number().min(0).max(100).default(100),
@@ -42,9 +42,17 @@ export interface FeatureFlag extends FlagInput {
 export const EXPERIMENT_STATUSES = ['draft', 'running', 'paused', 'completed'] as const;
 export type ExperimentStatus = (typeof EXPERIMENT_STATUSES)[number];
 
+/** The statuses an experiment may move to from each status. */
+export const EXPERIMENT_TRANSITIONS: Record<ExperimentStatus, readonly ExperimentStatus[]> = {
+  draft: ['running'],
+  running: ['paused', 'completed'],
+  paused: ['running', 'completed'],
+  completed: [],
+};
+
 export const VariantSchema = z
   .object({
-    key,
+    key: ExperimentKeySchema,
     weight: z.number().int().min(0).max(100),
     description: z.string().trim().max(200).default(''),
   })
@@ -52,7 +60,7 @@ export const VariantSchema = z
 export type ExperimentVariant = z.infer<typeof VariantSchema>;
 
 const experimentFields = {
-  key,
+  key: ExperimentKeySchema,
   name: z.string().trim().min(3).max(80),
   hypothesis: z.string().trim().max(500).default(''),
   status: z.enum(EXPERIMENT_STATUSES).default('draft'),
@@ -91,7 +99,7 @@ export interface Evaluation {
   experiments: Record<string, string>;
 }
 
-export const ExposureInputSchema = z.object({ experiment: key, anonymousId: AnonymousIdSchema.optional() }).strict();
+export const ExposureInputSchema = z.object({ experiment: ExperimentKeySchema, anonymousId: AnonymousIdSchema.optional() }).strict();
 export type ExposureInput = z.infer<typeof ExposureInputSchema>;
 
 export interface VariantResult {

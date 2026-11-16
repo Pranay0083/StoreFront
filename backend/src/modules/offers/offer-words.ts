@@ -8,6 +8,7 @@ import {
   type CustomerSegment,
   type PaymentMethod,
 } from '@storefront/contracts';
+import { describeTierReward } from '../pricing/domain/actions';
 import { buildCondition } from '../pricing/domain/condition.factory';
 import { describeSelector } from '../pricing/domain/selector';
 
@@ -50,7 +51,8 @@ function term(spec: ConditionSpec): string[] {
       if (spec.to) out.push(`Until ${storeDate.format(new Date(spec.to))}`);
       return out;
     }
-    default:
+    case 'any':
+    case 'not':
       return [`Requires ${buildCondition(spec).describe()}`];
   }
 }
@@ -60,31 +62,25 @@ export function offerTerms(spec: ConditionSpec | null | undefined): string[] {
   return spec ? term(spec).map(capitalise) : [];
 }
 
-/** The segment the offer is limited to, if a top-level condition names one. */
-export function segmentOf(spec: ConditionSpec | null | undefined): CustomerSegment | undefined {
-  if (!spec) return undefined;
-  if (spec.type === 'customerSegment') return spec.segment;
-  if (spec.type === 'all') return spec.conditions.map(segmentOf).find(Boolean);
-  return undefined;
-}
+/** The conditions every shopper must meet: the rule itself, or the members of a top-level `all`. */
+const required = (spec: ConditionSpec | null | undefined): ConditionSpec[] =>
+  !spec ? [] : spec.type === 'all' ? spec.conditions.flatMap(required) : [spec];
 
-/** The first payment method a top-level condition asks for, so the example can be priced with it. */
-export function paymentMethodOf(spec: ConditionSpec | null | undefined): PaymentMethod | undefined {
-  if (!spec) return undefined;
-  if (spec.type === 'paymentMethod') return spec.methods[0];
-  if (spec.type === 'all') return spec.conditions.map(paymentMethodOf).find(Boolean);
-  return undefined;
-}
+const requiredOfType = <T extends ConditionSpec['type']>(spec: ConditionSpec | null | undefined, type: T) =>
+  required(spec).filter((c): c is Extract<ConditionSpec, { type: T }> => c.type === type);
 
-/** The highest minimum spend a top-level condition sets. */
+/** The segment the offer is limited to, if a required condition names one. */
+export const segmentOf = (spec: ConditionSpec | null | undefined): CustomerSegment | undefined =>
+  requiredOfType(spec, 'customerSegment')[0]?.segment;
+
+/** The first payment method a required condition asks for, so the example can be priced with it. */
+export const paymentMethodOf = (spec: ConditionSpec | null | undefined): PaymentMethod | undefined =>
+  requiredOfType(spec, 'paymentMethod')[0]?.methods[0];
+
+/** The highest minimum spend a required condition sets. */
 export function minSpendOf(spec: ConditionSpec | null | undefined): number | undefined {
-  if (!spec) return undefined;
-  if (spec.type === 'minSubtotal') return spec.amount;
-  if (spec.type === 'all') {
-    const amounts = spec.conditions.map(minSpendOf).filter((a): a is number => a !== undefined);
-    return amounts.length ? Math.max(...amounts) : undefined;
-  }
-  return undefined;
+  const amounts = requiredOfType(spec, 'minSubtotal').map(c => c.amount);
+  return amounts.length ? Math.max(...amounts) : undefined;
 }
 
 /** The reward in a few words, straight from the rule. */
@@ -98,7 +94,7 @@ export function offerHeadline(action: ActionSpec): string {
       return `Buy ${action.buyQty}, get ${action.getQty} ${action.percentOff === 100 ? 'free' : `at ${action.percentOff}% off`}`;
     case 'tiered': {
       const top = action.tiers[action.tiers.length - 1];
-      const reward = top.percentOff !== undefined ? `${top.percentOff}% off` : `${formatINR(top.amountOff ?? 0)} off`;
+      const reward = describeTierReward(top);
       return action.tiers.length > 1 ? `Up to ${reward}` : `${capitalise(reward)} over ${formatINR(top.minSubtotal)}`;
     }
     case 'percentOff':
@@ -110,5 +106,23 @@ export function offerHeadline(action: ActionSpec): string {
     case 'markdown':
     case 'clearance':
       return `${action.percentOff}% off`;
+  }
+}
+
+/** The percentage the rule takes off, for actions that are stated as one. */
+export function percentOffOf(action: ActionSpec): number | undefined {
+  switch (action.type) {
+    case 'percentOff':
+      return action.percent;
+    case 'markdown':
+    case 'clearance':
+    case 'buyXGetY':
+      return action.percentOff;
+    case 'fixedBundle':
+    case 'mixAndMatch':
+    case 'tiered':
+    case 'flatOff':
+    case 'freeShipping':
+      return undefined;
   }
 }

@@ -66,12 +66,4 @@ export class PromotionRedemptionRepository {
       { session, new: true },
     ).lean<PromotionRedemptionRecord>();
   }
-
-  findByOrder(orderId: string): Promise<PromotionRedemptionRecord | null> {
-    return PromotionRedemptionModel.findOne({ orderId }).lean<PromotionRedemptionRecord>();
-  }
-
-  countReserved(promotionId: string): Promise<number> {
-    return PromotionRedemptionModel.countDocuments({ 'promotions.promotionId': promotionId, status: 'reserved' });
-  }
 }

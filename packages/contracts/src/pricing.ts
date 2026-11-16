@@ -139,8 +139,12 @@ export const ActionSpecSchema = z.discriminatedUnion('type', [
 export type ActionSpec = z.infer<typeof ActionSpecSchema>;
 export type ActionType = ActionSpec['type'];
 
+/** Actions that consume specific units of the bag (bundles and multi-buys). */
 export const CONSUMING_ACTIONS = ['fixedBundle', 'mixAndMatch', 'buyXGetY'] as const satisfies readonly ActionType[];
+/** Actions that lower the unit price of matching pieces. */
 export const MARKDOWN_ACTIONS = ['markdown', 'clearance'] as const satisfies readonly ActionType[];
+export const isConsumingAction = (type: ActionType): boolean => (CONSUMING_ACTIONS as readonly ActionType[]).includes(type);
+export const isMarkdownAction = (type: ActionType): boolean => (MARKDOWN_ACTIONS as readonly ActionType[]).includes(type);
 
 export const PROMOTION_STATUSES = ['draft', 'active', 'paused', 'archived'] as const;
 export type PromotionStatus = (typeof PROMOTION_STATUSES)[number];
@@ -177,24 +181,30 @@ const promotionFields = {
 /** Automatic offers are advertised by default; a code is only shown if the admin opts in. */
 export const defaultShowOnStorefront = (activation: PromotionActivation | undefined): boolean => activation !== 'code';
 
-const activationRule = (p: { activation?: PromotionActivation; code?: string }) => (p.activation === 'code') === Boolean(p.code);
-const activationMessage = { message: 'Code promotions need a code, and automatic promotions must not have one', path: ['code'] };
-const windowRule = (p: { startsAt?: string; endsAt?: string }) => !p.startsAt || !p.endsAt || p.startsAt < p.endsAt;
-const windowMessage = { message: 'endsAt must be after startsAt', path: ['endsAt'] };
+/** A code promotion has a code and an automatic one has none. */
+export const activationMatchesCode = (p: { activation?: PromotionActivation; code?: string | null }) =>
+  (p.activation === 'code') === Boolean(p.code);
+export const ACTIVATION_CODE_MESSAGE = 'Code promotions need a code, and automatic promotions must not have one';
+/** Compared as instants, so a window given with a time-zone offset is read correctly. */
+export const windowIsOrdered = (p: { startsAt?: string | Date | null; endsAt?: string | Date | null }) =>
+  !p.startsAt || !p.endsAt || new Date(p.startsAt) < new Date(p.endsAt);
+export const WINDOW_ORDER_MESSAGE = 'endsAt must be after startsAt';
+const activationMessage = { message: ACTIVATION_CODE_MESSAGE, path: ['code'] };
+const windowMessage = { message: WINDOW_ORDER_MESSAGE, path: ['endsAt'] };
 
 export const PromotionInputSchema = z
   .object(promotionFields)
   .strict()
-  .refine(activationRule, activationMessage)
-  .refine(windowRule, windowMessage);
+  .refine(activationMatchesCode, activationMessage)
+  .refine(windowIsOrdered, windowMessage);
 export type PromotionInput = z.infer<typeof PromotionInputSchema>;
 
 export const PromotionUpdateSchema = z
   .object(promotionFields)
   .partial()
   .strict()
-  .refine(p => p.activation === undefined || activationRule(p), activationMessage)
-  .refine(windowRule, windowMessage);
+  .refine(p => p.activation === undefined || activationMatchesCode(p), activationMessage)
+  .refine(windowIsOrdered, windowMessage);
 export type PromotionUpdate = z.infer<typeof PromotionUpdateSchema>;
 
 export interface Promotion extends Omit<PromotionInput, 'startsAt' | 'endsAt' | 'showOnStorefront'> {
@@ -206,6 +216,14 @@ export interface Promotion extends Omit<PromotionInput, 'startsAt' | 'endsAt' | 
   endsAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** One saved version of a promotion, as the admin history lists it. */
+export interface PromotionVersion {
+  version: number;
+  changedBy?: string | null;
+  createdAt: string;
+  snapshot: Record<string, unknown>;
 }
 
 export const PricingItemSchema = z
