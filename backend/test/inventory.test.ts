@@ -56,21 +56,27 @@ describe('inventory reservations', () => {
     expect(await stockOf(product._id, 'M')).toBe(6);
 
     const line = (qty: number) => [{ productId: String(product._id), size: 'M', qty }];
-    expect(await tx().run(s => inventory().restockLines(orderId, line(1), 'RETURN', 'system:refund', 'Refunded', s))).toBe(true);
+    expect(
+      await tx().run(s => inventory().restockRefund(orderId, line(1), { shipped: true, actor: 'system:refund', note: 'Refunded' }, s)),
+    ).toBe(true);
     expect(await stockOf(product._id, 'M')).toBe(7);
     expect(await Reservation.findOne({ orderId }).lean()).toMatchObject({
       status: 'partially_returned',
       items: [{ qty: 4, returnedQty: 1 }],
     });
-    await expect(tx().run(s => inventory().restockLines(orderId, line(4), 'RETURN', 'system:refund', 'Too many', s))).rejects.toThrow(
-      /Cannot return 4/,
-    );
-    expect(await tx().run(s => inventory().restockLines(orderId, line(3), 'RETURN', 'system:refund', 'Refunded', s))).toBe(true);
-    expect(await tx().run(s => inventory().restockLines(orderId, line(1), 'RETURN', 'system:refund', 'Again', s))).toBe(false);
+    await expect(
+      tx().run(s => inventory().restockRefund(orderId, line(4), { shipped: true, actor: 'system:refund', note: 'Too many' }, s)),
+    ).rejects.toThrow(/Cannot return 4/);
+    expect(
+      await tx().run(s => inventory().restockRefund(orderId, line(3), { shipped: true, actor: 'system:refund', note: 'Refunded' }, s)),
+    ).toBe(true);
+    expect(
+      await tx().run(s => inventory().restockRefund(orderId, line(1), { shipped: true, actor: 'system:refund', note: 'Again' }, s)),
+    ).toBe(false);
     expect(await stockOf(product._id, 'M')).toBe(10);
     expect(await Reservation.findOne({ orderId }).lean()).toMatchObject({ status: 'returned' });
 
-    const types = (await inventory().movementsFor({ orderId })).map(m => [m.type, m.delta]).reverse();
+    const types = (await t.container.repositories.inventoryMovements.list({ orderId })).map(m => [m.type, m.delta]).reverse();
     expect(types).toEqual([
       ['RESERVE', -4],
       ['SALE', 0],
@@ -134,9 +140,9 @@ describe('inventory ledger', () => {
       })
       .expect(200);
 
-    const movements = (await inventory().movementsFor({ productId: id })).reverse();
+    const movements = (await t.container.repositories.inventoryMovements.list({ productId: id })).reverse();
     expect(movements.map(m => [m.type, m.size, m.delta, m.note])).toEqual([
-      ['RESTOCK', 'M', 5, 'Opening stock'],
+      ['ADJUST', 'M', 5, 'Opening balance'],
       ['ADJUST', 'M', -2, 'Manual stock edit'],
       ['ADJUST', 'L', 4, 'Size added'],
     ]);

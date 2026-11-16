@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import { BadRequestError, ConflictError, NotFoundError } from '../../core/errors';
+import type { Logger } from 'pino';
+import { BadRequestError, NotFoundError } from '../../core/errors';
 import type { AuthUser } from '../../core/http/types';
-import { logger } from '../../core/logger';
 import type { JobQueue } from '../../core/queue/job-queue';
 import type { OrdersService } from '../orders/orders.service';
 import type { PaymentGateway } from './gateways/payment-gateway';
@@ -15,7 +15,7 @@ export interface VerifyPaymentInput {
   razorpay_signature: string;
 }
 
-export interface RazorpayWebhookPayload {
+interface RazorpayWebhookPayload {
   event?: string;
   payload?: {
     payment?: { entity?: { id: string; order_id: string } };
@@ -30,28 +30,31 @@ export interface WebhookInput {
   payload: RazorpayWebhookPayload;
 }
 
-export const PROCESS_WEBHOOK_JOB = 'payments.process-webhook';
+const PROCESS_WEBHOOK_JOB = 'payments.process-webhook';
 
-export interface WebhookJob {
+interface WebhookJob {
   eventId: string;
   payload: RazorpayWebhookPayload;
 }
 
-export type WebhookStatus = 'processed' | 'accepted' | 'duplicate_ignored';
+type WebhookStatus = 'accepted' | 'duplicate_ignored';
 
 export class PaymentsService {
-  /**
-   * With a job queue, webhooks are acknowledged as soon as they are verified and deduplicated, and
-   * processed by a retried job, so slow downstream work never makes the provider time out and resend.
-   */
   constructor(
     private readonly gateway: PaymentGateway,
     private readonly orders: OrdersService,
     private readonly webhookEvents: WebhookEventRepository,
     private readonly refunds: RefundSaga,
-    private readonly jobs?: JobQueue,
-  ) {
-    jobs?.register<WebhookJob>({
+    private readonly jobs: JobQueue,
+    private readonly logger: Logger,
+  ) {}
+
+  /**
+   * Webhooks are acknowledged as soon as they are verified and deduplicated, and processed by a
+   * retried job, so slow downstream work never makes the provider time out and resend.
+   */
+  register(): void {
+    this.jobs.register<WebhookJob>({
       name: PROCESS_WEBHOOK_JOB,
       queue: 'payments',
       attempts: 8,
@@ -61,25 +64,15 @@ export class PaymentsService {
     });
   }
 
-  get mode() {
-    return this.gateway.name;
-  }
-
-  publicConfig() {
-    return this.gateway.publicConfig();
-  }
-
   async createPayment(orderId: string, user: AuthUser) {
     const order = await this.orders.getOwned(orderId, user.id);
-    if (order.status !== 'created') throw new ConflictError(`Order is already ${order.status}`);
-    const reservedUntil = order.snapshot().reservedUntil;
-    if (reservedUntil && reservedUntil.getTime() <= Date.now()) throw new ConflictError('The payment window for this order has expired');
+    order.assertPayable();
 
     const session = await this.gateway.createPayment({ orderId: order.id, orderNumber: order.orderNumber, amount: order.total });
     await this.orders.attachPaymentSession(order.id, session.provider, session.gatewayOrderId);
     if (session.provider === 'demo') return { mode: 'demo' as const, orderId: order.id, amount: order.total };
 
-    logger.info({ orderId: order.id, razorpayOrderId: session.gatewayOrderId }, 'Payment session created');
+    this.logger.info({ orderId: order.id, razorpayOrderId: session.gatewayOrderId }, 'Payment session created');
     return {
       mode: 'razorpay' as const,
       keyId: this.gateway.publicConfig().keyId,
@@ -100,21 +93,22 @@ export class PaymentsService {
         signature: input.razorpay_signature,
       });
     if (!valid) {
-      logger.warn({ orderId: order.id }, 'Invalid payment signature received');
+      this.logger.warn({ orderId: order.id }, 'Invalid payment signature received');
       throw new BadRequestError('Invalid payment signature');
     }
     const result = await this.orders.confirmPayment(
       { orderId: order.id },
       { by: 'system:razorpay-verify', paymentId: input.razorpay_payment_id, provider: this.gateway.name },
     );
-    logger.info({ orderId: order.id, alreadyProcessed: result.alreadyProcessed }, 'Payment verified');
+    this.logger.info({ orderId: order.id, alreadyProcessed: result.alreadyProcessed }, 'Payment verified');
     return { ok: true, alreadyProcessed: result.alreadyProcessed, order: result.order };
   }
 
   async demoConfirm(orderId: string, user: AuthUser) {
-    if (this.mode !== 'demo') throw new BadRequestError('Demo payments are disabled');
+    if (this.gateway.name !== 'demo') throw new BadRequestError('Demo payments are disabled');
     const order = await this.orders.getOwned(orderId, user.id);
-    if (order.status !== 'created' && order.status !== 'paid') throw new ConflictError(`Order is already ${order.status}`);
+    // A replayed confirmation reports the capture it already made, like a real provider's verify would.
+    if (!order.isPaymentCaptured) order.assertPayable();
     const result = await this.orders.confirmPayment(
       { orderId },
       { by: 'system:demo-pay', paymentId: `demo_pay_${orderId}`, provider: 'demo' },
@@ -130,19 +124,20 @@ export class PaymentsService {
     if (!(await this.webhookEvents.recordOnce(id, payload.event))) return { status: 'duplicate_ignored' };
 
     try {
-      if (this.jobs) {
-        await this.jobs.enqueue<WebhookJob>(PROCESS_WEBHOOK_JOB, { eventId: id, payload }, { jobId: `webhook:${id}` });
-        return { status: 'accepted' };
-      }
-      await this.processWebhook(payload);
+      await this.jobs.enqueue<WebhookJob>(PROCESS_WEBHOOK_JOB, { eventId: id, payload }, { jobId: `webhook:${id}` });
     } catch (err) {
       // Forget the event so the provider's retry is processed instead of being dropped as a duplicate.
       await this.webhookEvents.forget(id);
       throw err;
     }
-    return { status: 'processed' };
+    return { status: 'accepted' };
   }
 
+  /**
+   * Events about orders this store does not have (another integration on the same provider account,
+   * or a deleted order) are acknowledged and logged: retrying cannot make the order appear. Event types
+   * the store does not act on are ignored the same way.
+   */
   async processWebhook(payload: RazorpayWebhookPayload): Promise<void> {
     try {
       switch (payload.event) {
@@ -151,10 +146,12 @@ export class PaymentsService {
         case 'refund.processed':
         case 'refund.failed':
           return await this.onRefundSettled(payload);
+        default:
+          this.logger.debug({ event: payload.event }, 'Ignored webhook event');
       }
     } catch (err) {
       if (!(err instanceof NotFoundError)) throw err;
-      logger.warn({ event: payload.event, error: err.message }, 'Webhook received for unknown order');
+      this.logger.warn({ event: payload.event, error: err.message }, 'Webhook received for unknown order');
     }
   }
 
@@ -165,7 +162,7 @@ export class PaymentsService {
       { gatewayOrderId: payment.order_id },
       { by: 'system:webhook', paymentId: payment.id, provider: this.gateway.name },
     );
-    logger.info(
+    this.logger.info(
       { orderId: result.order.id, razorpayPaymentId: payment.id, alreadyProcessed: result.alreadyProcessed },
       'Payment captured via webhook',
     );
@@ -174,9 +171,9 @@ export class PaymentsService {
   private async onRefundSettled(payload: RazorpayWebhookPayload): Promise<void> {
     const refund = payload.payload?.refund?.entity;
     if (!refund) return;
-    const locator = await this.refunds.locateByGatewayRefund(refund.id, refund.payment_id);
+    const locator = { gatewayRefundId: refund.id, paymentId: refund.payment_id };
     if (payload.event === 'refund.processed') {
-      await this.refunds.complete(locator, refund.id, 'system:webhook');
+      await this.orders.completeRefund(locator, { by: 'system:webhook', gatewayRefundId: refund.id });
     } else {
       await this.refunds.fail(locator, refund.error_description || 'Refund failed at the payment provider', 'system:webhook');
     }

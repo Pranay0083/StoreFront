@@ -1,7 +1,6 @@
-import { REVENUE_STATUSES, type Paise, type ProductSelector } from '@storefront/contracts';
+import type { Paise, ProductSelector } from '@storefront/contracts';
 import mongoose from 'mongoose';
 import { ProductModel } from '../catalog/product.model';
-import { OrderModel } from '../orders/order.model';
 
 export interface CatalogProduct {
   id: string;
@@ -21,6 +20,7 @@ export interface PricingCatalog {
   findMatching(selectors: readonly ProductSelector[], limit: number): Promise<CatalogProduct[]>;
 }
 
+/** What pricing needs from orders, for segments such as first-time customers. */
 export interface CustomerHistory {
   completedOrderCount(userId: string): Promise<number>;
 }
@@ -70,14 +70,5 @@ export class MongoPricingCatalog implements PricingCatalog {
       .limit(limit)
       .lean<ProductRow[]>();
     return rows.map(toCatalogProduct);
-  }
-}
-
-const COMPLETED_STATUSES = [...REVENUE_STATUSES, 'refunded'];
-
-export class MongoCustomerHistory implements CustomerHistory {
-  completedOrderCount(userId: string): Promise<number> {
-    if (!mongoose.isValidObjectId(userId)) return Promise.resolve(0);
-    return OrderModel.countDocuments({ userId, status: { $in: COMPLETED_STATUSES } });
   }
 }

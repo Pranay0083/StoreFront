@@ -1,6 +1,6 @@
-import type { Paise } from '@storefront/contracts';
+import type { Currency, Paise } from '@storefront/contracts';
 
-export type GatewayName = 'razorpay' | 'demo';
+type GatewayName = 'razorpay' | 'demo';
 
 export interface PaymentSessionRequest {
   orderId: string;
@@ -13,7 +13,7 @@ export interface PaymentSession {
   /** Provider-side order id, absent for providers without a server-side order object. */
   gatewayOrderId?: string;
   amount: Paise;
-  currency: 'INR';
+  currency: Currency;
 }
 
 export interface PaymentVerification {
@@ -40,7 +40,6 @@ export interface RefundResult {
 /** Error from the payment provider that retrying will not fix (e.g. a rejected refund). */
 export class PermanentGatewayError extends Error {}
 
-/** Strategy interface implemented by each payment provider. */
 export interface PaymentGateway {
   readonly name: GatewayName;
   publicConfig(): { mode: GatewayName; keyId: string | null };

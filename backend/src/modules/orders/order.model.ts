@@ -10,9 +10,9 @@ import {
   type RefundKind,
   type RefundState,
 } from '@storefront/contracts';
-import mongoose, { Schema, type HydratedDocument, type Types } from 'mongoose';
+import mongoose, { Schema, type Types } from 'mongoose';
 
-export interface OrderItemRecord {
+interface OrderItemRecord {
   productId: Types.ObjectId;
   title: string;
   image?: string;
@@ -20,14 +20,14 @@ export interface OrderItemRecord {
   size: string;
   qty: number;
   slug?: string;
-  markdownPerUnit?: number;
-  discounts?: LineDiscount[];
-  lineTotal?: number;
-  refundedQty?: number;
-  refundedAmount?: number;
+  markdownPerUnit: number;
+  discounts: LineDiscount[];
+  lineTotal: number;
+  refundedQty: number;
+  refundedAmount: number;
 }
 
-export interface StatusEventRecord {
+interface StatusEventRecord {
   from: OrderStatus | null;
   to: OrderStatus;
   by: string;
@@ -35,7 +35,7 @@ export interface StatusEventRecord {
   at: Date;
 }
 
-export interface OrderPaymentRecord {
+interface OrderPaymentRecord {
   provider: string;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
@@ -43,7 +43,7 @@ export interface OrderPaymentRecord {
   capturedAt?: Date;
 }
 
-export interface OrderRefundRecord {
+interface OrderRefundRecord {
   id: string;
   kind: RefundKind;
   status: RefundState;
@@ -74,8 +74,8 @@ export interface OrderRecord {
   status: OrderStatus;
   statusHistory: StatusEventRecord[];
   payment: OrderPaymentRecord;
-  refunds?: OrderRefundRecord[];
-  refundedAmount?: number;
+  refunds: OrderRefundRecord[];
+  refundedAmount: number;
   paidAt?: Date;
   deliveredAt?: Date;
   reservedUntil?: Date;
@@ -83,8 +83,6 @@ export interface OrderRecord {
   createdAt: Date;
   updatedAt: Date;
 }
-
-export type OrderDocument = HydratedDocument<OrderRecord>;
 
 const orderSchema = new Schema<OrderRecord>(
   {
@@ -137,7 +135,7 @@ const orderSchema = new Schema<OrderRecord>(
       },
     ],
     payment: {
-      provider: { type: String, default: 'demo' },
+      provider: { type: String, required: true },
       razorpayOrderId: String,
       razorpayPaymentId: String,
       status: { type: String, default: 'pending' },

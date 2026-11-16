@@ -64,7 +64,7 @@ describe('Order aggregate', () => {
     expect(order.snapshot().paidAt).toEqual(at(5_000));
     expect(order.snapshot().reservedUntil).toBeUndefined();
     expect(order.pullEvents().map(e => e.name)).toEqual(['OrderPaid']);
-    expect(() => order.pay({ by: 'again' })).toThrowError(ConflictError);
+    expect(() => order.pay({ by: 'again', paymentId: 'pay_9', provider: 'razorpay' })).toThrowError(ConflictError);
   });
 
   it('only cancels unpaid orders', () => {
@@ -111,8 +111,14 @@ describe('Order aggregate', () => {
       expect.objectContaining({ name: 'RefundRequested', payload: expect.objectContaining({ previousStatus: 'paid' }) }),
     ]);
 
-    expect(order.beginRefundSubmission()).toBe(true);
-    expect(order.beginRefundSubmission()).toBe(false);
+    expect(order.beginRefundSubmission()).toEqual({
+      orderId: order.id,
+      orderNumber: 'SF-TEST1',
+      refundId: order.openRefund!.id,
+      paymentId: 'pay_1',
+      amount: 189_900,
+    });
+    expect(order.beginRefundSubmission()).toBeNull();
     order.markRefundPending('rfnd_1');
     expect(order.completeRefund({ by: 'system:webhook' }, at(2 * DAY))).toMatchObject({ status: 'processed', amount: 189_900 });
     expect(order.status).toBe('refunded');
@@ -152,7 +158,7 @@ describe('Order aggregate', () => {
     expect(() => order.requestRefund({ by: 'user:u1', reason: 'Late' }, at(8 * DAY))).toThrow(/7-day refund window/);
     order.requestRefund({ by: 'user:u1', reason: 'Fine' }, at(6 * DAY));
     expect(order.status).toBe('refund_requested');
-    expect(order.restockKind()).toBe('RETURN');
+    expect(order.hasShipped).toBe(true);
   });
 
   it('refuses refunds for unpaid or in-transit orders', () => {
@@ -161,14 +167,14 @@ describe('Order aggregate', () => {
     shipped.pack('a');
     shipped.ship('a');
     expect(() => shipped.requestRefund({ by: 'u', reason: 'no' })).toThrow(/Illegal transition: shipped → refund_requested/);
-    expect(paidOrder().restockKind()).toBe('RELEASE');
+    expect(paidOrder().hasShipped).toBe(false);
   });
 
   it('turns a capture on a cancelled order into an automatic refund', () => {
     const order = Order.place(input(), t0);
     order.cancel('system:reservation-expiry', 'Payment window expired');
     order.pullEvents();
-    order.acceptLatePayment({ by: 'system:webhook', paymentId: 'pay_late' });
+    expect(order.acceptLatePayment({ by: 'system:webhook', paymentId: 'pay_late', provider: 'razorpay' })).toBe(true);
     expect(order.status).toBe('refund_requested');
     expect(order.payment.status).toBe('captured');
     expect(order.openRefund).toMatchObject({
@@ -202,7 +208,7 @@ describe('Order aggregate', () => {
       });
     const delivered = () => {
       const order = Order.place(twoLines(), t0);
-      order.pay({ by: 'system:test', paymentId: 'pay_1' }, at(1_000));
+      order.pay({ by: 'system:test', paymentId: 'pay_1', provider: 'razorpay' }, at(1_000));
       order.pack('a');
       order.ship('a');
       order.deliver('a', '', at(DAY));
@@ -270,7 +276,7 @@ describe('Order aggregate', () => {
 
     it('rejects partial refunds before delivery and requests beyond what is left', () => {
       const paid = Order.place(twoLines(), t0);
-      paid.pay({ by: 'system:test' });
+      paid.pay({ by: 'system:test', paymentId: 'pay_1', provider: 'razorpay' });
       expect(() => paid.requestRefund({ by: 'u', reason: 'one', lines: [{ productId: 'cap', size: 'One Size', qty: 1 }] })).toThrow(
         /once the order is delivered/,
       );

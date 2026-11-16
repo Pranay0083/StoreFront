@@ -1,4 +1,3 @@
-import { REFUND_WINDOW_DAYS } from '@storefront/contracts';
 import type { Router } from 'express';
 import { AdminController } from '../modules/admin/admin.controller';
 import { adminRoutes } from '../modules/admin/admin.routes';
@@ -75,28 +74,27 @@ import { OrderRepository } from '../modules/orders/order.repository';
 import { OrdersController } from '../modules/orders/orders.controller';
 import { ordersRoutes } from '../modules/orders/orders.routes';
 import { OrdersService } from '../modules/orders/orders.service';
-import { QueuedReservationScheduler } from '../modules/orders/reservation-jobs';
-import type { ReservationExpiryScheduler } from '../modules/orders/reservation-sweeper';
+import { OrderQueries } from '../modules/orders/order-queries';
+import { ReservationExpiry } from '../modules/orders/reservation-jobs';
 import { PaymentsController } from '../modules/payments/payments.controller';
 import { registerInventoryHandlers } from '../modules/inventory/inventory.handlers';
 import { InventoryController } from '../modules/inventory/inventory.controller';
 import { InventoryMovementRepository, StockReservationRepository } from '../modules/inventory/inventory.repository';
 import { inventoryRoutes } from '../modules/inventory/inventory.routes';
 import { InventoryService } from '../modules/inventory/inventory.service';
-import { PaymentGatewayFactory } from '../modules/payments/gateways/payment-gateway.factory';
+import { createPaymentGateway } from '../modules/payments/gateways/payment-gateway.factory';
 import { gatewayBreaker, ResilientPaymentGateway } from '../modules/payments/gateways/resilient.gateway';
 import { paymentsRoutes } from '../modules/payments/payments.routes';
 import { RefundSaga } from '../modules/payments/refund.saga';
 import { PaymentsService } from '../modules/payments/payments.service';
 import { WebhookEventRepository } from '../modules/payments/webhook-event.repository';
-import { DeliveredOrderPurchaseVerifier } from '../modules/reviews/purchase-verifier';
 import { ReviewRepository } from '../modules/reviews/review.repository';
 import { ReviewsController } from '../modules/reviews/reviews.controller';
 import { reviewsRoutes } from '../modules/reviews/reviews.routes';
 import { ReviewsService } from '../modules/reviews/reviews.service';
 import { BroadcastingPromotionCache } from '../modules/pricing/broadcasting-promotion.cache';
 import { PricingController, PromotionsController } from '../modules/pricing/pricing.controller';
-import { MongoCustomerHistory, MongoPricingCatalog } from '../modules/pricing/pricing.ports';
+import { MongoPricingCatalog } from '../modules/pricing/pricing.ports';
 import { registerPricingHandlers } from '../modules/pricing/pricing.handlers';
 import { adminPromotionsRoutes, pricingRoutes } from '../modules/pricing/pricing.routes';
 import { PromotionRedemptionRepository } from '../modules/pricing/promotion-redemption.model';
@@ -163,9 +161,10 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   cachedCatalog.registerInvalidation(eventBus);
   const cart = new CartService(repositories.carts, repositories.products);
   const promotionCache = new BroadcastingPromotionCache(repositories.promotions, infra.pubsub, logger);
+  const orderQueries = new OrderQueries();
   const pricing = new InstrumentedPricingService(
     new MongoPricingCatalog(),
-    new MongoCustomerHistory(),
+    orderQueries,
     promotionCache,
     repositories.promotions,
     repositories.quotes,
@@ -181,9 +180,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     metrics.cacheObserver(),
   );
   offers.registerInvalidation(eventBus);
-  const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, relay, tx, {
+  const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, relay, tx, logger, {
     reservationTtlMs: env.RESERVATION_TTL_MINUTES * 60_000,
-    refundWindowDays: REFUND_WINDOW_DAYS,
   });
   const llm = LLMProviderFactory.create(env);
   if (llm) metrics.trackCircuit(llm.breaker);
@@ -196,7 +194,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     pricing,
     actions: agentActions,
   });
-  const rawGateway = PaymentGatewayFactory.create({
+  const rawGateway = createPaymentGateway({
     keyId: env.RAZORPAY_KEY_ID,
     keySecret: env.RAZORPAY_KEY_SECRET,
     webhookSecret: env.RAZORPAY_WEBHOOK_SECRET,
@@ -206,8 +204,10 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
   registerInventoryHandlers(eventBus, { products: repositories.products, outbox, logger, lowStockThreshold: env.LOW_STOCK_THRESHOLD });
   registerPricingHandlers(eventBus, { pricing, tx });
-  const refunds = new RefundSaga(orders, inventory, paymentGateway, logger);
+  const refunds = new RefundSaga(orders, paymentGateway, logger);
   refunds.register(eventBus);
+  const payments = new PaymentsService(paymentGateway, orders, repositories.webhookEvents, refunds, jobs, logger);
+  payments.register();
   const experiments = new ExperimentsService(infra.cache, 30, metrics.cacheObserver());
   registerExperimentHandlers(eventBus, experiments);
   const recommendations = new RecommendationsService(
@@ -230,12 +230,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     : undefined;
   storefront?.register(eventBus, jobs, repositories.promotions);
 
-  const reservationScheduler = new QueuedReservationScheduler(orders, repositories.orders, jobs, logger, {
-    ttlMs: env.RESERVATION_TTL_MINUTES * 60_000,
-    sweepIntervalMs: env.RESERVATION_SWEEP_INTERVAL_MS,
-  });
-  reservationScheduler.register(eventBus);
-  const reservationSweeper: ReservationExpiryScheduler = reservationScheduler;
+  const reservations = new ReservationExpiry(orders, jobs, logger, { sweepIntervalMs: env.RESERVATION_SWEEP_INTERVAL_MS });
+  reservations.register(eventBus);
 
   const emailProvider = createEmailProvider(env, logger);
   const messagingProviders = [new ConsoleMessagingProvider('sms', logger), new ConsoleMessagingProvider('whatsapp', logger)];
@@ -265,14 +261,13 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const background = {
     async start() {
       relay.start();
-      reservationSweeper.start();
+      reservations.start();
       abandonedCarts.start(jobs);
       recommendations.start(jobs);
       await storefront?.start().catch(err => logger.warn({ err }, 'Could not schedule offer boundaries'));
       await jobs.start();
     },
     async stop() {
-      await reservationSweeper.stop();
       await relay.stop();
       await jobs.stop();
     },
@@ -300,14 +295,14 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     cachedCatalog,
     search,
     inventory,
-    reviews: new ReviewsService(repositories.reviews, repositories.products, new DeliveredOrderPurchaseVerifier(), outbox),
+    reviews: new ReviewsService(repositories.reviews, repositories.products, orderQueries, outbox),
     cart,
     orders,
     refunds,
-    payments: new PaymentsService(paymentGateway, orders, repositories.webhookEvents, refunds, jobs),
+    payments,
     outbox,
     relay,
-    reservationSweeper,
+    reservations,
     agentTools,
     agentActions,
     agentUsage: new AgentUsageService(repositories.conversations),
@@ -346,11 +341,11 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     reviews: new ReviewsController(services.reviews),
     cart: new CartController(services.cart),
     orders: new OrdersController(services.orders),
-    payments: new PaymentsController(services.payments),
+    payments: new PaymentsController(services.payments, paymentGateway),
     agent: new AgentController(services.agent, services.agentActions, services.agentUsage),
     mcp: new McpController(services.agentTools),
     admin: new AdminController(services.admin),
-    inventory: new InventoryController(services.inventory),
+    inventory: new InventoryController(services.inventory, repositories.inventoryMovements),
     staff: new StaffController(services.audit, services.adminUsers),
     pricing: new PricingController(services.pricing),
     promotions: new PromotionsController(services.promotions),

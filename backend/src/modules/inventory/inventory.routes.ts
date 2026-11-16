@@ -6,7 +6,7 @@ import { validate } from '../../core/http/validate';
 import type { AuthGuards } from '../auth/auth.guards';
 import type { InventoryController } from './inventory.controller';
 
-export const MovementsQuerySchema = z.object({
+const MovementsQuerySchema = z.object({
   productId: ObjectIdSchema.optional(),
   orderId: ObjectIdSchema.optional(),
   limit: z.coerce

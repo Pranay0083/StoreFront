@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { safeEqual } from '../../../core/crypto';
 import { DemoGateway } from './demo.gateway';
 import { PermanentGatewayError } from './payment-gateway';
-import { PaymentGatewayFactory } from './payment-gateway.factory';
+import { createPaymentGateway } from './payment-gateway.factory';
 import { RazorpayGateway, type RazorpayClient } from './razorpay.gateway';
 import { hmacSha256Hex, verifyHmacSignature } from './signature';
 
@@ -29,11 +29,11 @@ describe('signature helpers', () => {
   });
 });
 
-describe('PaymentGatewayFactory', () => {
+describe('createPaymentGateway', () => {
   it('selects Razorpay only when both keys are configured', () => {
-    expect(PaymentGatewayFactory.create(config).name).toBe('razorpay');
-    expect(PaymentGatewayFactory.create({ ...config, keySecret: '' }).name).toBe('demo');
-    expect(PaymentGatewayFactory.create({ keyId: '', keySecret: '', webhookSecret: '' }).name).toBe('demo');
+    expect(createPaymentGateway(config).name).toBe('razorpay');
+    expect(createPaymentGateway({ ...config, keySecret: '' }).name).toBe('demo');
+    expect(createPaymentGateway({ keyId: '', keySecret: '', webhookSecret: '' }).name).toBe('demo');
   });
 });
 
