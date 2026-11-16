@@ -1,7 +1,8 @@
 import {
-  ADMIN_ORDER_ACTIONS,
   AWAITING_FULFILMENT_STATUSES,
   PAID_STATUSES,
+  type AdminOrdersPage,
+  type BulkTransitionResult,
   type DashboardStats,
   type DayRevenue,
   type FunnelStage,
@@ -17,6 +18,7 @@ import type { CartRepository } from '../cart/cart.repository';
 import type { ConversationRepository } from '../agent/conversation.repository';
 import type { StockRepository } from '../inventory/stock.repository';
 import type { OrderQueries } from '../orders/order-queries';
+import type { OrderRecord } from '../orders/order.model';
 import type { OrdersService } from '../orders/orders.service';
 
 const DAY_MS = 86_400_000;
@@ -33,6 +35,7 @@ export class AdminService {
     private readonly carts: Pick<CartRepository, 'countNonEmpty'>,
     private readonly stock: Pick<StockRepository, 'lowStock'>,
     private readonly conversations: Pick<ConversationRepository, 'recentTranscripts'>,
+    private readonly lowStockThreshold: number,
   ) {}
 
   async stats(): Promise<DashboardStats> {
@@ -70,17 +73,17 @@ export class AdminService {
     return this.orders.topProducts(6);
   }
 
-  lowStock(threshold: number): Promise<LowStockRow[]> {
+  lowStock(threshold = this.lowStockThreshold): Promise<LowStockRow[]> {
     return this.stock.lowStock(threshold);
   }
 
-  async listOrders(status: OrderStatus | undefined, page: number) {
+  async listOrders(status: OrderStatus | undefined, page: number): Promise<AdminOrdersPage<OrderRecord>> {
     const { orders, total } = await this.orders.page({ status }, page, ORDERS_PAGE_SIZE);
-    return { orders, total, page, pages: Math.ceil(total / ORDERS_PAGE_SIZE), transitions: ADMIN_ORDER_ACTIONS };
+    return { orders, total, page, pages: Math.ceil(total / ORDERS_PAGE_SIZE) };
   }
 
-  async bulkTransition(ids: string[], to: OrderStatus, adminId: string) {
-    const results = { updated: 0, rejected: [] as { id: string; reason: string }[] };
+  async bulkTransition(ids: string[], to: OrderStatus, adminId: string): Promise<BulkTransitionResult> {
+    const results: BulkTransitionResult = { updated: 0, rejected: [] };
     const numbers = await this.orders.orderNumbers(ids);
     for (const id of ids) {
       const orderNumber = numbers.get(id);

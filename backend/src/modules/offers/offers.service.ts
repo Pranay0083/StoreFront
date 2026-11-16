@@ -3,6 +3,7 @@ import {
   isMarkdownAction,
   OFFER_KINDS,
   offerKindOf,
+  shippingCharged,
   type ActionSpec,
   type BundleOffer,
   type CustomerSegment,
@@ -260,7 +261,7 @@ export class OffersService {
 }
 
 function toExample(cart: ExampleCart, b: PriceBreakdown, promotionId: string, segment?: CustomerSegment): OfferExample {
-  const shipping = b.shipping - b.shippingDiscount;
+  const shipping = shippingCharged(b);
   const total = b.total - shipping;
   const offerSaving = b.applied.filter(a => a.promotionId === promotionId).reduce((s, a) => s + a.amount, 0);
   return {

@@ -1,8 +1,7 @@
-import { formatINR, PRODUCT_CATEGORIES, PRODUCT_SORTS, STORE_NAME, rupeesToPaise } from '@storefront/contracts';
+import { formatINR, PRODUCT_CATEGORIES, PRODUCT_SORTS, STORE_NAME, rupeesToPaise, sizesInStock } from '@storefront/contracts';
 import { z } from 'zod';
 import type { CatalogService } from '../../catalog/catalog.service';
 import type { ProductRecord } from '../../catalog/product.model';
-import { sizesInStock } from '../../inventory/stock';
 import type { ReviewsService } from '../../reviews/reviews.service';
 import { AgentTool, type ToolResult } from './agent-tool';
 

@@ -14,6 +14,31 @@ const SizeVariantSchema = z.object({
 });
 type SizeVariant = z.infer<typeof SizeVariantSchema>;
 
+/** A product's sizes with their unit counters. */
+interface Stocked<S extends SizeVariant = SizeVariant> {
+  sizes?: readonly S[] | null;
+}
+
+/** A size is in stock with at least one unit; `minStock` asks for more (clearance targets deep stock). */
+const atLeast = (minStock: number) => (s: SizeVariant) => s.stock >= Math.max(1, minStock);
+
+/** Units in stock for one size of a product; undefined when the product or the size does not exist. */
+export const stockOf = (product: Stocked | null | undefined, size: string) => product?.sizes?.find(s => s.size === size)?.stock;
+
+/** The first size holding at least `minStock` units. */
+export const firstSizeInStock = <S extends SizeVariant>(product: Stocked<S>, minStock = 1): S | undefined =>
+  product.sizes?.find(atLeast(minStock));
+
+/** The sizes a customer can buy right now. */
+export const sizesInStock = (product: Stocked): string[] => (product.sizes ?? []).filter(atLeast(1)).map(s => s.size);
+
+export const isInStock = (product: Stocked): boolean => firstSizeInStock(product) !== undefined;
+
+/** Below this many units a size is running low. The API's `LOW_STOCK_THRESHOLD` defaults to it. */
+export const LOW_STOCK_THRESHOLD = 5;
+
+export const isLowStock = (stock: number, threshold = LOW_STOCK_THRESHOLD): boolean => stock < threshold;
+
 export const ProductInputSchema = z
   .object({
     title: z.string({ required_error: 'Product title is required' }).min(2, 'Title must be at least 2 characters'),

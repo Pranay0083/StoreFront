@@ -1,9 +1,13 @@
 import { z } from 'zod';
 import { ObjectIdSchema } from './ids';
+import type { Product } from './catalog';
 import type { Paise } from './money';
 
 export const MAX_CART_LINES = 50;
 export const MAX_LINE_QTY = 20;
+
+/** The most of one size a bag line may hold: the per-line limit, or fewer when that is all the stock. */
+export const maxLineQty = (stock?: number): number => Math.max(1, Math.min(MAX_LINE_QTY, stock ?? MAX_LINE_QTY));
 
 /** What the client may tell the server about a cart: references only, never prices or titles. */
 export const CartLineSchema = z.object({
@@ -43,3 +47,15 @@ export interface CartResponse {
 export const lineKey = (l: { productId: string; size: string }) => `${l.productId}::${l.size}`;
 
 export const toCartLine = ({ productId, size, qty }: CartLine): CartLine => ({ productId, size, qty });
+
+/** A bag line for `qty` of one size of a product, with the catalog details the bag shows until the server reprices it. */
+export const cartItemFor = (product: Product, size: string, qty = 1): CartItem => ({
+  productId: product._id,
+  size,
+  qty,
+  title: product.title,
+  image: product.images[0],
+  price: product.price,
+  slug: product.slug,
+  stock: product.sizes.find(s => s.size === size)?.stock,
+});

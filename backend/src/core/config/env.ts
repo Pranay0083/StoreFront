@@ -1,5 +1,5 @@
 import { hkdfSync } from 'node:crypto';
-import { CHECKOUT_HOLD_MINUTES } from '@storefront/contracts';
+import { CHECKOUT_HOLD_MINUTES, LOW_STOCK_THRESHOLD } from '@storefront/contracts';
 import { z } from 'zod';
 
 export const DEFAULT_FRONTEND_URL = 'http://localhost:3000';
@@ -79,7 +79,7 @@ const EnvSchema = LoggingSchema.extend({
     .positive()
     .default(5 * 1024 * 1024),
   IMPORT_MAX_ROWS: z.coerce.number().int().positive().default(5_000),
-  LOW_STOCK_THRESHOLD: z.coerce.number().int().nonnegative().default(5),
+  LOW_STOCK_THRESHOLD: z.coerce.number().int().nonnegative().default(LOW_STOCK_THRESHOLD),
   REDIS_URL: z.string().url('REDIS_URL must be a redis:// or rediss:// URL').optional(),
   QUEUE_PREFIX: z.string().min(1).default('storefront'),
   JOBS_IN_PROCESS: z.enum(['auto', 'true', 'false']).default('auto'),

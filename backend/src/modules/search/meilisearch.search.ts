@@ -1,10 +1,10 @@
+import { sizesInStock } from '@storefront/contracts';
 import type { FacetCount, ProductSort, ProductSuggestion } from '@storefront/contracts';
 import { Meilisearch, type Index } from 'meilisearch';
 import { SORT_FIELDS } from '../catalog/product-cursor';
 import type { ProductRecord } from '../catalog/product.model';
 import type { ProductSearchResults, ProductTextQuery } from '../catalog/product-search';
 import type { ProductRepository } from '../catalog/product.repository';
-import { sizesInStock } from '../inventory/stock';
 import type { SearchProvider } from './search.provider';
 
 interface ProductDocument {

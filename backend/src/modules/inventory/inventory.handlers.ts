@@ -1,8 +1,8 @@
+import { stockOf } from '@storefront/contracts';
 import type { Logger } from 'pino';
 import { domainEvent } from '../../core/events/domain-events';
 import type { EventBus } from '../../core/events/event-bus';
 import type { OutboxStore } from '../../core/events/outbox.store';
-import { stockOf } from './stock';
 import type { StockRepository } from './stock.repository';
 
 interface InventoryHandlerDeps {

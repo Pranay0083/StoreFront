@@ -1,10 +1,10 @@
-import { IdParamsSchema } from '@storefront/contracts';
+import { ChatSchema, IdParamsSchema } from '@storefront/contracts';
 import { Router } from 'express';
 import { handler } from '../../core/http/handler';
 import { validate } from '../../core/http/validate';
 import type { AuthGuards } from '../auth/auth.guards';
 import type { AgentController } from './agent.controller';
-import { ChatSchema, HistoryQuerySchema, UsageQuerySchema } from './agent.schemas';
+import { HistoryQuerySchema, UsageQuerySchema } from './agent.schemas';
 
 export function agentRoutes(controller: AgentController, guards: AuthGuards): Router {
   const router = Router();

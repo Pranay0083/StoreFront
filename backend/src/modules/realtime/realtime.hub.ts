@@ -1,4 +1,4 @@
-import type { RealtimeEvent } from '@storefront/contracts';
+import type { RealtimeEvent, RealtimePayloads } from '@storefront/contracts';
 import type { Logger } from 'pino';
 import type { PubSub } from '../../core/pubsub';
 
@@ -69,7 +69,7 @@ export class RealtimeHub {
     return this.listening;
   }
 
-  async publish(channel: string, event: RealtimeEvent, data: unknown): Promise<void> {
+  async publish<E extends RealtimeEvent>(channel: string, event: E, data: RealtimePayloads[E]): Promise<void> {
     const message: RealtimeMessage = { id: `${Date.now()}-${this.seq++}`, channel, event, data };
     await this.pubsub.publish(REALTIME_PUBSUB_CHANNEL, JSON.stringify(message));
   }

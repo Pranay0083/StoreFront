@@ -3,12 +3,12 @@ import {
   canTransition,
   customerActor,
   CUSTOMER_CANCELLABLE_STATUSES,
-  isWithinRefundWindow,
   lineKey,
   OPEN_REFUND_STATES,
   PARTIAL_REFUND_STATUSES,
   REFUND_WINDOW_DAYS,
   refundableAmount,
+  returnEligibility,
   type Address,
   type LineDiscount,
   type OrderPricing,
@@ -17,6 +17,7 @@ import {
   type Paise,
   type RefundKind,
   type RefundState,
+  type ReturnEligibility,
 } from '@storefront/contracts';
 import { Types } from 'mongoose';
 import { BadRequestError, ConflictError } from '../../core/errors';
@@ -236,13 +237,8 @@ export class Order {
   get isCancellableByCustomer() {
     return CUSTOMER_CANCELLABLE_STATUSES.includes(this.status);
   }
-  /**
-   * Whether the customer can return delivered goods now. Orders that have not been delivered are
-   * cancelled instead; delivered ones only inside the refund window.
-   */
-  returnEligibility(now = new Date()): 'eligible' | 'not_delivered' | 'window_closed' {
-    if (!PARTIAL_REFUND_STATUSES.includes(this.status)) return 'not_delivered';
-    return this.withinRefundWindow(now, REFUND_WINDOW_DAYS) ? 'eligible' : 'window_closed';
+  returnEligibility(now = new Date()): ReturnEligibility {
+    return returnEligibility(this.props, now);
   }
   get appliedPromotionIds(): string[] {
     return this.props.pricing?.applied.map(a => a.promotionId) ?? [];
@@ -351,7 +347,7 @@ export class Order {
   requestRefund(request: RefundRequestDetails, now = new Date()): RefundDetails {
     if (!this.isPaymentCaptured) throw new ConflictError('Only paid orders can be refunded');
     const windowDays = request.windowDays ?? REFUND_WINDOW_DAYS;
-    if (PARTIAL_REFUND_STATUSES.includes(this.status) && !this.withinRefundWindow(now, windowDays)) {
+    if (returnEligibility(this.props, now, windowDays) === 'window_closed') {
       throw new ConflictError(`The ${windowDays}-day refund window for this order has closed`);
     }
 
@@ -534,12 +530,6 @@ export class Order {
       if (qty > remaining.get(key)!) throw new ConflictError(`Only ${remaining.get(key)} of that item can still be refunded`);
     }
     return wanted;
-  }
-
-  /** Orders delivered before deliveredAt was stored carry the date only in their status history. */
-  private withinRefundWindow(now: Date, windowDays: number): boolean {
-    const deliveredAt = this.props.deliveredAt ?? [...this.props.statusHistory].reverse().find(e => e.to === 'delivered')?.at ?? now;
-    return isWithinRefundWindow(deliveredAt, now, windowDays);
   }
 
   private transition(to: OrderStatus, by: string, note: string, now: Date): void {
