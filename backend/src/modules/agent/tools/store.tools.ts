@@ -1,4 +1,4 @@
-import { POLICIES, STORE_NAME, policyDigest, policyPath, policySectionText } from '@storefront/contracts';
+import { CURRENCY, POLICIES, STORE_NAME, policyDigest, policyPath, policySectionText } from '@storefront/contracts';
 import { z } from 'zod';
 import { AgentTool, type ToolResult } from './agent-tool';
 
@@ -9,7 +9,7 @@ import { AgentTool, type ToolResult } from './agent-tool';
 export const STORE_INFO = {
   name: STORE_NAME,
   tagline: 'Considered clothing',
-  currency: 'INR (₹)',
+  currency: `${CURRENCY} (₹)`,
   shipping: policyDigest('shipping'),
   payments: policyDigest('payments'),
   returns: policyDigest('returns'),

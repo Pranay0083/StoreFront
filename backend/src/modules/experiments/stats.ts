@@ -7,7 +7,7 @@ export function normalCdf(x: number): number {
   return x >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
 }
 
-export interface ZTestResult {
+interface ZTestResult {
   zScore: number | null;
   pValue: number | null;
 }

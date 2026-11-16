@@ -18,6 +18,8 @@ export interface DomainEventMap {
     paymentId?: string;
     items: StockLine[];
   };
+  /** Every status change after placement, with who made it; the specific events below carry the details. */
+  OrderStatusChanged: { orderId: string; orderNumber: string; userId: string; from: OrderStatus; to: OrderStatus; by: string };
   OrderShipped: { orderId: string; orderNumber: string; userId: string; by: string; note?: string };
   OrderDelivered: { orderId: string; orderNumber: string; userId: string; by: string };
   OrderCancelled: { orderId: string; orderNumber: string; userId: string; reason: string; by: string };

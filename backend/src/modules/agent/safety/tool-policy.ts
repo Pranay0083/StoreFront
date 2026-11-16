@@ -1,11 +1,11 @@
 import type { AgentTool } from '../tools';
 
-export interface PolicyDecision {
+interface PolicyDecision {
   allowed: boolean;
   reason?: string;
 }
 
-export interface PolicyLimits {
+interface PolicyLimits {
   maxCalls: number;
   maxProposals: number;
 }

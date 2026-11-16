@@ -3,8 +3,8 @@ import type { Types } from 'mongoose';
 import { actionStatuses } from './actions/pending-action.model';
 import { ConversationModel, type ConversationDocument, type ConversationMessage, type ConversationRecord } from './conversation.model';
 
-export type MessageView = TranscriptMessage<Date>;
-export type ConversationView = Omit<ConversationRecord, 'messages'> & { messages: MessageView[] };
+type MessageView = TranscriptMessage<Date>;
+type ConversationView = Omit<ConversationRecord, 'messages'> & { messages: MessageView[] };
 
 const actionIds = (messages: ConversationMessage[]) => messages.flatMap(m => (m.action ? [m.action.id] : []));
 

@@ -89,4 +89,35 @@ describe('realtime streams', () => {
 
     for (const s of [mine, theirs, queue]) s.close();
   });
+
+  it('streams every status change, including packing', async () => {
+    const buyer = await createUser();
+    const fulfillment = await createUser({ role: 'fulfillment' });
+    const mine = await openStream(buyer.token, 'orders');
+    const product = await createProduct();
+    const order = (
+      await t
+        .http()
+        .post(`${API}/orders`)
+        .set(bearer(buyer.token))
+        .send({ address: ADDRESS, items: [{ productId: String(product._id), size: 'M', qty: 1 }] })
+        .expect(201)
+    ).body;
+    await t.http().post(`${API}/payments/create`).set(bearer(buyer.token)).send({ orderId: order._id }).expect(200);
+    await t.http().post(`${API}/payments/demo-confirm`).set(bearer(buyer.token)).send({ orderId: order._id }).expect(200);
+    await t.settle();
+    const queue = await openStream(fulfillment.token, 'admin-orders');
+    await t
+      .http()
+      .post(`${API}/admin/orders/bulk-transition`)
+      .set(bearer(fulfillment.token))
+      .send({ ids: [order._id], to: 'packed' })
+      .expect(200);
+    await t.settle();
+
+    await waitFor(() => mine.events().some(e => e.data.status === 'packed'));
+    expect(mine.events().map(e => e.data.status)).toEqual(['created', 'paid', 'packed']);
+    await waitFor(() => queue.events().some(e => e.data.status === 'packed'));
+    for (const s of [mine, queue]) s.close();
+  });
 });

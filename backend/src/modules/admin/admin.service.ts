@@ -10,13 +10,13 @@ import {
   type RefundRequestInput,
   type TopProduct,
 } from '@storefront/contracts';
-import { NotFoundError } from '../../core/errors';
+import { AppError, NotFoundError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import type { UserDirectory } from '../auth/user.repository';
 import type { CartRepository } from '../cart/cart.repository';
-import type { ProductRepository } from '../catalog/product.repository';
 import type { ConversationRepository } from '../agent/conversation.repository';
-import type { OrderRepository } from '../orders/order.repository';
+import type { StockRepository } from '../inventory/stock.repository';
+import type { OrderQueries } from '../orders/order-queries';
 import type { OrdersService } from '../orders/orders.service';
 
 const DAY_MS = 86_400_000;
@@ -27,11 +27,11 @@ const sum = (counts: Partial<Record<OrderStatus, number>>, statuses: readonly Or
 
 export class AdminService {
   constructor(
-    private readonly orders: OrderRepository,
+    private readonly orders: OrderQueries,
     private readonly ordersService: OrdersService,
     private readonly users: Pick<UserDirectory, 'countByRole'>,
     private readonly carts: Pick<CartRepository, 'countNonEmpty'>,
-    private readonly products: Pick<ProductRepository, 'lowStock'>,
+    private readonly stock: Pick<StockRepository, 'lowStock'>,
     private readonly conversations: Pick<ConversationRepository, 'recentTranscripts'>,
   ) {}
 
@@ -71,7 +71,7 @@ export class AdminService {
   }
 
   lowStock(threshold: number): Promise<LowStockRow[]> {
-    return this.products.lowStock(threshold);
+    return this.stock.lowStock(threshold);
   }
 
   async listOrders(status: OrderStatus | undefined, page: number) {
@@ -81,13 +81,19 @@ export class AdminService {
 
   async bulkTransition(ids: string[], to: OrderStatus, adminId: string) {
     const results = { updated: 0, rejected: [] as { id: string; reason: string }[] };
+    const numbers = await this.orders.orderNumbers(ids);
     for (const id of ids) {
+      const orderNumber = numbers.get(id);
+      if (!orderNumber) {
+        results.rejected.push({ id, reason: 'Not found' });
+        continue;
+      }
       try {
         await this.ordersService.adminTransition(id, to, adminId, 'Bulk action');
         results.updated++;
       } catch (e) {
-        const order = e instanceof NotFoundError ? null : await this.orders.findById(id);
-        results.rejected.push(order ? { id: order.orderNumber, reason: (e as Error).message } : { id, reason: 'Not found' });
+        if (!(e instanceof AppError)) throw e;
+        results.rejected.push(e instanceof NotFoundError ? { id, reason: 'Not found' } : { id: orderNumber, reason: e.message });
       }
     }
     logger.info({ adminId, updated: results.updated, rejected: results.rejected.length }, 'Bulk order transition executed');

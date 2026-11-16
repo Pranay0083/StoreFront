@@ -1,4 +1,4 @@
-export interface AssociationThresholds {
+interface AssociationThresholds {
   /** Minimum number of baskets containing both items. */
   minPairCount: number;
   minConfidence: number;

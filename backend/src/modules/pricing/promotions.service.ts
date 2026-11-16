@@ -2,6 +2,7 @@ import {
   ACTIVATION_CODE_MESSAGE,
   activationMatchesCode,
   defaultShowOnStorefront,
+  staffActor,
   WINDOW_ORDER_MESSAGE,
   windowIsOrdered,
   type PriceBreakdown,
@@ -81,7 +82,7 @@ export class PromotionsService {
   async create(input: PromotionInput, adminId: string): Promise<Promotion> {
     if (input.code && (await this.repo.codeTaken(input.code))) throw new ConflictError(`Code ${input.code} is already in use`);
     const record = await this.tx.run(async session => {
-      const created = await this.repo.create(input, `user:${adminId}`, session);
+      const created = await this.repo.create(input, staffActor(adminId), session);
       await this.changed(created, 'created', session);
       return created;
     });
@@ -108,7 +109,7 @@ export class PromotionsService {
     const onlyStatus = Object.keys(patch).every(k => k === 'status');
 
     const record = await this.tx.run(async session => {
-      const updated = await this.repo.update(id, { ...patch, ...visibility }, `user:${adminId}`, session, {
+      const updated = await this.repo.update(id, { ...patch, ...visibility }, staffActor(adminId), session, {
         expectedVersion,
         unset: dropCode ? ['code'] : [],
       });

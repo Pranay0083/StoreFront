@@ -7,7 +7,7 @@ import type { SelectableProduct } from './domain/selector';
 import type { PromotionRecord } from './promotion.model';
 import { toDefinition } from './promotion.repository';
 
-export const PROMOTIONS_CHANGED_CHANNEL = 'pricing:promotions-changed';
+const PROMOTIONS_CHANGED_CHANNEL = 'pricing:promotions-changed';
 
 /** A promotion that can apply right now, as other modules read it. */
 export interface LivePromotion extends Readonly<PromotionDefinition> {
@@ -15,7 +15,7 @@ export interface LivePromotion extends Readonly<PromotionDefinition> {
   summary: string;
 }
 
-export interface LivePromotionsAt {
+interface LivePromotionsAt {
   /** Highest priority first. */
   promotions: LivePromotion[];
   /** The next moment an active promotion opens or closes by the clock alone (within the schedule horizon). */
@@ -26,7 +26,7 @@ export interface LivePromotionsAt {
 export type LivePromotions = Pick<PromotionCache, 'liveAt'>;
 
 /** Lookup structure: which active promotions could possibly touch a given product or code. */
-export class PromotionIndex {
+class PromotionIndex {
   private readonly global = new Set<CompiledPromotion>();
   private readonly byProductId = new Map<string, Set<CompiledPromotion>>();
   private readonly bySlug = new Map<string, Set<CompiledPromotion>>();

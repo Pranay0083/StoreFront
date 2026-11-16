@@ -87,12 +87,13 @@ describe('refund saga (demo gateway)', () => {
       'SALE',
       'RELEASE',
     ]);
-    expect((await OutboxModel.find({ aggregateId: order._id }).sort({ occurredAt: 1 }).lean()).map(e => e.name)).toEqual([
-      'OrderPlaced',
-      'OrderPaid',
-      'RefundRequested',
-      'RefundCompleted',
-    ]);
+    expect(
+      (
+        await OutboxModel.find({ aggregateId: order._id, name: { $ne: 'OrderStatusChanged' } })
+          .sort({ occurredAt: 1 })
+          .lean()
+      ).map(e => e.name),
+    ).toEqual(['OrderPlaced', 'OrderPaid', 'RefundRequested', 'RefundCompleted']);
     expect(await t.container.services.inventory.reconcile()).toMatchObject({ ok: true });
   });
 

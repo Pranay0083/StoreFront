@@ -30,7 +30,7 @@ describe('ProductQueryBuilder', () => {
     const filter = {
       category: 'Men',
       featured: true,
-      sizes: { $elemMatch: { size: 'M', stock: { $gt: 0 } } },
+      sizes: { $elemMatch: { size: 'M', stock: { $gte: 1 } } },
       price: { $gte: 1000, $lte: 5000 },
       $text: { $search: 'linen' },
     };

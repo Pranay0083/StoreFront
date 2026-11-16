@@ -2,7 +2,8 @@ import { formatINR, PRODUCT_CATEGORIES, PRODUCT_SORTS, STORE_NAME, rupeesToPaise
 import { z } from 'zod';
 import type { CatalogService } from '../../catalog/catalog.service';
 import type { ProductRecord } from '../../catalog/product.model';
-import type { ReviewRepository } from '../../reviews/review.repository';
+import { sizesInStock } from '../../inventory/stock';
+import type { ReviewsService } from '../../reviews/reviews.service';
 import { AgentTool, type ToolResult } from './agent-tool';
 
 const toPaise = (rupees?: number) => (rupees && rupees > 0 ? rupeesToPaise(rupees) : undefined);
@@ -16,7 +17,7 @@ const productSummary = (p: ProductRecord) => ({
   category: p.category,
   rating: p.rating,
   numReviews: p.numReviews,
-  sizesInStock: p.sizes.filter(s => s.stock > 0).map(s => s.size),
+  sizesInStock: sizesInStock(p),
 });
 
 const SearchSchema = z.object({
@@ -68,7 +69,7 @@ export class GetProductDetailsTool extends AgentTool<typeof DetailsSchema> {
 
   constructor(
     private readonly catalog: CatalogService,
-    private readonly reviews: ReviewRepository,
+    private readonly reviews: Pick<ReviewsService, 'listForProduct'>,
   ) {
     super();
   }

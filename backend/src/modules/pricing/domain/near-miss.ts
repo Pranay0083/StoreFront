@@ -6,7 +6,7 @@ import type { EffectiveLine, PricingContext } from './pricing-line';
 import type { PricingState } from './pricing-state';
 import type { CompiledPromotion } from './promotion';
 
-export interface NearMissInput {
+interface NearMissInput {
   lines: readonly EffectiveLine[];
   ctx: PricingContext;
   state: PricingState;

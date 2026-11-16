@@ -1,8 +1,8 @@
-import { lineKey } from '@storefront/contracts';
+import { lineKey, systemActor } from '@storefront/contracts';
 import type { mongo } from 'mongoose';
-import { ProductModel } from '../catalog/product.model';
 import { InventoryMovementModel } from './inventory-movement.model';
 import type { NewMovement } from './inventory.repository';
+import { PRODUCTS_COLLECTION } from './stock.repository';
 
 /** The ledger entry that explains stock which existed before the ledger saw it. */
 export const openingBalance = (productId: string, size: string, delta: number, actor: string): NewMovement => ({
@@ -25,7 +25,7 @@ export async function recordOpeningBalances(
   db: mongo.Db,
   options: { actor?: string; productIds?: readonly mongo.ObjectId[] } = {},
 ): Promise<number> {
-  const actor = options.actor ?? 'system:opening-balance';
+  const actor = options.actor ?? systemActor('opening-balance');
   const scope = options.productIds ? { productId: { $in: [...options.productIds] } } : {};
   const movements = db.collection(InventoryMovementModel.collection.collectionName);
   const balances = await movements
@@ -38,9 +38,7 @@ export async function recordOpeningBalances(
 
   const createdAt = new Date();
   const opening = [];
-  const products = db.collection<{ _id: mongo.ObjectId; sizes?: Array<{ size: string; stock: number }> }>(
-    ProductModel.collection.collectionName,
-  );
+  const products = db.collection<{ _id: mongo.ObjectId; sizes?: Array<{ size: string; stock: number }> }>(PRODUCTS_COLLECTION);
   const filter = options.productIds ? { _id: { $in: [...options.productIds] } } : {};
   for await (const product of products.find(filter, { projection: { sizes: 1 } })) {
     for (const variant of product.sizes ?? []) {

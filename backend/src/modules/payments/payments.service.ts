@@ -1,3 +1,4 @@
+import { systemActor } from '@storefront/contracts';
 import crypto from 'node:crypto';
 import type { Logger } from 'pino';
 import type { Wiring } from '../../core/lifecycle';
@@ -8,6 +9,8 @@ import type { OrdersService } from '../orders/orders.service';
 import type { PaymentGateway } from './gateways/payment-gateway';
 import type { RefundSaga } from './refund.saga';
 import type { WebhookEventRepository } from './webhook-event.repository';
+
+const WEBHOOK = systemActor('webhook');
 
 export interface VerifyPaymentInput {
   orderId: string;
@@ -99,7 +102,7 @@ export class PaymentsService {
     }
     const result = await this.orders.confirmPayment(
       { orderId: order.id },
-      { by: 'system:razorpay-verify', paymentId: input.razorpay_payment_id, provider: this.gateway.name },
+      { by: systemActor('razorpay-verify'), paymentId: input.razorpay_payment_id, provider: this.gateway.name },
     );
     this.logger.info({ orderId: order.id, alreadyProcessed: result.alreadyProcessed }, 'Payment verified');
     return { ok: true, alreadyProcessed: result.alreadyProcessed, order: result.order };
@@ -112,7 +115,7 @@ export class PaymentsService {
     if (!order.isPaymentCaptured) order.assertPayable();
     const result = await this.orders.confirmPayment(
       { orderId },
-      { by: 'system:demo-pay', paymentId: `demo_pay_${orderId}`, provider: 'demo' },
+      { by: systemActor('demo-pay'), paymentId: `demo_pay_${orderId}`, provider: 'demo' },
     );
     return { ok: true, alreadyProcessed: result.alreadyProcessed, order: result.order };
   }
@@ -161,7 +164,7 @@ export class PaymentsService {
     if (!payment) return;
     const result = await this.orders.confirmPayment(
       { gatewayOrderId: payment.order_id },
-      { by: 'system:webhook', paymentId: payment.id, provider: this.gateway.name },
+      { by: WEBHOOK, paymentId: payment.id, provider: this.gateway.name },
     );
     this.logger.info(
       { orderId: result.order.id, razorpayPaymentId: payment.id, alreadyProcessed: result.alreadyProcessed },
@@ -174,9 +177,9 @@ export class PaymentsService {
     if (!refund) return;
     const locator = { gatewayRefundId: refund.id, paymentId: refund.payment_id };
     if (payload.event === 'refund.processed') {
-      await this.orders.completeRefund(locator, { by: 'system:webhook', gatewayRefundId: refund.id });
+      await this.orders.completeRefund(locator, { by: WEBHOOK, gatewayRefundId: refund.id });
     } else {
-      await this.refunds.fail(locator, refund.error_description || 'Refund failed at the payment provider', 'system:webhook');
+      await this.refunds.fail(locator, refund.error_description || 'Refund failed at the payment provider', WEBHOOK);
     }
   }
 }

@@ -4,6 +4,7 @@ import { SORT_FIELDS } from '../catalog/product-cursor';
 import type { ProductRecord } from '../catalog/product.model';
 import type { ProductSearchResults, ProductTextQuery } from '../catalog/product-search';
 import type { ProductRepository } from '../catalog/product.repository';
+import { sizesInStock } from '../inventory/stock';
 import type { SearchProvider } from './search.provider';
 
 interface ProductDocument {
@@ -37,7 +38,7 @@ function toDocument(p: ProductRecord): ProductDocument {
     price: p.price,
     rating: p.rating ?? 0,
     featured: Boolean(p.featured),
-    sizesInStock: (p.sizes ?? []).filter(s => (s.stock ?? 0) > 0).map(s => String(s.size)),
+    sizesInStock: sizesInStock(p),
     createdAtTs: p.createdAt ? new Date(p.createdAt).getTime() : 0,
     ...(p.images?.[0] && { image: p.images[0] }),
   };

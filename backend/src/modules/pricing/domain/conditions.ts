@@ -3,6 +3,7 @@ import {
   formatINR,
   PAYMENT_METHOD_LABELS,
   STORE_TIME_ZONE,
+  STORE_TIME_ZONE_LABEL,
   type CustomerSegment,
   type Paise,
   type PaymentMethod,
@@ -161,7 +162,7 @@ export function storeTime(now: Date): { day: number; hour: number; minute: numbe
   return { day: WEEKDAYS.indexOf(parts.weekday), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
 }
 
-/** Time windows are evaluated in the store's time zone (IST) so flash sales match the storefront clock. */
+/** Time windows are evaluated in the store's time zone so flash sales match the storefront clock. */
 export class DateWindow extends Condition {
   constructor(
     readonly from?: Date,
@@ -185,7 +186,7 @@ export class DateWindow extends Condition {
   describe(): string {
     const parts = [];
     if (this.daysOfWeek) parts.push(`on ${this.daysOfWeek.map(d => WEEKDAYS[d]).join('/')}`);
-    if (this.hours) parts.push(`between ${this.hours.start}:00 and ${this.hours.end}:00 IST`);
+    if (this.hours) parts.push(`between ${this.hours.start}:00 and ${this.hours.end}:00 ${STORE_TIME_ZONE_LABEL}`);
     if (this.from || this.to) parts.push('during the sale window');
     return parts.join(' ') || 'any time';
   }

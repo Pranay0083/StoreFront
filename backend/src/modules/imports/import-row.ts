@@ -1,4 +1,4 @@
-import { ProductInputSchema, rupeesToPaise, type ProductInput } from '@storefront/contracts';
+import { IMPORT_COLUMNS, ProductInputSchema, rupeesToPaise, type ImportColumn, type ProductInput } from '@storefront/contracts';
 import { z } from 'zod';
 
 const rupees = (field: string) =>
@@ -44,10 +44,9 @@ const CsvColumnsSchema = z.object({
     .enum(['true', 'false', 'yes', 'no', '1', '0', ''])
     .optional()
     .transform(v => v === 'true' || v === 'yes' || v === '1'),
-});
+} satisfies Record<ImportColumn, z.ZodTypeAny>);
 
-export const IMPORT_COLUMNS = Object.keys(CsvColumnsSchema.shape);
-export const REQUIRED_COLUMNS = IMPORT_COLUMNS.filter(c => !CsvColumnsSchema.shape[c as keyof typeof CsvColumnsSchema.shape].isOptional());
+export const REQUIRED_COLUMNS = IMPORT_COLUMNS.filter(c => !CsvColumnsSchema.shape[c].isOptional());
 
 const CsvRowSchema = CsvColumnsSchema.transform(row => {
   const empty = (v?: string) => (v === undefined || v === '' ? undefined : v);
@@ -64,7 +63,7 @@ const CsvRowSchema = CsvColumnsSchema.transform(row => {
   };
 }).pipe(ProductInputSchema);
 
-export type ParsedRow = { ok: true; product: ProductInput } | { ok: false; errors: string[] };
+type ParsedRow = { ok: true; product: ProductInput } | { ok: false; errors: string[] };
 
 export function parseRow(raw: Record<string, string>): ParsedRow {
   const cleaned = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));

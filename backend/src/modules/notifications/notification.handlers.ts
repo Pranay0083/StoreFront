@@ -1,12 +1,11 @@
 import type { EventBus } from '../../core/events/event-bus';
 import type { UserDirectory } from '../auth/user.repository';
-import type { OrderRecord } from '../orders/order.model';
-import type { OrderRepository } from '../orders/order.repository';
+import type { OrderNotificationView, OrderQueries } from '../orders/order-queries';
 import type { NotificationDispatcher } from './notification.service';
 
 interface NotificationHandlerDeps {
   users: Pick<UserDirectory, 'findProfile'>;
-  orders: OrderRepository;
+  orders: Pick<OrderQueries, 'notificationView'>;
   dispatcher: NotificationDispatcher;
   frontendUrl: string;
 }
@@ -15,10 +14,10 @@ interface NotificationHandlerDeps {
 export function registerNotificationHandlers(bus: EventBus, deps: NotificationHandlerDeps): void {
   const orderUrl = (id: string) => `${deps.frontendUrl}/orders/${id}`;
 
-  async function recipient(orderId: string): Promise<{ order: OrderRecord; name: string; email: string } | null> {
-    const order = await deps.orders.findById(orderId);
+  async function recipient(orderId: string): Promise<{ order: OrderNotificationView; name: string; email: string } | null> {
+    const order = await deps.orders.notificationView(orderId);
     if (!order) return null;
-    const user = await deps.users.findProfile(String(order.userId));
+    const user = await deps.users.findProfile(order.userId);
     return user?.email ? { order, name: user.name, email: user.email } : null;
   }
 
@@ -32,7 +31,7 @@ export function registerNotificationHandlers(bus: EventBus, deps: NotificationHa
         name: r.name,
         orderNumber: r.order.orderNumber,
         total: r.order.total,
-        items: r.order.items.map(i => ({ title: i.title, qty: i.qty, size: i.size })),
+        items: r.order.items,
         orderUrl: orderUrl(event.payload.orderId),
       },
       to: { email: r.email },
@@ -51,7 +50,7 @@ export function registerNotificationHandlers(bus: EventBus, deps: NotificationHa
         orderUrl: orderUrl(event.payload.orderId),
         ...(event.payload.note && { note: event.payload.note }),
       },
-      to: { email: r.email, ...(r.order.address?.phone && { phone: r.order.address.phone }) },
+      to: { email: r.email, ...(r.order.phone && { phone: r.order.phone }) },
       channels: ['email', 'sms'],
     });
   });

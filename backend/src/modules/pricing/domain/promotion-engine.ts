@@ -1,4 +1,4 @@
-import { formatINR, type Paise, type PaymentMethod, type PriceBreakdown, type RejectedCode } from '@storefront/contracts';
+import { CURRENCY, formatINR, type Paise, type PaymentMethod, type PriceBreakdown, type RejectedCode } from '@storefront/contracts';
 import { type BundleApplication, type BundleCandidate, optimizeBundles, type OptimizerResult } from './bundle-optimizer';
 import { computeMarkdowns, type MarkdownResult } from './markdown';
 import { suggestNearMisses } from './near-miss';
@@ -267,7 +267,7 @@ export class PromotionEngine {
     const { bundle, cart, code, markdown } = state.stageTotals;
     const discountTotal = bundle + cart + code;
     return {
-      currency: 'INR',
+      currency: CURRENCY,
       lines,
       listSubtotal: sum(l => l.unitPrice * l.qty),
       markdownTotal: markdown,

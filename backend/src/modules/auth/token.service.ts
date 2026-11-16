@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { UnauthorizedError } from '../../core/errors';
 
-export interface AccessTokenPayload {
+interface AccessTokenPayload {
   sub: string;
   email: string;
   type: 'access';
@@ -11,14 +11,14 @@ export interface AccessTokenPayload {
   iatMs?: number;
 }
 
-export interface RefreshTokenPayload {
+interface RefreshTokenPayload {
   sub: string;
   fid: string;
   jti: string;
   type: 'refresh';
 }
 
-export interface TokenSecrets {
+interface TokenSecrets {
   access: string;
   refresh: string;
 }

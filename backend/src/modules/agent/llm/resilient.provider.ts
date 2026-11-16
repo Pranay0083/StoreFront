@@ -2,7 +2,7 @@ import { CircuitBreaker } from '../../../core/resilience/circuit-breaker';
 import { isTransientError, withRetry } from '../../../core/resilience/retry';
 import type { GenerateOptions, LLMProvider, LLMRequest, LLMResponse } from './llm.types';
 
-export interface ResilienceOptions {
+interface ResilienceOptions {
   retries?: number;
   baseDelayMs?: number;
   maxDelayMs?: number;

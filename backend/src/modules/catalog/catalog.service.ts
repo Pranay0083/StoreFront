@@ -56,6 +56,21 @@ export class CatalogService {
     return this.products.findBySlug(slug);
   }
 
+  findById(id: string): Promise<ProductRecord | null> {
+    return this.products.findById(id);
+  }
+
+  /** Folds a review's rating change into the product and announces it, inside the caller's transaction. */
+  async applyRating(
+    productId: string,
+    delta: { sum: number; count: number },
+    session: Session,
+  ): Promise<{ rating: number; numReviews: number }> {
+    const summary = await this.products.applyRatingDelta(productId, delta.sum, delta.count, session);
+    await this.changed(productId, 'updated', session);
+    return summary;
+  }
+
   async create(input: ProductInput, actor: string): Promise<ProductRecord> {
     const slug = input.slug || slugify(input.title);
     if (await this.products.existsBySlug(slug)) throw new ConflictError('Slug already exists');

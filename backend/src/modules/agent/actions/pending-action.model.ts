@@ -7,7 +7,7 @@ import {
 } from '@storefront/contracts';
 import mongoose, { Schema, type Types } from 'mongoose';
 
-export interface AddToCartPayload {
+interface AddToCartPayload {
   productId: string;
   slug: string;
   title: string;
@@ -15,7 +15,7 @@ export interface AddToCartPayload {
   qty: number;
 }
 
-export interface OrderActionPayload {
+interface OrderActionPayload {
   orderId: string;
   orderNumber: string;
   reason?: string;
@@ -47,7 +47,7 @@ export interface PendingActionRecord {
 }
 
 /** A pending record past its expiry reads as expired; nothing rewrites it when the clock runs out. */
-export const currentStatus = (a: Pick<PendingActionRecord, 'status' | 'expiresAt'>): AgentActionStatus =>
+const currentStatus = (a: Pick<PendingActionRecord, 'status' | 'expiresAt'>): AgentActionStatus =>
   a.status === 'pending' && a.expiresAt.getTime() <= Date.now() ? 'expired' : a.status;
 
 export const toView = (a: PendingActionRecord): PendingActionView =>

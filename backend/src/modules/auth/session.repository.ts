@@ -1,7 +1,8 @@
-import { Types } from 'mongoose';
+import { isObjectId } from '@storefront/contracts';
+import type { Types } from 'mongoose';
 import { AuthSessionModel, type AuthSessionRecord, type RevokeReason } from './session.model';
 
-export interface NewAuthSession {
+interface NewAuthSession {
   _id: Types.ObjectId;
   userId: string;
   currentHash: string;
@@ -16,7 +17,7 @@ export class AuthSessionRepository {
   }
 
   findById(id: string): Promise<AuthSessionRecord | null> {
-    if (!Types.ObjectId.isValid(id)) return Promise.resolve(null);
+    if (!isObjectId(id)) return Promise.resolve(null);
     return AuthSessionModel.findById(id).lean<AuthSessionRecord>();
   }
 

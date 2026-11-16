@@ -62,13 +62,6 @@ export function registerRealtimeHandlers(eventBus: EventBus, hub: RealtimeHub): 
   type OrderRef = { orderId: string; orderNumber: string; userId: string };
   const toCustomer = (p: OrderRef, to: OrderStatus) =>
     hub.publish(userOrdersChannel(p.userId), 'order.status', { orderId: p.orderId, orderNumber: p.orderNumber, status: to });
-  /** Staff see every status change except the creation itself, which reaches them as `order.placed`. */
-  const status = async (p: OrderRef, to: OrderStatus) => {
-    await Promise.all([
-      toCustomer(p, to),
-      hub.publish(ADMIN_ORDERS_CHANNEL, 'order.status', { orderId: p.orderId, orderNumber: p.orderNumber, status: to }),
-    ]);
-  };
   eventBus
     .subscribe('OrderPlaced', 'realtime.order-placed', async ({ payload: p }) => {
       await hub.publish(ADMIN_ORDERS_CHANNEL, 'order.placed', { orderId: p.orderId, orderNumber: p.orderNumber, total: p.total });
@@ -76,15 +69,13 @@ export function registerRealtimeHandlers(eventBus: EventBus, hub: RealtimeHub): 
     })
     .subscribe('OrderPaid', 'realtime.order-paid', async ({ payload: p }) => {
       await hub.publish(ADMIN_ORDERS_CHANNEL, 'order.paid', { orderId: p.orderId, orderNumber: p.orderNumber, total: p.total });
-      await status(p, 'paid');
     })
-    .subscribe('OrderShipped', 'realtime.order-shipped', async ({ payload }) => status(payload, 'shipped'))
-    .subscribe('OrderDelivered', 'realtime.order-delivered', async ({ payload }) => status(payload, 'delivered'))
-    .subscribe('OrderCancelled', 'realtime.order-cancelled', async ({ payload }) => status(payload, 'cancelled'))
-    .subscribe('RefundRequested', 'realtime.refund-requested', async ({ payload }) => status(payload, 'refund_requested'))
-    .subscribe('RefundCompleted', 'realtime.refund-completed', async ({ payload }) =>
-      status(payload, payload.fullyRefunded ? 'refunded' : 'partially_refunded'),
-    )
-    .subscribe('RefundFailed', 'realtime.refund-failed', async ({ payload }) => status(payload, payload.restoredStatus))
+    /** Staff see every status change except the creation itself, which reaches them as `order.placed`. */
+    .subscribe('OrderStatusChanged', 'realtime.order-status', async ({ payload: p }) => {
+      await Promise.all([
+        toCustomer(p, p.to),
+        hub.publish(ADMIN_ORDERS_CHANNEL, 'order.status', { orderId: p.orderId, orderNumber: p.orderNumber, status: p.to }),
+      ]);
+    })
     .subscribe('StockLow', 'realtime.stock-low', async ({ payload }) => hub.publish(STOCK_CHANNEL, 'stock.low', payload));
 }

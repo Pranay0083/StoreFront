@@ -1,10 +1,11 @@
+import { systemActor } from '@storefront/contracts';
 import type { Logger } from 'pino';
 import type { HandlerContext } from '../../core/events/event-bus';
 import type { Wiring } from '../../core/lifecycle';
 import type { OrderLocator, OrdersService } from '../orders/orders.service';
 import { PermanentGatewayError, type PaymentGateway, type RefundResult } from './gateways/payment-gateway';
 
-const ACTOR = 'system:refund-saga';
+const ACTOR = systemActor('refund-saga');
 
 /**
  * Orchestrates refunds (whole orders or individual lines) across the order, the payment provider and inventory:
