@@ -3,6 +3,9 @@ import type { Permission, Role } from './rbac';
 
 export const MIN_PASSWORD_LENGTH = 6;
 
+/** The shopper the demo seed creates; the sign-in page offers to fill it in and the browser tests sign in as it. */
+export const DEMO_CUSTOMER = { email: 'customer@storefront.dev', name: 'Demo Customer', password: 'Customer@123' } as const;
+
 export const RegisterSchema = z
   .object({
     name: z
@@ -32,11 +35,6 @@ export interface User {
   name: string;
   role: Role;
   permissions: Permission[];
-}
-
-export interface AuthResponse {
-  user: User;
-  token?: string;
 }
 
 export interface AuthSessionInfo {

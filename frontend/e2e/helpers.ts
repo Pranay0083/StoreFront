@@ -1,7 +1,9 @@
 import { expect, request, type Page } from '@playwright/test';
+import { DEMO_CUSTOMER } from '@storefront/contracts';
 
 export const API = process.env.E2E_API_URL ?? 'http://127.0.0.1:4801';
-export const CUSTOMER = { email: 'customer@storefront.dev', password: 'Customer@123' };
+export const CUSTOMER = { email: DEMO_CUSTOMER.email, password: DEMO_CUSTOMER.password };
+/** The admin the e2e API seeds (backend/scripts/e2e-server.ts sets ADMIN_PASSWORD). */
 export const ADMIN = { email: 'admin@storefront.dev', password: 'Admin@12345' };
 
 export async function signIn(page: Page, who: { email: string; password: string }, next?: string) {
@@ -29,7 +31,7 @@ export async function adminApi() {
 }
 
 export async function fillAddress(page: Page) {
-  await page.getByTestId('checkout-name-input').fill('Demo Customer');
+  await page.getByTestId('checkout-name-input').fill(DEMO_CUSTOMER.name);
   await page.getByTestId('checkout-address-input').fill('12 MG Road, Indiranagar');
   await page.getByTestId('checkout-city-input').fill('Bengaluru');
   await page.getByTestId('checkout-state-input').fill('Karnataka');
