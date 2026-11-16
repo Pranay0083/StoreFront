@@ -5197,6 +5197,8 @@
                   },
                   "code": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 30,
                     "pattern": "^[A-Z0-9_-]{3,30}$"
                   },
                   "priority": {
@@ -6132,6 +6134,8 @@
                   },
                   "code": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 30,
                     "pattern": "^[A-Z0-9_-]{3,30}$"
                   },
                   "priority": {
