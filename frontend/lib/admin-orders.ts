@@ -1,15 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import type { Order, OrderStatus } from '@storefront/contracts';
+import type { AdminOrdersPage, OrderStatus } from '@storefront/contracts';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query';
-
-export interface AdminOrdersPage {
-  orders: Order[];
-  total: number;
-  page: number;
-  pages: number;
-  transitions: Readonly<Record<OrderStatus, readonly OrderStatus[]>>;
-}
 
 export const fetchAdminOrders = (params: Record<string, string>) => api<AdminOrdersPage>(`/admin/orders?${new URLSearchParams(params)}`);
 

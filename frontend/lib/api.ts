@@ -11,6 +11,9 @@ export class ApiError extends Error {
   }
 }
 
+/** The API refused the request itself (4xx): sending it again unchanged will not help. */
+export const isClientError = (e: unknown): e is ApiError => e instanceof ApiError && e.status >= 400 && e.status < 500;
+
 const isServer = typeof window === 'undefined';
 /** The server reaches the API on its internal address when it has one; the browser always uses the public one. */
 const API_ORIGIN = (isServer && process.env.INTERNAL_API_URL) || process.env.NEXT_PUBLIC_API_URL || '';
@@ -91,20 +94,28 @@ export async function api<T = unknown>(path: string, options: ApiOptions = {}, r
   if (!isServer && path === '/auth/logout') sessionHint.set(false);
 
   if (!res.ok) {
-    if (retry && !isServer) {
-      if (res.status === 403 && data.code === ERROR_CODES.CSRF_INVALID) {
-        csrfToken = null;
-        return api<T>(path, options, false);
-      }
-      if (res.status === 401 && !NO_REFRESH.includes(path) && sessionHint.get() && (await refreshSession())) {
-        return api<T>(path, options, false);
-      }
-    }
-    const message = typeof data.error === 'string' ? data.error : 'Something went wrong';
-    throw new ApiError(message, res.status, typeof data.code === 'string' ? data.code : undefined);
+    if (retry && (await recoverable(path, res.status, data))) return api<T>(path, options, false);
+    throw toApiError(res.status, data);
   }
   return (as === 'text' ? text : data) as T;
 }
+
+/** A stale CSRF token or an expired access token: worth one retry once it has been renewed. */
+async function recoverable(path: string, status: number, data: Record<string, unknown>): Promise<boolean> {
+  if (isServer) return false;
+  if (status === 403 && data.code === ERROR_CODES.CSRF_INVALID) {
+    csrfToken = null;
+    return true;
+  }
+  return status === 401 && !NO_REFRESH.includes(path) && sessionHint.get() && (await refreshSession());
+}
+
+const toApiError = (status: number, data: Record<string, unknown>) =>
+  new ApiError(
+    typeof data.error === 'string' ? data.error : 'Something went wrong',
+    status,
+    typeof data.code === 'string' ? data.code : undefined,
+  );
 
 /**
  * The signed-in user, or null for guests. A guest is not an error (no 401 in the console); when the
@@ -117,11 +128,18 @@ export async function loadSession<U>(): Promise<U | null> {
   return (await refreshSession()) ? (await api<{ user: U | null }>('/auth/session')).user : null;
 }
 
-/** Streaming POST (e.g. Server-Sent Events) with the same credentials and CSRF header as `api`. */
-export async function apiStream(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+/**
+ * Streaming POST (e.g. Server-Sent Events) with the same credentials, CSRF header and one retry as
+ * `api`. A refusal throws an ApiError; a network failure throws as `fetch` does.
+ */
+export async function apiStream(path: string, body: unknown, signal?: AbortSignal, retry = true): Promise<Response> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'text/event-stream' };
   if (!isServer) headers['X-CSRF-Token'] = await ensureCsrfToken();
-  return fetch(apiUrl(path), { method: 'POST', credentials: 'include', headers, body: JSON.stringify(body), signal });
+  const res = await fetch(apiUrl(path), { method: 'POST', credentials: 'include', headers, body: JSON.stringify(body), signal });
+  if (res.ok) return res;
+  const data = parseJson(await res.text());
+  if (retry && (await recoverable(path, res.status, data))) return apiStream(path, body, signal, false);
+  throw toApiError(res.status, data);
 }
 
 export const errorMessage = (e: unknown, fallback = 'Something went wrong') => (e instanceof Error && e.message ? e.message : fallback);

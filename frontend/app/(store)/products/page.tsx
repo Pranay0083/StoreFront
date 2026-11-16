@@ -10,7 +10,7 @@ import { ProductGridSkeleton } from '@/components/skeletons';
 import { serverApi } from '@/lib/server-api';
 import { absoluteUrl } from '@/lib/site';
 import { cn } from '@/lib/utils';
-import { formatINR, FREE_SHIPPING_THRESHOLD, offerBadges, SIZE_RANGES, type FacetCount } from '@storefront/contracts';
+import { formatINR, FREE_SHIPPING_THRESHOLD, offerBadges, SIZE_RANGES, STORE_NAME, type FacetCount } from '@storefront/contracts';
 
 /** Plain listings carry no facets (only search does), so offer the size guide's full run. */
 const STANDARD_SIZES = [...SIZE_RANGES.apparel, ...SIZE_RANGES.footwear, 'One Size'];
@@ -64,11 +64,11 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
   const canonical = absoluteUrl(f.category ? `/products?category=${encodeURIComponent(f.category)}` : '/products');
   const filtered = Boolean(f.q || f.size || f.minPrice || f.maxPrice || (f.sort && f.sort !== 'newest'));
   return {
-    title: `${title} — STOREFRONT`,
-    description: `Shop ${f.category || 'the full collection'} at STOREFRONT. Free shipping over ${formatINR(FREE_SHIPPING_THRESHOLD)}.`,
+    title: `${title} — ${STORE_NAME}`,
+    description: `Shop ${f.category || 'the full collection'} at ${STORE_NAME}. Free shipping over ${formatINR(FREE_SHIPPING_THRESHOLD)}.`,
     alternates: { canonical },
     robots: filtered ? { index: false, follow: true } : undefined,
-    openGraph: { url: canonical, title: `${title} — STOREFRONT` },
+    openGraph: { url: canonical, title: `${title} — ${STORE_NAME}` },
   };
 }
 

@@ -11,7 +11,7 @@ import { Reveal } from '@/components/reveal';
 import { ProductRowSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { serverApi } from '@/lib/server-api';
-import { SITE_NAME, SITE_URL, absoluteUrl } from '@/lib/site';
+import { SITE_URL, absoluteUrl } from '@/lib/site';
 import { inWords } from '@/lib/words';
 import {
   capitalise,
@@ -19,6 +19,7 @@ import {
   FREE_SHIPPING_THRESHOLD,
   offerBadges,
   PRODUCT_CATEGORIES,
+  STORE_NAME,
   type Category,
   type ProductCategory,
 } from '@storefront/contracts';
@@ -47,13 +48,13 @@ function catalogueLine(categories: Category[]): string | null {
 export async function generateMetadata(): Promise<Metadata> {
   const line = catalogueLine(await serverApi.categoriesOrNone());
   return {
-    title: 'STOREFRONT — Clothes at the lowest total',
+    title: `${STORE_NAME} — Clothes at the lowest total`,
     description: `${line ? `${line} of` : 'Pieces of'} menswear, womenswear, footwear and accessories. Whatever you put in your bag, a pricing optimizer finds the cheapest mix of offers.`,
     alternates: { canonical: absoluteUrl('/') },
     openGraph: {
       type: 'website',
       url: absoluteUrl('/'),
-      siteName: SITE_NAME,
+      siteName: STORE_NAME,
       images: [
         { url: HERO, width: 1600, alt: 'A summer outfit laid out flat: a white shirt, rolled jeans, a striped top and red sandals' },
       ],
@@ -135,7 +136,7 @@ export default async function HomePage() {
         data={{
           '@context': 'https://schema.org',
           '@type': 'WebSite',
-          name: SITE_NAME,
+          name: STORE_NAME,
           url: SITE_URL,
           potentialAction: {
             '@type': 'SearchAction',

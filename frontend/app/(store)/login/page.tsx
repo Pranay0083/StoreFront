@@ -10,6 +10,7 @@ import { useAuth } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
+import { safeNext } from '@/lib/site';
 import { DEMO_CUSTOMER, isStaff } from '@storefront/contracts';
 
 function LoginContent() {
@@ -21,9 +22,7 @@ function LoginContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Only ever return to a page on this site.
-  const raw = search.get('next');
-  const next = raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : null;
+  const next = safeNext(search.get('next'));
 
   useEffect(() => {
     if (user) {

@@ -22,7 +22,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useOrderQueue } from '@/lib/admin-orders';
 import { cn } from '@/lib/utils';
-import { hasPermission, ROLE_LABELS, type Permission, type User } from '@storefront/contracts';
+import { hasPermission, ROLE_LABELS, STORE_NAME, type Permission, type User } from '@storefront/contracts';
 import { Initial } from './ledger';
 import { fmtCount } from '@/lib/format';
 
@@ -109,7 +109,7 @@ function Wordmark() {
     <Link href="/admin" className="flex items-center gap-2.5 px-2">
       <Mark />
       <span className="leading-tight">
-        <span className="block text-[15px] font-extrabold tracking-[-0.04em]">STOREFRONT</span>
+        <span className="block text-[15px] font-extrabold tracking-[-0.04em]">{STORE_NAME}</span>
         <span className="block text-[13px] text-muted-foreground">back office</span>
       </span>
     </Link>
@@ -226,7 +226,7 @@ export function AdminShell({
       {/* Tablet and phone: the sidebar folds into a top bar and a full-screen menu. */}
       <DialogPrimitive.Root open={menuOpen} onOpenChange={setMenuOpen}>
         <div className="sticky top-0 z-30 flex h-[52px] items-center gap-3 border-b border-border bg-background px-4 min-[1100px]:hidden">
-          <Link href="/admin" aria-label="STOREFRONT back office">
+          <Link href="/admin" aria-label={`${STORE_NAME} back office`}>
             <Mark />
           </Link>
           <p className="min-w-0 flex-1 truncate text-sm font-medium">{current?.label ?? 'Back office'}</p>

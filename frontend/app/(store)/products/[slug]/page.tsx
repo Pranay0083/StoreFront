@@ -12,8 +12,17 @@ import { ReviewsSection } from '@/components/product/reviews-section';
 import { Reveal } from '@/components/reveal';
 import { fmtDecimal } from '@/lib/format';
 import { serverApi } from '@/lib/server-api';
-import { SITE_NAME, absoluteUrl } from '@/lib/site';
-import { formatINR, offerBadges, type BundleOffer, type Product, type RecommendedProduct, type Review } from '@storefront/contracts';
+import { absoluteUrl } from '@/lib/site';
+import {
+  formatINR,
+  isInStock,
+  offerBadges,
+  type BundleOffer,
+  type Product,
+  type RecommendedProduct,
+  type Review,
+  STORE_NAME,
+} from '@storefront/contracts';
 import { PolicyHighlights } from '../../policies/_components/policy-highlights';
 
 export const revalidate = 300;
@@ -29,17 +38,17 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const product = await serverApi.product(slug);
-  if (!product) return { title: 'Not found — STOREFRONT' };
+  if (!product) return { title: `Not found — ${STORE_NAME}` };
   const url = absoluteUrl(`/products/${product.slug}`);
-  const description = product.description.slice(0, 160) || `${product.title} — ${product.category} at ${SITE_NAME}.`;
+  const description = product.description.slice(0, 160) || `${product.title} — ${product.category} at ${STORE_NAME}.`;
   return {
-    title: `${product.title} — ${SITE_NAME}`,
+    title: `${product.title} — ${STORE_NAME}`,
     description,
     alternates: { canonical: url },
     openGraph: {
       type: 'website',
       url,
-      siteName: SITE_NAME,
+      siteName: STORE_NAME,
       title: product.title,
       description,
       images: product.images.slice(0, 4).map(src => ({ url: src, alt: product.title })),
@@ -50,7 +59,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 function productJsonLd(product: Product, reviews: Review[]) {
   const url = absoluteUrl(`/products/${product.slug}`);
-  const inStock = product.sizes.some(s => s.stock > 0);
   return [
     {
       '@context': 'https://schema.org',
@@ -60,13 +68,13 @@ function productJsonLd(product: Product, reviews: Review[]) {
       image: product.images,
       sku: product.slug,
       category: product.category,
-      brand: { '@type': 'Brand', name: SITE_NAME },
+      brand: { '@type': 'Brand', name: STORE_NAME },
       offers: {
         '@type': 'Offer',
         url,
         priceCurrency: 'INR',
         price: fmtDecimal(product.price),
-        availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+        availability: isInStock(product) ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
         itemCondition: 'https://schema.org/NewCondition',
       },
       ...(product.numReviews > 0 && {

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { getPolicy, policyPath, PRODUCT_CATEGORIES, type PolicySlug } from '@storefront/contracts';
+import { getPolicy, policyPath, PRODUCT_CATEGORIES, STORE_NAME, type PolicySlug } from '@storefront/contracts';
 
 /** Help links take their names from the policies themselves; privacy and terms sit by the copyright line. */
 const policyLink = (slug: PolicySlug) => ({ label: getPolicy(slug)!.title, href: policyPath(slug), testId: `footer-policy-${slug}` });
@@ -67,7 +67,7 @@ export function Footer() {
           </nav>
         </div>
 
-        <svg viewBox="0 0 1000 124" className="mt-20 block w-full fill-current sm:mt-28" role="img" aria-label="STOREFRONT">
+        <svg viewBox="0 0 1000 124" className="mt-20 block w-full fill-current sm:mt-28" role="img" aria-label={STORE_NAME}>
           <text
             x="0"
             y="120"
@@ -78,7 +78,7 @@ export function Footer() {
             letterSpacing="-6"
             style={{ fontFamily: 'var(--font-sans)' }}
           >
-            STOREFRONT
+            {STORE_NAME}
           </text>
         </svg>
         <div className="flex flex-wrap gap-x-6 gap-y-2 py-6 text-sm text-primary-foreground/70">

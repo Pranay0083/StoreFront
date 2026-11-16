@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { JsonLd } from '@/components/json-ld';
-import { SITE_NAME, absoluteUrl } from '@/lib/site';
-import { POLICIES, getPolicy, policyPath } from '@storefront/contracts';
+import { absoluteUrl } from '@/lib/site';
+import { POLICIES, getPolicy, policyPath, STORE_NAME } from '@storefront/contracts';
 import { PolicyArticle } from '../_components/policy-document';
 import { PolicyNav } from '../_components/policy-nav';
 
@@ -16,13 +16,13 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const doc = getPolicy((await params).slug);
-  if (!doc) return { title: `Not found — ${SITE_NAME}` };
+  if (!doc) return { title: `Not found — ${STORE_NAME}` };
   const url = absoluteUrl(policyPath(doc.slug));
   return {
-    title: `${doc.title} — ${SITE_NAME}`,
+    title: `${doc.title} — ${STORE_NAME}`,
     description: doc.summary,
     alternates: { canonical: url },
-    openGraph: { type: 'article', url, siteName: SITE_NAME, title: doc.title, description: doc.summary },
+    openGraph: { type: 'article', url, siteName: STORE_NAME, title: doc.title, description: doc.summary },
   };
 }
 

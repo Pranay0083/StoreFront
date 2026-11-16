@@ -3,12 +3,13 @@ import { Schibsted_Grotesk } from 'next/font/google';
 import { Toaster } from 'sonner';
 import { Providers } from '@/components/providers';
 import './globals.css';
+import { STORE_NAME } from '@storefront/contracts';
 
 // One face for everything: heavy and tight for display, regular for reading.
 const sans = Schibsted_Grotesk({ subsets: ['latin'], weight: 'variable', variable: '--font-sans', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: 'STOREFRONT — Considered Clothing',
+  title: `${STORE_NAME} — Considered Clothing`,
   description: 'Considered clothing, priced by an optimizer that always finds you the lowest total.',
 };
 

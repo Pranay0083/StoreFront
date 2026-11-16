@@ -3,6 +3,8 @@ import {
   formatINR,
   OPEN_REFUND_STATES,
   ORDER_STATUS_LABELS,
+  STOPPED_STATUSES,
+  STORE_NAME,
   type Order,
   type OrderStatus,
   type StatusEvent,
@@ -10,12 +12,11 @@ import {
 import { cn } from '@/lib/utils';
 import { fmtDateTime } from '@/lib/format';
 
-const LABEL: Record<OrderStatus, string> = { ...ORDER_STATUS_LABELS, created: 'Order placed', partially_refunded: 'Partly refunded' };
 const FLOW: OrderStatus[] = ['created', 'paid', 'packed', 'shipped', 'delivered'];
 const BRANCH: OrderStatus[] = ['cancelled', 'refund_requested', 'partially_refunded', 'refunded'];
 
 /** Who moved the order, in words a customer would use. */
-const ACTOR_LABEL = { customer: 'You', payment: 'Payment provider', system: 'Automatic', staff: 'STOREFRONT team' } as const;
+const ACTOR_LABEL = { customer: 'You', payment: 'Payment provider', system: 'Automatic', staff: `${STORE_NAME} team` } as const;
 const actor = (by: string) => ACTOR_LABEL[actorKind(by)];
 
 interface Step {
@@ -38,7 +39,7 @@ export function OrderTimeline({ order }: { order: Order }) {
 
   const steps: Step[] = FLOW.filter((_, i) => inFlow || i <= lastFlowIdx).map((s, i) => ({
     key: s,
-    label: LABEL[s],
+    label: ORDER_STATUS_LABELS[s],
     at: lastAt(s, order.statusHistory) ?? (s === 'created' ? order.createdAt : undefined),
     state: i > lastFlowIdx ? 'pending' : order.status === s ? 'current' : 'done',
   }));
@@ -47,9 +48,9 @@ export function OrderTimeline({ order }: { order: Order }) {
     const isLast = i === order.statusHistory.length - 1;
     steps.push({
       key: `${e.to}-${i}`,
-      label: LABEL[e.to],
+      label: ORDER_STATUS_LABELS[e.to],
       at: e.at,
-      state: e.to === 'cancelled' || e.to === 'refunded' ? 'stopped' : isLast ? 'current' : 'done',
+      state: STOPPED_STATUSES.includes(e.to) ? 'stopped' : isLast ? 'current' : 'done',
     });
   });
 
@@ -127,7 +128,7 @@ export function OrderTimeline({ order }: { order: Order }) {
         <ol className="mt-4 space-y-3 text-[15px]">
           {history.map((e, i) => (
             <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
-              <span>{LABEL[e.to]}</span>
+              <span>{ORDER_STATUS_LABELS[e.to]}</span>
               <span className="text-right text-muted-foreground">{fmtDateTime(e.at)}</span>
               <span className="col-span-2 text-sm text-muted-foreground">
                 {actor(e.by)}

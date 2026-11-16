@@ -2,12 +2,11 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import type { CartItem, PriceBreakdown, PricedLine } from '@storefront/contracts';
+import { formatINR, maxLineQty, type CartItem, type PriceBreakdown, type PricedLine } from '@storefront/contracts';
 import { QtyStepper } from '@/components/checkout/qty-stepper';
 import { LinePrice } from '@/components/price-breakdown';
 import { useCart } from '@/components/providers';
 import { cn } from '@/lib/utils';
-import { formatINR } from '@storefront/contracts';
 
 export interface BagLineTestIds {
   root?: string;
@@ -88,7 +87,7 @@ export function BagLine({
               dense={dense}
               onDecrease={() => updateQty(item.productId, item.size, item.qty - 1)}
               onIncrease={() => updateQty(item.productId, item.size, item.qty + 1)}
-              canIncrease={item.stock === undefined || item.qty < item.stock}
+              canIncrease={item.qty < maxLineQty(item.stock)}
               decreaseLabel={`Decrease quantity of ${item.title}`}
               increaseLabel={`Increase quantity of ${item.title}`}
               testIds={{ decrease: testIds?.decrease, increase: testIds?.increase, value: testIds?.qty }}
