@@ -1,6 +1,6 @@
 'use client';
 
-import type { CartItem } from '@storefront/contracts';
+import { AGENT_ACTION_LABELS, type AgentChatResult, type AgentStreamEvent, type PendingActionView } from '@storefront/contracts';
 import { ArrowUp, Check, Loader2, MessageSquare, Square, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -11,36 +11,13 @@ import { Input } from '@/components/ui/input';
 import { api, apiStream } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-type ActionStatus = 'pending' | 'executing' | 'completed' | 'declined' | 'failed' | 'expired';
-
-interface AgentAction {
-  id: string;
-  type: 'add_to_cart' | 'cancel_order' | 'request_refund';
-  summary: string;
-  status: ActionStatus;
-  result?: { item?: CartItem | null };
-  error?: string;
-}
-
 interface Msg {
   role: 'user' | 'assistant';
   content: string;
-  action?: AgentAction;
+  action?: PendingActionView;
   tools?: Array<{ name: string; title: string; done: boolean }>;
   streaming?: boolean;
 }
-
-interface ChatResult {
-  reply: string;
-  actions: AgentAction[];
-}
-
-type StreamEvent =
-  | { event: 'token'; data: { text: string } }
-  | { event: 'tool'; data: { name: string; title: string; status: 'start' | 'end' } }
-  | { event: 'action'; data: { action: AgentAction } }
-  | { event: 'done'; data: ChatResult }
-  | { event: 'error'; data: { error: string } };
 
 const SUGGESTIONS = [
   'Show me featured products',
@@ -48,12 +25,6 @@ const SUGGESTIONS = [
   'Track my latest order',
   'Recommend footwear under ₹3000',
 ];
-
-const ACTION_LABELS: Record<AgentAction['type'], string> = {
-  add_to_cart: 'Add to bag',
-  cancel_order: 'Cancel order',
-  request_refund: 'Request refund',
-};
 
 function getSessionId() {
   let id = localStorage.getItem('sf_agent_session');
@@ -106,7 +77,7 @@ function AssistantText({ content }: { content: string }) {
 }
 
 /** Reads `event:`/`data:` blocks from a fetch body as they arrive. */
-async function* readSse(res: Response): AsyncGenerator<StreamEvent> {
+async function* readSse(res: Response): AsyncGenerator<AgentStreamEvent> {
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -120,16 +91,22 @@ async function* readSse(res: Response): AsyncGenerator<StreamEvent> {
       buffer = buffer.slice(split + 2);
       const event = /^event: (.+)$/m.exec(block)?.[1];
       const data = /^data: (.+)$/m.exec(block)?.[1];
-      if (event && data) yield { event, data: JSON.parse(data) } as StreamEvent;
+      if (event && data) yield { event, data: JSON.parse(data) } as AgentStreamEvent;
     }
   }
 }
 
-function ActionCard({ action, onResolve }: { action: AgentAction; onResolve: (a: AgentAction, decision: 'confirm' | 'decline') => void }) {
+function ActionCard({
+  action,
+  onResolve,
+}: {
+  action: PendingActionView;
+  onResolve: (a: PendingActionView, decision: 'confirm' | 'decline') => void;
+}) {
   const busy = action.status === 'executing';
   return (
     <div data-testid="agent-action-card" className="mt-2 bg-background p-4 text-[15px]">
-      <p className="text-sm font-semibold">{ACTION_LABELS[action.type]}? Aria needs your go-ahead.</p>
+      <p className="text-sm font-semibold">{AGENT_ACTION_LABELS[action.type]}? Aria needs your go-ahead.</p>
       <p className="mt-1 leading-snug">{action.summary}</p>
       {action.status === 'pending' || busy ? (
         <div className="mt-3 flex gap-2">
@@ -212,13 +189,13 @@ function AgentWidgetInner() {
 
   const updateLast = (fn: (m: Msg) => Msg) => setMessages(prev => (prev.length ? [...prev.slice(0, -1), fn(prev[prev.length - 1])] : prev));
 
-  const updateAction = (next: AgentAction) =>
-    setMessages(prev => prev.map(m => (m.action?.id === next.id ? { ...m, action: { ...m.action, ...next } } : m)));
+  const updateAction = (next: PendingActionView) =>
+    setMessages(prev => prev.map(m => (m.action?.id === next.id ? { ...m, action: next } : m)));
 
-  const resolve = async (action: AgentAction, decision: 'confirm' | 'decline') => {
+  const resolve = async (action: PendingActionView, decision: 'confirm' | 'decline') => {
     updateAction({ ...action, status: 'executing' });
     try {
-      const { action: done } = await api<{ action: AgentAction }>(`/agent/actions/${action.id}/${decision}`, { method: 'POST' });
+      const { action: done } = await api<{ action: PendingActionView }>(`/agent/actions/${action.id}/${decision}`, { method: 'POST' });
       updateAction(done);
       if (done.status === 'completed' && done.type === 'add_to_cart' && done.result?.item) addItem(done.result.item);
     } catch (e) {
@@ -227,7 +204,7 @@ function AgentWidgetInner() {
     }
   };
 
-  const finish = (result: ChatResult) =>
+  const finish = (result: AgentChatResult) =>
     updateLast(m => ({ ...m, content: result.reply, action: result.actions.at(-1) ?? m.action, streaming: false }));
 
   const send = async (text: string) => {
@@ -246,7 +223,7 @@ function AgentWidgetInner() {
     try {
       const res = await apiStream('/agent/chat/stream', body, abort.signal).catch(() => null);
       if (!res?.ok || !res.body) {
-        finish(await api<ChatResult>('/agent/chat', { method: 'POST', body: JSON.stringify(body) }));
+        finish(await api<AgentChatResult>('/agent/chat', { method: 'POST', body: JSON.stringify(body) }));
         return;
       }
       for await (const e of readSse(res)) {
