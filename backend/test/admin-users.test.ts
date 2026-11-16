@@ -39,7 +39,7 @@ describe('admin user management', () => {
     expect(res.body.user).toMatchObject({ id: member.id, role: 'fulfillment' });
     await t.http().get(`${API}/admin/orders`).set(bearer(member.token)).expect(200);
 
-    for (let i = 0; i < 50 && !(await AuditLogModel.exists({})); i++) await new Promise(r => setTimeout(r, 20));
+    await t.container.services.audit.flush();
     const entry = await AuditLogModel.findOne().lean();
     expect(entry).toMatchObject({
       permissions: ['users:manage'],

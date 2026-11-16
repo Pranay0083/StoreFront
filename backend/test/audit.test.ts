@@ -14,13 +14,9 @@ const PRODUCT = {
   sizes: [{ size: 'M', stock: 3 }],
 };
 
-/** Entries are written after the response finishes, so poll briefly. */
-async function entries(min = 1) {
-  for (let i = 0; i < 50; i++) {
-    const rows = await AuditLogModel.find().sort({ _id: 1 }).lean();
-    if (rows.length >= min) return rows;
-    await new Promise(r => setTimeout(r, 20));
-  }
+/** Entries are written after the response finishes. */
+async function entries() {
+  await t.container.services.audit.flush();
   return AuditLogModel.find().sort({ _id: 1 }).lean();
 }
 
@@ -30,7 +26,7 @@ describe('audit trail', () => {
     const created = await t.http().post(`${API}/products`).set(bearer(manager.token)).send(PRODUCT).expect(201);
     await t.http().put(`${API}/products/${created.body._id}`).set(bearer(manager.token)).send({ price: 89_900 }).expect(200);
 
-    const [create, update] = await entries(2);
+    const [create, update] = await entries();
     expect(create).toMatchObject({
       actorEmail: 'cm@test.dev',
       actorRole: 'catalog_manager',
@@ -59,9 +55,8 @@ describe('audit trail', () => {
     await t.http().put(`${API}/cart`).set(bearer(customer.token)).send({ items: [] }).expect(200);
     await t.http().post(`${API}/products`).set(bearer(admin.token)).send({ title: 'x' }).expect(400);
 
-    const rows = await entries(1);
-    await new Promise(r => setTimeout(r, 50));
-    expect(await AuditLogModel.countDocuments()).toBe(1);
+    const rows = await entries();
+    expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ actorRole: 'admin', status: 400 });
   });
 
@@ -80,7 +75,7 @@ describe('audit trail', () => {
     for (const price of [10_000, 20_000, 30_000]) {
       await t.http().put(`${API}/products/${product._id}`).set(bearer(admin.token)).send({ price }).expect(200);
     }
-    await entries(3);
+    await t.container.services.audit.flush();
 
     const support = await createUser({ role: 'support' });
     await t.http().get(`${API}/admin/audit-log`).set(bearer(support.token)).expect(403);

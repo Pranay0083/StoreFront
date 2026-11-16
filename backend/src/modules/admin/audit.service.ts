@@ -18,10 +18,23 @@ const toEntry = (r: AuditLogRecord): AuditLogEntry => ({
 });
 
 export class AuditService {
+  private readonly inFlight = new Set<Promise<void>>();
+
   constructor(private readonly logs: AuditLogRepository) {}
 
   record(entry: NewAuditLog): Promise<void> {
-    return this.logs.create(entry);
+    const write = this.logs.create(entry);
+    this.inFlight.add(write);
+    write.then(
+      () => this.inFlight.delete(write),
+      () => this.inFlight.delete(write),
+    );
+    return write;
+  }
+
+  /** Waits for every entry already being written; entries are written after their response is sent. */
+  async flush(): Promise<void> {
+    await Promise.allSettled([...this.inFlight]);
   }
 
   async list(query: AuditLogQuery): Promise<AuditLogPage> {

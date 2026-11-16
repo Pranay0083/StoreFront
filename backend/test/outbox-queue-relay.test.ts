@@ -13,7 +13,8 @@ import type { JobQueue } from '../src/core/queue/job-queue';
 import { MemoryJobQueue } from '../src/core/queue/memory-job-queue';
 import type { Redis } from '../src/core/redis';
 import { useTestApp } from './helpers/app';
-import { describeWithRedis, testRedis, uniquePrefix, waitFor } from './helpers/redis';
+import { describeWithRedis, testRedis, uniquePrefix } from './helpers/redis';
+import { waitFor } from './helpers/wait';
 
 useTestApp();
 
