@@ -10,7 +10,8 @@ import {
   type PricingItem,
   firstSizeInStock,
 } from '@storefront/contracts';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { canonicalHash } from '../../core/crypto';
 import { AppError, BadRequestError, ForbiddenError } from '../../core/errors';
 import type { Session } from '../../core/persistence/transaction';
 import { type CustomerProfile, GUEST, type PricingLine, SEGMENT_PROFILES } from './domain/pricing-line';
@@ -91,22 +92,6 @@ const QUOTE_TTL_MS = 10 * 60 * 1000;
 const POOL_SIZE = 12;
 const MAX_UNITS_FOR_SUGGESTIONS = 30;
 
-const sortKeys = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(sortKeys);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map(k => [k, sortKeys((value as Record<string, unknown>)[k])]),
-    );
-  }
-  return value;
-};
-const sha256 = (value: unknown) =>
-  createHash('sha256')
-    .update(JSON.stringify(sortKeys(value)))
-    .digest('hex');
-
 /** Merges duplicate variants and sorts lines so the same cart always prices (and hashes) identically. */
 function normalizeItems(items: readonly PricingItem[]): PricingItem[] {
   const merged = new Map<string, PricingItem>();
@@ -122,7 +107,7 @@ function normalizeItems(items: readonly PricingItem[]): PricingItem[] {
 const normalizeCodes = (codes: readonly string[] = []): string[] => [...new Set(codes.map(normalizePromoCode).filter(Boolean))].sort();
 
 function hashCart(cart: PricingCart, caller: PricingCaller): string {
-  return sha256({
+  return canonicalHash({
     items: normalizeItems(cart.items)
       .map(i => [i.productId, i.size, i.qty])
       .sort(),
@@ -134,7 +119,7 @@ function hashCart(cart: PricingCart, caller: PricingCaller): string {
 
 /** Hash of everything that affects what the customer pays (not explanations or suggestions). */
 function hashBreakdown(b: PriceBreakdown): string {
-  return sha256({
+  return canonicalHash({
     lines: b.lines.map(l => ({
       productId: l.productId,
       size: l.size,

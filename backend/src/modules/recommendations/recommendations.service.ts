@@ -71,9 +71,17 @@ export class RecommendationsService {
     this.jobs
       .schedule(REBUILD_RECOMMENDATIONS_JOB, {}, { everyMs: this.options.rebuildIntervalMs })
       .catch(err => this.logger.error({ err }, 'Could not schedule the recommendations rebuild'));
-    this.jobs
-      .enqueue(REBUILD_RECOMMENDATIONS_JOB, {}, { jobId: `recommendations-boot-${Math.floor(Date.now() / 3_600_000)}` })
-      .catch(err => this.logger.error({ err }, 'Could not queue the initial recommendations rebuild'));
+    this.enqueueRebuild('boot', 3_600_000).catch(err => this.logger.error({ err }, 'Could not queue the initial recommendations rebuild'));
+  }
+
+  /** Queues a rebuild; repeated requests within the same minute collapse into one job. */
+  requestRebuild(): Promise<void> {
+    return this.enqueueRebuild('manual', 60_000);
+  }
+
+  private enqueueRebuild(trigger: 'boot' | 'manual', dedupeWindowMs: number): Promise<void> {
+    const window = Math.floor(Date.now() / dedupeWindowMs);
+    return this.jobs.enqueue(REBUILD_RECOMMENDATIONS_JOB, {}, { jobId: `recommendations-${trigger}-${window}` });
   }
 
   async rebuild(now = new Date()): Promise<RebuildStats> {

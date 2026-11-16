@@ -46,6 +46,3 @@ export const SEGMENT_PROFILES: Record<CustomerSegment, CustomerProfile> = {
 export const listSubtotal = (lines: readonly PricingLine[]): Paise => lines.reduce((s, l) => s + l.unitPrice * l.qty, 0);
 
 export const effectiveSubtotal = (lines: readonly EffectiveLine[]): Paise => lines.reduce((s, l) => s + l.effectiveUnitPrice * l.qty, 0);
-
-export const withoutMarkdown = (lines: readonly PricingLine[]): EffectiveLine[] =>
-  lines.map(l => ({ ...l, markdownPerUnit: 0, effectiveUnitPrice: l.unitPrice }));

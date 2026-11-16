@@ -56,6 +56,8 @@ function fakeGateway(refund: () => Promise<RefundResult>): PaymentGateway {
   };
 }
 
+/** The context of an outbox delivery with no retries left. */
+const LAST_ATTEMPT = { attempt: 1, maxAttempts: 1 };
 const sagaWith = (gateway: PaymentGateway) => new RefundSaga(t.container.services.orders, gateway, logger);
 
 /** Payments with its own job queue, so a test can process webhooks against a fake gateway. */
@@ -160,8 +162,8 @@ describe('refund saga (asynchronous gateway)', () => {
     const saga = sagaWith(gateway);
 
     await t.http().post(`${API}/orders/${order._id}/cancel`).set(bearer(buyer.token)).expect(200);
-    await saga.submit(order._id);
-    await saga.submit(order._id);
+    await saga.submit(order._id, LAST_ATTEMPT);
+    await saga.submit(order._id, LAST_ATTEMPT);
     expect(gateway.refund).toHaveBeenCalledTimes(1);
     expect(gateway.refund).toHaveBeenCalledWith(
       expect.objectContaining({ paymentId: 'pay_async', amount: order.total, refundId: expect.any(String) }),
@@ -192,7 +194,7 @@ describe('refund saga (asynchronous gateway)', () => {
     const gateway = fakeGateway(async () => ({ refundId: 'rfnd_fail', status: 'pending' }));
     const saga = sagaWith(gateway);
     await t.http().post(`${API}/orders/${order._id}/cancel`).set(bearer(buyer.token)).expect(200);
-    await saga.submit(order._id);
+    await saga.submit(order._id, LAST_ATTEMPT);
 
     const { payments, jobs } = paymentsWith(gateway, saga);
     const body = {
@@ -227,7 +229,7 @@ describe('refund saga (asynchronous gateway)', () => {
     const rejecting = fakeGateway(async () => {
       throw new PermanentGatewayError('The refund amount exceeds the payment');
     });
-    await sagaWith(rejecting).submit(second.order._id);
+    await sagaWith(rejecting).submit(second.order._id, LAST_ATTEMPT);
     const restored = (await Order.findById(second.order._id).lean())!;
     expect(restored.status).toBe('paid');
     expect(restored.refunds![0]).toMatchObject({ status: 'failed', failureReason: 'The refund amount exceeds the payment' });

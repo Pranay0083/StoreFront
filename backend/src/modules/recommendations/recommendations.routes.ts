@@ -4,10 +4,9 @@ import { z } from 'zod';
 import { handler } from '../../core/http/handler';
 import type { AuthedReq, Req } from '../../core/http/types';
 import { validate } from '../../core/http/validate';
-import type { JobQueue } from '../../core/queue/job-queue';
 import { annotateAudit } from '../../core/http/audit-annotation';
 import type { AuthGuards } from '../auth/auth.guards';
-import { REBUILD_RECOMMENDATIONS_JOB, type RecommendationsService } from './recommendations.service';
+import type { RecommendationsService } from './recommendations.service';
 
 const DEFAULT_RECOMMENDATIONS = 4;
 const RecommendationsQuerySchema = z.object({
@@ -15,10 +14,7 @@ const RecommendationsQuerySchema = z.object({
 });
 
 export class RecommendationsController {
-  constructor(
-    private readonly recommendations: RecommendationsService,
-    private readonly jobs: JobQueue,
-  ) {}
+  constructor(private readonly recommendations: RecommendationsService) {}
 
   forProduct = async (req: Req<unknown, { limit: number }, { id: string }>, res: Response) => {
     res.set('Cache-Control', 'public, max-age=300');
@@ -26,7 +22,7 @@ export class RecommendationsController {
   };
 
   rebuild = async (req: AuthedReq, res: Response) => {
-    await this.jobs.enqueue(REBUILD_RECOMMENDATIONS_JOB, {}, { jobId: `recommendations-manual-${Math.floor(Date.now() / 60_000)}` });
+    await this.recommendations.requestRebuild();
     annotateAudit(res, { targets: ['recommendations'], changes: { action: 'rebuild', by: req.user.id } });
     res.status(202).json({ queued: true });
   };

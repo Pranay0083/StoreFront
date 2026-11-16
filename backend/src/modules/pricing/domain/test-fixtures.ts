@@ -1,9 +1,13 @@
 import type { PriceBreakdown } from '@storefront/contracts';
-import type { PricingContext, PricingLine } from './pricing-line';
+import type { EffectiveLine, PricingContext, PricingLine } from './pricing-line';
 import { listSubtotal } from './pricing-line';
 import { CompiledPromotion, type PromotionDefinition } from './promotion';
 
 let seq = 0;
+
+/** Lines as the bundle stage sees them when no markdown applies. */
+export const withoutMarkdown = (lines: readonly PricingLine[]): EffectiveLine[] =>
+  lines.map(l => ({ ...l, markdownPerUnit: 0, effectiveUnitPrice: l.unitPrice }));
 
 export function line(overrides: Partial<PricingLine> & { slug?: string } = {}): PricingLine {
   seq += 1;

@@ -26,7 +26,7 @@ export class RefundSaga {
     bus.subscribe('RefundRequested', 'payments.submit-refund', (event, ctx) => this.submit(event.payload.orderId, ctx));
   }
 
-  async submit(orderId: string, ctx: HandlerContext = { attempt: 1, maxAttempts: 1 }): Promise<void> {
+  async submit(orderId: string, ctx: HandlerContext): Promise<void> {
     const submission = await this.orders.claimRefundSubmission(orderId);
     if (!submission) return;
 

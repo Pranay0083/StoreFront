@@ -1,23 +1,12 @@
 import { createHash } from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { canonicalHash } from '../../crypto';
 import { AppError, BadRequestError, ConflictError } from '../../errors';
 import { logger } from '../../logger';
 import type { IdempotencyStorage } from './idempotency.store';
 
 export const IDEMPOTENCY_HEADER = 'Idempotency-Key';
 const MAX_KEY_LENGTH = 255;
-
-const canonical = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map(k => [k, canonical((value as Record<string, unknown>)[k])]),
-    );
-  }
-  return value;
-};
 
 const sha256 = (data: string) => createHash('sha256').update(data).digest('hex');
 
@@ -42,7 +31,7 @@ export function idempotent(store: IdempotencyStorage): RequestHandler {
     }
 
     const id = sha256(`${req.user?.id ?? 'anonymous'}|${req.method}|${req.baseUrl}${req.path}|${key}`);
-    const requestHash = sha256(JSON.stringify(canonical(req.body ?? null)));
+    const requestHash = canonicalHash(req.body ?? null);
 
     try {
       const claim = await store.begin(id, requestHash);

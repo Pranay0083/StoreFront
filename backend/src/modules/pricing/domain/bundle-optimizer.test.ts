@@ -3,9 +3,9 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { BuyXGetYAction, type ConsumingAction, FixedBundlePriceAction, MixAndMatchAction } from './actions';
 import { type BundleCandidate, optimizeBundles } from './bundle-optimizer';
-import { type EffectiveLine, withoutMarkdown } from './pricing-line';
+import type { EffectiveLine } from './pricing-line';
 import { matchesSelector } from './selector';
-import { line } from './test-fixtures';
+import { line, withoutMarkdown } from './test-fixtures';
 
 const offer = (id: string, action: ConsumingAction): BundleCandidate<string> => ({ promotion: id, action });
 
