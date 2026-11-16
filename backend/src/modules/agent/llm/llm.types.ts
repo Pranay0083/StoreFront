@@ -64,3 +64,12 @@ export class LLMAbortedError extends Error {
     super('The request was cancelled');
   }
 }
+
+/** The provider refused the model's tool call (it did not match the tool's schema) and could not hand it back. */
+export class ToolCallRejectedError extends Error {
+  readonly status = 400;
+
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+  }
+}

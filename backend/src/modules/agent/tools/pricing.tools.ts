@@ -4,18 +4,16 @@ import type { CatalogService } from '../../catalog/catalog.service';
 import type { PricingService } from '../../pricing/pricing.service';
 import { AgentTool, type ToolContext, type ToolResult } from './agent-tool';
 
-const money = (paise: number) => formatINR(paise);
-
-export function breakdownSummary(b: PriceBreakdown) {
+function breakdownSummary(b: PriceBreakdown) {
   return {
-    items: b.lines.map(l => ({ title: l.title, slug: l.slug, size: l.size, qty: l.qty, lineTotal: money(l.lineTotal) })),
-    listSubtotal: money(b.listSubtotal),
-    totalSavings: money(b.totalSavings),
-    shipping: b.shipping - b.shippingDiscount > 0 ? money(b.shipping - b.shippingDiscount) : 'Free',
-    total: money(b.total),
-    appliedOffers: b.applied.map(a => ({ name: a.name, saving: money(a.amount), code: a.code ?? null })),
+    items: b.lines.map(l => ({ title: l.title, slug: l.slug, size: l.size, qty: l.qty, lineTotal: formatINR(l.lineTotal) })),
+    listSubtotal: formatINR(b.listSubtotal),
+    totalSavings: formatINR(b.totalSavings),
+    shipping: b.shipping - b.shippingDiscount > 0 ? formatINR(b.shipping - b.shippingDiscount) : 'Free',
+    total: formatINR(b.total),
+    appliedOffers: b.applied.map(a => ({ name: a.name, saving: formatINR(a.amount), code: a.code ?? null })),
     explanations: b.explanations,
-    suggestions: b.suggestions.map(s => ({ message: s.message, slug: s.slug ?? null, extraSavings: money(s.extraSavings) })),
+    suggestions: b.suggestions.map(s => ({ message: s.message, slug: s.slug ?? null, extraSavings: formatINR(s.extraSavings) })),
     rejectedCodes: b.rejectedCodes,
   };
 }
@@ -83,9 +81,9 @@ export class SuggestBundlesTool extends AgentTool<typeof BundlesSchema> {
       offers: offers.map(o => ({
         name: o.name,
         summary: o.summary,
-        components: o.components?.map(c => ({ title: c.title, slug: c.slug, url: `/products/${c.slug}`, price: money(c.price) })) ?? [],
-        bundlePrice: o.bundlePrice !== undefined ? money(o.bundlePrice) : null,
-        savings: o.savings !== undefined ? money(o.savings) : null,
+        components: o.components?.map(c => ({ title: c.title, slug: c.slug, url: `/products/${c.slug}`, price: formatINR(c.price) })) ?? [],
+        bundlePrice: o.bundlePrice !== undefined ? formatINR(o.bundlePrice) : null,
+        savings: o.savings !== undefined ? formatINR(o.savings) : null,
       })),
     };
   }

@@ -1,10 +1,11 @@
-import type { Request, Response } from 'express';
+import type { AgentEvent } from '@storefront/contracts';
+import type { Response } from 'express';
 import { AppError } from '../../core/errors';
 import type { IdParams, Req } from '../../core/http/types';
 import { logger } from '../../core/logger';
 import type { PendingActionService } from './actions/pending-action.service';
-import type { ChatBody } from './agent.schemas';
-import type { AgentEvent, AgentService } from './agent.service';
+import type { ChatBody, UsageQuery } from './agent.schemas';
+import type { AgentService } from './agent.service';
 import { LLMAbortedError } from './llm/llm.types';
 import type { AgentUsageService } from './usage/agent-usage.service';
 
@@ -41,6 +42,7 @@ export class AgentController {
       });
       send('done', result);
     } catch (err) {
+      // A cancelled request means the client has gone; there is nobody to send an error to.
       if (!(err instanceof LLMAbortedError)) {
         if (!(err instanceof AppError)) logger.error({ err }, 'Agent stream failed');
         send('error', {
@@ -65,7 +67,7 @@ export class AgentController {
     res.json({ action: await this.actions.decline(req.params.id, req.user!) });
   };
 
-  usageSummary = async (req: Request, res: Response) => {
-    res.json(await this.usage.summary(Number(req.query.days) || 14));
+  usageSummary = async (req: Req<unknown, UsageQuery>, res: Response) => {
+    res.json(await this.usage.summary(req.query.days));
   };
 }

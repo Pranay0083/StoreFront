@@ -1,21 +1,19 @@
-import type { ActionType } from '../actions/pending-action.model';
-
-/** Words the customer must use in their own message before the agent may propose that action. */
-const INTENT: Record<ActionType, RegExp> = {
-  add_to_cart: /\b(add|put|bag|cart|basket|buy|purchase|order (it|this|that|one)|i'?ll take|get me)\b/i,
-  cancel_order: /\bcancel/i,
-  request_refund: /\b(refund|return|money back|send (it )?back)\b/i,
-};
+import type { AgentTool } from '../tools';
 
 export interface PolicyDecision {
   allowed: boolean;
   reason?: string;
 }
 
+export interface PolicyLimits {
+  maxCalls: number;
+  maxProposals: number;
+}
+
 /**
- * Deterministic guard around model tool calls: caps tool use per turn and only lets a write
- * tool through when the customer's own latest message asked for that kind of change. Text
- * from tool results (e.g. a review saying "cancel my order") can never satisfy it.
+ * Deterministic guard around model tool calls: caps tool use per customer message and only lets a
+ * write tool through when the customer's own latest message matches that tool's intent. Text from
+ * tool results (e.g. a review saying "cancel my order") can never satisfy it.
  */
 export class ToolUsePolicy {
   private calls = 0;
@@ -23,22 +21,21 @@ export class ToolUsePolicy {
 
   constructor(
     private readonly userMessage: string,
-    private readonly limits = { maxCallsPerTurn: 8, maxProposalsPerTurn: 1 },
+    private readonly limits: PolicyLimits,
   ) {}
 
-  check(toolName: string, requiresConfirmation: boolean): PolicyDecision {
-    if (++this.calls > this.limits.maxCallsPerTurn)
+  /** `tool` is undefined for a name the registry does not know; the registry reports that itself. */
+  check(name: string, tool: Pick<AgentTool, 'intent'> | undefined): PolicyDecision {
+    if (++this.calls > this.limits.maxCalls)
       return { allowed: false, reason: 'Tool call limit reached for this message. Answer with what you have.' };
-    if (!requiresConfirmation) return { allowed: true };
-    const intent = INTENT[toolName as ActionType];
-    if (!intent || !intent.test(this.userMessage)) {
+    if (!tool?.intent) return { allowed: true };
+    if (!tool.intent.test(this.userMessage)) {
       return {
         allowed: false,
-        reason: `Not allowed: the customer did not ask for ${toolName.replace(/_/g, ' ')} in their message. Ask them first.`,
+        reason: `Not allowed: the customer did not ask for ${name.replace(/_/g, ' ')} in their message. Ask them first.`,
       };
     }
-    if (++this.proposals > this.limits.maxProposalsPerTurn)
-      return { allowed: false, reason: 'Only one change can be proposed per message.' };
+    if (++this.proposals > this.limits.maxProposals) return { allowed: false, reason: 'Only one change can be proposed per message.' };
     return { allowed: true };
   }
 }

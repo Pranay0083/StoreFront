@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { buildApp } from '../../src/app';
 import { loadEnv } from '../../src/core/config/env';
 import { connectDB, disconnectDB } from '../../src/core/config/db';
-import { buildContainer, type Container } from '../../src/core/container';
+import { buildContainer, type Container, type ContainerOverrides } from '../../src/core/container';
 import { MemoryJobQueue } from '../../src/core/queue/memory-job-queue';
 
 export const API = '/api/v1';
@@ -27,13 +27,14 @@ export async function settle(container: Container): Promise<void> {
   throw new Error('Background work did not settle');
 }
 
-export function useTestApp(): TestApp {
+export function useTestApp(overrides: ContainerOverrides & { env?: Record<string, string> } = {}): TestApp {
   const ctx = {} as TestApp;
 
   beforeAll(async () => {
     await connectDB(process.env.MONGO_URL!, process.env.DB_NAME!);
     await Promise.all(Object.values(mongoose.models).map(m => m.syncIndexes()));
-    ctx.container = buildContainer(loadEnv());
+    const { env, ...container } = overrides;
+    ctx.container = buildContainer(loadEnv({ ...process.env, ...env }), undefined, undefined, container);
     ctx.app = buildApp(ctx.container);
     ctx.http = () => supertest.agent(ctx.app);
     ctx.settle = () => settle(ctx.container);

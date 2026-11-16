@@ -8,9 +8,8 @@ import {
   getPolicy,
 } from '@storefront/contracts';
 import { describe, expect, it } from 'vitest';
-import { loadEnv } from '../../core/config/env';
-import { STORE_INFO } from './store-info';
-import { GetStoreInfoTool } from './tools/store.tools';
+import { loadEnv } from '../../../core/config/env';
+import { STORE_INFO } from './store.tools';
 
 describe('store info for the assistant', () => {
   it('keeps the fields agent tools and prompts rely on, all as non-empty text', () => {
@@ -48,9 +47,5 @@ describe('store info for the assistant', () => {
     const env = loadEnv({ MONGO_URL: 'mongodb://unused', JWT_SECRET: 'test-secret-0123456789' });
     expect(env.RESERVATION_TTL_MINUTES).toBe(CHECKOUT_HOLD_MINUTES);
     expect(STORE_INFO.payments).toContain(`${CHECKOUT_HOLD_MINUTES} minutes`);
-  });
-
-  it('is what get_store_info returns', async () => {
-    expect(await new GetStoreInfoTool().execute()).toEqual(STORE_INFO);
   });
 });

@@ -1,4 +1,5 @@
-import type { GenerateOptions, LLMProvider, LLMRequest, LLMResponse } from '../llm/llm.types';
+import { backoffDelay } from '../src/core/resilience/retry';
+import type { GenerateOptions, LLMProvider, LLMRequest, LLMResponse } from '../src/modules/agent/llm/llm.types';
 
 /** The provider's daily quota (or a wait longer than the run should sit through) is used up. */
 export class QuotaExhaustedError extends Error {}
@@ -14,16 +15,17 @@ export function retryAfterMs(err: unknown, attempt: number): number | null {
     if (header && Number.isFinite(Number(header))) return Number(header) * 1000;
     const spelled = DURATION.exec(e.message ?? '')?.[1];
     if (spelled) return [...spelled.matchAll(/(\d+(?:\.\d+)?)([hms])/g)].reduce((ms, [, n, unit]) => ms + Number(n) * UNIT_MS[unit], 0);
-    return 2 ** attempt * 2_000;
+    return backoffDelay(attempt + 1, { baseDelayMs: 2_000, maxDelayMs: Infinity, jitter: 'none' });
   }
-  if (e.status && e.status >= 500) return 2 ** attempt * 1_000;
+  if (e.status && e.status >= 500) return backoffDelay(attempt + 1, { baseDelayMs: 1_000, maxDelayMs: Infinity, jitter: 'none' });
   return null;
 }
 
 /**
  * Eval-only decorator that waits out provider rate limits instead of failing the scenario, so a
  * free-tier key can run the whole suite. `overheadMs` is the time spent waiting and on failed
- * attempts, which the runner subtracts from turn latency.
+ * attempts, which the runner subtracts from turn latency. It loops itself rather than using
+ * `withRetry`, because the wait comes from each error (retry-after) and a long one ends the run.
  */
 export class RateLimitedProvider implements LLMProvider {
   overheadMs = 0;

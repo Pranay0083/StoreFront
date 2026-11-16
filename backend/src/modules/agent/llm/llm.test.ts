@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type Groq from 'groq-sdk';
 import { toAnthropicMessages } from './anthropic.provider';
 import { GroqProvider } from './groq.provider';
-import { LLMProviderFactory } from './llm-provider.factory';
-import type { LLMProvider, LLMRequest, LLMResponse } from './llm.types';
+import { createLLMProvider } from './llm-provider.factory';
+import { ToolCallRejectedError, type LLMProvider, type LLMRequest, type LLMResponse } from './llm.types';
 import { ModelPricing } from './model-pricing';
 import { ResilientLLMProvider } from './resilient.provider';
 
@@ -68,8 +68,10 @@ describe('GroqProvider', () => {
     ]);
   });
 
-  it('still throws other errors and rejections it cannot parse', async () => {
-    await expect(groqThatThrows(rejected('not json')).generate(request)).rejects.toThrow('Tool call validation failed');
+  it('reports a rejection it cannot parse as a rejected tool call, and passes other errors through', async () => {
+    const unparseable = groqThatThrows(rejected('not json')).generate(request);
+    await expect(unparseable).rejects.toBeInstanceOf(ToolCallRejectedError);
+    await expect(unparseable).rejects.toThrow('Tool call validation failed');
     await expect(groqThatThrows(Object.assign(new Error('bad key'), { status: 401 })).generate(request)).rejects.toThrow('bad key');
   });
 });
@@ -116,7 +118,7 @@ describe('ResilientLLMProvider', () => {
   });
 });
 
-describe('LLMProviderFactory', () => {
+describe('createLLMProvider', () => {
   const base = {
     LLM_PROVIDER: 'auto' as const,
     ANTHROPIC_API_KEY: '',
@@ -126,14 +128,14 @@ describe('LLMProviderFactory', () => {
   };
 
   it('prefers Claude in auto mode, honours an explicit choice and returns null without keys', () => {
-    expect(LLMProviderFactory.create(base)).toBeNull();
-    expect(LLMProviderFactory.create({ ...base, GROQ_API_KEY: 'k' })?.name).toBe('groq');
-    expect(LLMProviderFactory.create({ ...base, GROQ_API_KEY: 'k', ANTHROPIC_API_KEY: 'a' })).toMatchObject({
+    expect(createLLMProvider(base)).toBeNull();
+    expect(createLLMProvider({ ...base, GROQ_API_KEY: 'k' })?.name).toBe('groq');
+    expect(createLLMProvider({ ...base, GROQ_API_KEY: 'k', ANTHROPIC_API_KEY: 'a' })).toMatchObject({
       name: 'anthropic',
       model: 'claude-opus-5-5',
     });
-    expect(LLMProviderFactory.create({ ...base, LLM_PROVIDER: 'groq', GROQ_API_KEY: 'k', ANTHROPIC_API_KEY: 'a' })?.name).toBe('groq');
-    expect(LLMProviderFactory.create({ ...base, LLM_PROVIDER: 'anthropic', GROQ_API_KEY: 'k' })).toBeNull();
+    expect(createLLMProvider({ ...base, LLM_PROVIDER: 'groq', GROQ_API_KEY: 'k', ANTHROPIC_API_KEY: 'a' })?.name).toBe('groq');
+    expect(createLLMProvider({ ...base, LLM_PROVIDER: 'anthropic', GROQ_API_KEY: 'k' })).toBeNull();
   });
 });
 

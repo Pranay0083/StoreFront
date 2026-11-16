@@ -36,5 +36,5 @@ export function buildToolRegistry(d: ToolDependencies): ToolRegistry {
   );
 }
 
-export { ToolRegistry } from './tool-registry';
+export { ToolRegistry, type ToolDefinition } from './tool-registry';
 export type { AgentTool, ToolContext } from './agent-tool';

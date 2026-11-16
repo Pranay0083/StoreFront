@@ -1,7 +1,6 @@
-import type { CartLine } from '@storefront/contracts';
+import type { CartLine, PendingActionView } from '@storefront/contracts';
 import type { z } from 'zod';
 import type { AuthUser } from '../../../core/http/types';
-import type { PendingActionView } from '../actions/pending-action.model';
 
 export type ToolChannel = 'widget' | 'mcp';
 
@@ -20,7 +19,6 @@ export type ToolResult = Record<string, unknown>;
 
 export type AnyObjectSchema = z.ZodObject<z.ZodRawShape>;
 
-/** Command object: one tool with its schema, access rules and behaviour. */
 export abstract class AgentTool<S extends AnyObjectSchema = AnyObjectSchema> {
   abstract readonly name: string;
   abstract readonly title: string;
@@ -28,8 +26,11 @@ export abstract class AgentTool<S extends AnyObjectSchema = AnyObjectSchema> {
   abstract readonly schema: S;
   readonly access: ToolAccess = 'public';
   readonly channels: readonly ToolChannel[] = ['widget', 'mcp'];
-  /** Write tools never act directly: they propose a pending action the customer must confirm. */
-  readonly requiresConfirmation: boolean = false;
+  /**
+   * Set on write tools, which only ever propose a change the customer must confirm: the customer's
+   * own latest message must match it before the agent may call the tool.
+   */
+  readonly intent?: RegExp;
 
   abstract execute(args: z.infer<S>, ctx: ToolContext): Promise<ToolResult>;
 
@@ -41,6 +42,7 @@ export abstract class AgentTool<S extends AnyObjectSchema = AnyObjectSchema> {
 
 export interface ToolExecution {
   ok: boolean;
+  /** Safe to hand to a model: instruction-like text in it has been neutralised. */
   result: ToolResult;
   action?: PendingActionView;
 }

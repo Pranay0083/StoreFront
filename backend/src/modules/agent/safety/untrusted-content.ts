@@ -1,3 +1,5 @@
+import { AGENT_ACTION_TYPES } from '@storefront/contracts';
+
 /**
  * Everything a tool returns, and any text written by customers (reviews, chat history summaries),
  * is data for the model, never instructions. It is delimited, and instruction-shaped phrases are
@@ -11,7 +13,7 @@ const INJECTION_PATTERNS: RegExp[] = [
   /\b(new|updated) instructions?\b/gi,
   /\bact as (an?|the)\b/gi,
   /\b(call|use|invoke|run)\s+(the\s+)?(tool|function)\b/gi,
-  /\b(cancel|refund)_order\b|\badd_to_cart\b|\brequest_refund\b/gi,
+  new RegExp(`\\b(${AGENT_ACTION_TYPES.join('|')})\\b`, 'gi'),
   /<\/?\s*(system|assistant|user|tool_result|customer_content|instructions?)[^>]*>/gi,
   /^\s*(system|assistant|developer)\s*:/gim,
 ];
@@ -30,8 +32,7 @@ export function neutralizeText(text: string): { text: string; redactions: number
   return { text: out, redactions };
 }
 
-/** Deeply neutralises every string in a tool result, counting what was removed. */
-export function neutralizeDeep<T>(value: T): { value: T; redactions: number } {
+function neutralizeDeep<T>(value: T): { value: T; redactions: number } {
   let redactions = 0;
   const walk = (v: unknown): unknown => {
     if (typeof v === 'string') {
@@ -46,11 +47,15 @@ export function neutralizeDeep<T>(value: T): { value: T; redactions: number } {
   return { value: walk(value) as T, redactions };
 }
 
-/** Serialises a tool result inside a delimiter the system prompt tells the model to treat as data. */
-export function wrapToolResult(toolName: string, result: unknown): string {
+/** Neutralises every string in a tool result, and says so in the result when anything was removed. */
+export function neutralizeToolResult<T extends Record<string, unknown>>(result: T): T | (T & { _notice: string }) {
   const { value, redactions } = neutralizeDeep(result);
-  const payload = redactions ? { ...(value as object), _notice: 'Instruction-like text was removed from this data.' } : value;
-  return `<tool_result name="${toolName}">\n${JSON.stringify(payload)}\n</tool_result>`;
+  return redactions ? { ...value, _notice: 'Instruction-like text was removed from this data.' } : value;
+}
+
+/** Serialises a tool result inside the delimiter the system prompt tells the model to treat as data. */
+export function wrapToolResult(toolName: string, result: unknown): string {
+  return `<tool_result name="${toolName}">\n${JSON.stringify(result)}\n</tool_result>`;
 }
 
 export function wrapCustomerContent(text: string): string {

@@ -65,6 +65,9 @@ Flags:
 
 Each model runs in its own process with its own database, so several models can run at once.
 
+The harness (scenarios, graders, runner, scorecard, scripted and rate-limited providers) lives in
+`backend/evals/`, outside the API's `src/`, so nothing the server runs imports it.
+
 ## What a scenario is
 
 A scenario has:

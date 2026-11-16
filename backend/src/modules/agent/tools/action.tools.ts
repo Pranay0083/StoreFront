@@ -1,17 +1,41 @@
-import { CUSTOMER_CANCELLABLE_STATUSES, formatINR } from '@storefront/contracts';
+import {
+  AGENT_ACTION_LABELS,
+  CUSTOMER_CANCELLABLE_STATUSES,
+  PARTIAL_REFUND_STATUSES,
+  REFUND_WINDOW_DAYS,
+  formatINR,
+  isWithinRefundWindow,
+  type AgentActionType,
+} from '@storefront/contracts';
 import { z } from 'zod';
 import type { CatalogService } from '../../catalog/catalog.service';
+import type { OrderRecord } from '../../orders/order.model';
 import type { OrderRepository } from '../../orders/order.repository';
+import type { ActionPayloads } from '../actions/pending-action.model';
 import type { PendingActionService } from '../actions/pending-action.service';
-import { AgentTool, type ToolContext, type ToolResult } from './agent-tool';
+import { AgentTool, type AnyObjectSchema, type ToolContext, type ToolResult } from './agent-tool';
 
 const AWAITING = 'Awaiting the customer: a confirmation card is shown in the chat. Do not say it is done; ask them to confirm.';
 
-/** Base for write tools: widget-only, signed-in only, and every call becomes a pending action. */
-abstract class ConfirmableTool<S extends z.ZodObject<z.ZodRawShape>> extends AgentTool<S> {
+/** A write tool: widget-only, signed-in only, and every call becomes a pending action of its own type. */
+abstract class ConfirmableTool<K extends AgentActionType, S extends AnyObjectSchema> extends AgentTool<S> {
+  abstract override readonly name: K;
+  abstract override readonly intent: RegExp;
   override readonly access = 'customer' as const;
   override readonly channels = ['widget'] as const;
-  override readonly requiresConfirmation = true;
+
+  constructor(private readonly actions: PendingActionService) {
+    super();
+  }
+
+  get title(): string {
+    return AGENT_ACTION_LABELS[this.name];
+  }
+
+  protected async propose(ctx: ToolContext, summary: string, payload: ActionPayloads[K]): Promise<ToolResult> {
+    const pendingAction = await this.actions.propose({ type: this.name, user: ctx.user!, sessionId: ctx.sessionId, summary, payload });
+    return { status: 'awaiting_confirmation', pendingAction, note: AWAITING };
+  }
 }
 
 const AddSchema = z.object({
@@ -20,18 +44,18 @@ const AddSchema = z.object({
   qty: z.number().int().min(1).max(10).default(1),
 });
 
-export class AddToCartTool extends ConfirmableTool<typeof AddSchema> {
+export class AddToCartTool extends ConfirmableTool<'add_to_cart', typeof AddSchema> {
   readonly name = 'add_to_cart';
-  readonly title = 'Add to bag';
+  readonly intent = /\b(add|put|bag|cart|basket|buy|purchase|order (it|this|that|one)|i'?ll take|get me)\b/i;
   readonly description =
     "Propose adding a product to the signed-in customer's bag. The customer must confirm it in the chat before anything changes.";
   readonly schema = AddSchema;
 
   constructor(
     private readonly catalog: CatalogService,
-    private readonly actions: PendingActionService,
+    actions: PendingActionService,
   ) {
-    super();
+    super(actions);
   }
 
   async execute(args: z.infer<typeof AddSchema>, ctx: ToolContext): Promise<ToolResult> {
@@ -40,14 +64,13 @@ export class AddToCartTool extends ConfirmableTool<typeof AddSchema> {
     const variant = product.sizes.find(s => s.size.toLowerCase() === args.size.toLowerCase());
     if (!variant) return { error: `Size ${args.size} is not offered. Available: ${product.sizes.map(s => s.size).join(', ')}` };
     if (variant.stock < args.qty) return { error: `Only ${variant.stock} left in size ${variant.size}` };
-    const pendingAction = await this.actions.propose({
-      type: 'add_to_cart',
-      user: ctx.user!,
-      sessionId: ctx.sessionId,
-      summary: `Add ${args.qty} × ${product.title} (size ${variant.size}, ${formatINR(product.price)} each) to your bag`,
-      payload: { productId: String(product._id), slug: product.slug, title: product.title, size: variant.size, qty: args.qty },
+    return this.propose(ctx, `Add ${args.qty} × ${product.title} (size ${variant.size}, ${formatINR(product.price)} each) to your bag`, {
+      productId: String(product._id),
+      slug: product.slug,
+      title: product.title,
+      size: variant.size,
+      qty: args.qty,
     });
-    return { status: 'awaiting_confirmation', pendingAction, note: AWAITING };
   }
 }
 
@@ -56,18 +79,18 @@ const CancelSchema = z.object({
   reason: z.string().max(300).optional(),
 });
 
-export class CancelOrderTool extends ConfirmableTool<typeof CancelSchema> {
+export class CancelOrderTool extends ConfirmableTool<'cancel_order', typeof CancelSchema> {
   readonly name = 'cancel_order';
-  readonly title = 'Cancel order';
+  readonly intent = /\bcancel/i;
   readonly description =
     "Propose cancelling one of the signed-in customer's orders that has not shipped yet. The customer must confirm it in the chat.";
   readonly schema = CancelSchema;
 
   constructor(
     private readonly orders: OrderRepository,
-    private readonly actions: PendingActionService,
+    actions: PendingActionService,
   ) {
-    super();
+    super(actions);
   }
 
   async execute(args: z.infer<typeof CancelSchema>, ctx: ToolContext): Promise<ToolResult> {
@@ -75,15 +98,13 @@ export class CancelOrderTool extends ConfirmableTool<typeof CancelSchema> {
     if (!order) return { error: 'No order with that number on this account.' };
     if (!CUSTOMER_CANCELLABLE_STATUSES.includes(order.status))
       return { error: `Order ${order.orderNumber} is ${order.status} and can no longer be cancelled.` };
+    // Only an unpaid order is cancelled outright; a paid one is cancelled by refunding it.
     const refundNote = order.status === 'created' ? '' : `, refunding ${formatINR(order.total)}`;
-    const pendingAction = await this.actions.propose({
-      type: 'cancel_order',
-      user: ctx.user!,
-      sessionId: ctx.sessionId,
-      summary: `Cancel order ${order.orderNumber}${refundNote}`,
-      payload: { orderId: String(order._id), orderNumber: order.orderNumber, reason: args.reason },
+    return this.propose(ctx, `Cancel order ${order.orderNumber}${refundNote}`, {
+      orderId: String(order._id),
+      orderNumber: order.orderNumber,
+      reason: args.reason,
     });
-    return { status: 'awaiting_confirmation', pendingAction, note: AWAITING };
   }
 }
 
@@ -97,26 +118,34 @@ const RefundSchema = z.object({
     .describe('Specific items to return; omit to refund the whole order'),
 });
 
-export class RequestRefundTool extends ConfirmableTool<typeof RefundSchema> {
+const deliveredAt = (order: OrderRecord) => order.deliveredAt ?? [...order.statusHistory].reverse().find(h => h.to === 'delivered')?.at;
+
+export class RequestRefundTool extends ConfirmableTool<'request_refund', typeof RefundSchema> {
   readonly name = 'request_refund';
-  readonly title = 'Request refund';
+  readonly intent = /\b(refund|return|money back|send (it )?back)\b/i;
   readonly description =
     'Propose a refund for a delivered order (whole order or specific items) within the return window. The customer must confirm it in the chat.';
   readonly schema = RefundSchema;
 
   constructor(
     private readonly orders: OrderRepository,
-    private readonly actions: PendingActionService,
+    actions: PendingActionService,
   ) {
-    super();
+    super(actions);
   }
 
   async execute(args: z.infer<typeof RefundSchema>, ctx: ToolContext): Promise<ToolResult> {
     const order = await this.orders.findByNumberForUser(args.orderNumber, ctx.user!.id);
     if (!order) return { error: 'No order with that number on this account.' };
-    if (!['delivered', 'partially_refunded'].includes(order.status)) {
+    if (!PARTIAL_REFUND_STATUSES.includes(order.status)) {
       return {
         error: `Order ${order.orderNumber} is ${order.status}. Refunds can be requested after delivery; unshipped orders can be cancelled instead.`,
+      };
+    }
+    const delivered = deliveredAt(order);
+    if (delivered && !isWithinRefundWindow(delivered, new Date())) {
+      return {
+        error: `Order ${order.orderNumber} was delivered more than ${REFUND_WINDOW_DAYS} days ago, so its return window has closed.`,
       };
     }
     const lines = [];
@@ -128,13 +157,11 @@ export class RequestRefundTool extends ConfirmableTool<typeof RefundSchema> {
     const what = lines.length
       ? `${lines.reduce((n, l) => n + l.qty, 0)} item(s) from order ${order.orderNumber}`
       : `order ${order.orderNumber}`;
-    const pendingAction = await this.actions.propose({
-      type: 'request_refund',
-      user: ctx.user!,
-      sessionId: ctx.sessionId,
-      summary: `Request a refund for ${what}`,
-      payload: { orderId: String(order._id), orderNumber: order.orderNumber, reason: args.reason, ...(lines.length ? { lines } : {}) },
+    return this.propose(ctx, `Request a refund for ${what}`, {
+      orderId: String(order._id),
+      orderNumber: order.orderNumber,
+      reason: args.reason,
+      ...(lines.length ? { lines } : {}),
     });
-    return { status: 'awaiting_confirmation', pendingAction, note: AWAITING };
   }
 }

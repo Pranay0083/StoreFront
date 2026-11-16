@@ -39,6 +39,10 @@ export function toAnthropicMessages(messages: LLMMessage[]): BetaMessageParam[] 
   return out;
 }
 
+/**
+ * Claude needs a tool call's input as an object. Arguments that are not a JSON object were already
+ * answered with an "invalid JSON" tool error by the registry, so replaying them as {} loses nothing.
+ */
 function safeJson(text: string): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(text || '{}');
@@ -50,7 +54,7 @@ function safeJson(text: string): Record<string, unknown> {
 
 const STOP: Record<string, LLMStopReason> = { tool_use: 'tool_use', max_tokens: 'max_tokens', refusal: 'refusal' };
 
-/** Adapter for the Claude Messages API (streaming, server-side refusal fallback, adaptive thinking). */
+/** Claude Messages API: streaming, server-side refusal fallback, adaptive thinking. */
 export class AnthropicProvider implements LLMProvider {
   readonly name = 'anthropic';
   private readonly client: Anthropic;
