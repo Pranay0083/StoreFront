@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { Logger } from 'pino';
+import type { Wiring } from '../../core/lifecycle';
 import { BadRequestError, NotFoundError } from '../../core/errors';
 import type { AuthUser } from '../../core/http/types';
 import type { JobQueue } from '../../core/queue/job-queue';
@@ -53,8 +54,8 @@ export class PaymentsService {
    * Webhooks are acknowledged as soon as they are verified and deduplicated, and processed by a
    * retried job, so slow downstream work never makes the provider time out and resend.
    */
-  register(): void {
-    this.jobs.register<WebhookJob>({
+  register({ jobs }: Wiring): void {
+    jobs.register<WebhookJob>({
       name: PROCESS_WEBHOOK_JOB,
       queue: 'payments',
       attempts: 8,

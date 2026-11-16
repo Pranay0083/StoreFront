@@ -180,6 +180,7 @@ const orderSchema = new Schema<OrderRecord>(
 
 orderSchema.index({ userId: 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
+orderSchema.index({ status: 1, paidAt: -1 });
 orderSchema.index({ 'payment.razorpayOrderId': 1 });
 orderSchema.index({ 'payment.razorpayPaymentId': 1 }, { sparse: true });
 orderSchema.index({ 'refunds.gatewayRefundId': 1 }, { sparse: true });

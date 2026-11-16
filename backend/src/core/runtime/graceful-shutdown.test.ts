@@ -1,7 +1,6 @@
 import { createServer } from 'node:http';
 import pino from 'pino';
 import { describe, expect, it, vi } from 'vitest';
-import { runsJobsInProcess } from '../infrastructure';
 import { closeHttpServer, GracefulShutdown } from './graceful-shutdown';
 
 const silent = pino({ level: 'silent' });
@@ -51,14 +50,5 @@ describe('GracefulShutdown', () => {
     expect(await response).toBe('done');
     await closed;
     expect(server.listening).toBe(false);
-  });
-});
-
-describe('runsJobsInProcess', () => {
-  it('runs jobs in the API only when there is no shared queue, unless overridden', () => {
-    expect(runsJobsInProcess({ JOBS_IN_PROCESS: 'auto' }, { kind: 'memory' })).toBe(true);
-    expect(runsJobsInProcess({ JOBS_IN_PROCESS: 'auto' }, { kind: 'redis' })).toBe(false);
-    expect(runsJobsInProcess({ JOBS_IN_PROCESS: 'true' }, { kind: 'redis' })).toBe(true);
-    expect(runsJobsInProcess({ JOBS_IN_PROCESS: 'false' }, { kind: 'memory' })).toBe(false);
   });
 });

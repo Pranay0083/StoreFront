@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 import '../src/core/config/dotenv';
-import { connectDB, disconnectDB } from '../src/core/config/db';
 import { loadEnv } from '../src/core/config/env';
 import { buildContainer } from '../src/core/container';
 import type { ScenarioResult } from '../evals/eval.types';
@@ -101,7 +100,7 @@ async function main() {
   const env = loadEnv();
   const fresh: ScenarioResult[] = [];
   try {
-    await connectDB(env.MONGO_URL, env.DB_NAME);
+    await mongoose.connect(env.MONGO_URL, { dbName: env.DB_NAME });
     await Promise.all(Object.values(mongoose.models).map(m => m.syncIndexes()));
     const evalEnv = await prepareEnvironment(buildContainer(env));
     await mkdir(RESULTS, { recursive: true });
@@ -126,7 +125,7 @@ async function main() {
     if (provider.exhausted) console.log(`Stopped early, the provider quota is used up. Re-run with --resume later.\n${provider.exhausted}`);
     if (flag('--strict') && fresh.some(r => r.status === 'fail')) process.exitCode = 1;
   } finally {
-    await disconnectDB();
+    await mongoose.disconnect();
     await replSet.stop();
   }
 }

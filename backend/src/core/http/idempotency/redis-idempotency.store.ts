@@ -1,5 +1,5 @@
 import type { Redis } from '../../redis';
-import { IDEMPOTENCY_TTL_SECONDS, type IdempotencyRecord } from './idempotency.model';
+import { IDEMPOTENCY_LOCK_TIMEOUT_MS, IDEMPOTENCY_TTL_SECONDS, type IdempotencyRecord } from './idempotency.model';
 import type { BeginResult, IdempotencyStorage } from './idempotency.store';
 
 interface StoredRecord {
@@ -44,7 +44,7 @@ export class RedisIdempotencyStore implements IdempotencyStorage {
   constructor(
     private readonly redis: Redis,
     private readonly prefix = 'idempotency:',
-    private readonly lockTimeoutMs = 60_000,
+    private readonly lockTimeoutMs = IDEMPOTENCY_LOCK_TIMEOUT_MS,
     private readonly ttlSeconds = IDEMPOTENCY_TTL_SECONDS,
   ) {}
 

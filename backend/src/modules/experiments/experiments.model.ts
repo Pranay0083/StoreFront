@@ -57,6 +57,8 @@ const experimentSchema = new Schema<ExperimentRecord>(
   },
   { timestamps: true, versionKey: false, minimize: false },
 );
+experimentSchema.index({ status: 1 });
+
 export const ExperimentModel = mongoose.model<ExperimentRecord>('Experiment', experimentSchema, 'experiments');
 
 /** Sticky assignment of one subject to one variant; `exposures` counts renders the client reported. */

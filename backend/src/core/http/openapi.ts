@@ -1,8 +1,10 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31, extendZodWithOpenApi } from '@asteasolutions/zod-to-openapi';
-import { capitalise } from '@storefront/contracts';
-import type { RequestHandler, Router } from 'express';
+import { capitalise, type ApiErrorBody } from '@storefront/contracts';
+import type { RequestHandler } from 'express';
 import { z, type ZodTypeAny } from 'zod';
+import { accessOf } from './access';
 import { ACCESS_COOKIE } from './cookies';
+import type { RouteMount } from './routes';
 import type { Schemas } from './validate';
 
 extendZodWithOpenApi(z);
@@ -11,31 +13,14 @@ type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 const METHODS: readonly Method[] = ['get', 'post', 'put', 'patch', 'delete'];
 
 interface Layer {
-  handle: RequestHandler & { schemas?: Schemas; permissions?: string[]; role?: string };
+  handle: RequestHandler & { schemas?: Schemas };
   route?: { path: string; methods: Record<string, boolean>; stack: Layer[] };
-}
-
-export interface AuthMarkers {
-  required: readonly RequestHandler[];
-  optional: readonly RequestHandler[];
-  staff: readonly RequestHandler[];
-}
-
-export interface OperationOverride {
-  summary?: string;
-  requestContentType?: string;
-  responseContentType?: string;
-  requestSchema?: Record<string, unknown>;
 }
 
 export interface OpenApiOptions {
   title: string;
   version: string;
   serverUrl: string;
-  auth: AuthMarkers;
-  /** Keyed by `METHOD /path` with OpenAPI-style `{param}` placeholders. */
-  overrides?: Record<string, OperationOverride>;
-  exclude?: (path: string) => boolean;
 }
 
 export interface OpenApiDocument {
@@ -50,7 +35,7 @@ const ApiErrorSchema = z
     code: z.string().optional(),
     details: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
   })
-  .openapi('ApiError');
+  .openapi('ApiError') satisfies z.ZodType<ApiErrorBody>;
 
 const ERROR_RESPONSES = {
   400: 'Validation failed or the request is malformed',
@@ -132,21 +117,16 @@ const tagFor = (mount: string) => {
 /**
  * Generates an OpenAPI 3.1 document from the routers themselves: paths and methods come from the
  * Express route table, request schemas from the zod schemas attached by `validate()`, and security
- * requirements from the auth guards on each route, so the spec cannot drift from the code.
+ * requirements from the access the guards on each route declare, so the spec cannot drift from the code.
  */
-export function generateOpenApi(routes: ReadonlyArray<readonly [string, Router]>, options: OpenApiOptions): OpenApiDocument {
+export function generateOpenApi(mounts: readonly RouteMount[], options: OpenApiOptions): OpenApiDocument {
   const registry = new OpenAPIRegistry();
   registry.register('ApiError', ApiErrorSchema);
   registry.registerComponent('securitySchemes', 'bearerAuth', { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' });
   registry.registerComponent('securitySchemes', 'cookieAuth', { type: 'apiKey', in: 'cookie', name: ACCESS_COOKIE });
 
-  const auth = {
-    required: new Set(options.auth.required),
-    optional: new Set(options.auth.optional),
-    staff: new Set(options.auth.staff),
-  };
-
-  for (const [mount, router] of routes) {
+  for (const { path: mount, router, docs } of mounts) {
+    if (docs === false) continue;
     const routerGuards: Layer[] = [];
     for (const layer of (router as unknown as { stack: Layer[] }).stack) {
       if (!layer.route) {
@@ -154,13 +134,13 @@ export function generateOpenApi(routes: ReadonlyArray<readonly [string, Router]>
         continue;
       }
       const fullPath = toOpenApiPath(joinPath(mount, layer.route.path));
-      if (options.exclude?.(fullPath)) continue;
       const handlers = [...routerGuards, ...layer.route.stack].map(l => l.handle);
       const schemas = handlers.find(h => h.schemas)?.schemas ?? {};
-      const permissions = [...new Set(handlers.flatMap(h => h.permissions ?? []))];
-      const role = handlers.find(h => h.role)?.role;
-      const requiresAuth = permissions.length > 0 || !!role || handlers.some(h => auth.required.has(h) || auth.staff.has(h));
-      const optionalAuth = !requiresAuth && handlers.some(h => auth.optional.has(h));
+      const access = handlers.map(accessOf).filter(a => a !== undefined);
+      const permissions = [...new Set(access.flatMap(a => a.permissions ?? []))];
+      const role = access.find(a => a.role)?.role;
+      const requiresAuth = access.some(a => a.authentication === 'required');
+      const optionalAuth = !requiresAuth && access.some(a => a.authentication === 'optional');
 
       const pathParams = [...fullPath.matchAll(/\{([^}]+)\}/g)].map(m => m[1]);
       const declaredParams = asObject(schemas.params);
@@ -171,7 +151,7 @@ export function generateOpenApi(routes: ReadonlyArray<readonly [string, Router]>
       const query = asObject(schemas.query);
 
       for (const method of METHODS.filter(m => layer.route!.methods[m])) {
-        const override = options.overrides?.[`${method.toUpperCase()} ${fullPath}`] ?? {};
+        const override = docs?.[`${method.toUpperCase()} ${layer.route.path}`] ?? {};
         const notes = [
           permissions.length
             ? `Requires permission${permissions.length > 1 ? 's' : ''}: ${permissions.map(p => `\`${p}\``).join(', ')}.`

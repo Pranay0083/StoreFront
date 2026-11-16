@@ -1,5 +1,5 @@
 import type { Logger } from 'pino';
-import { requestContext } from '../observability/request-context';
+import { requestContext } from '../request-context';
 import type { DeadLetterStore } from './dead-letter.store';
 import type { JobContext, JobDefinition, JobEnvelope, JobMeta } from './job-queue';
 
@@ -15,7 +15,7 @@ export interface JobObserver {
   onFailed?(name: string, final: boolean): void;
 }
 
-/** Runs a handler inside the originating request's correlation context. */
+/** Logs from a job join the request that enqueued it; jobs with no request are correlated by job id. */
 export function runJob(definition: JobDefinition, job: JobEnvelope, ctx: Omit<JobContext, 'requestId'>): Promise<void> {
   const requestId = job.meta?.requestId;
   return requestContext.run({ requestId: requestId ?? ctx.jobId, jobId: ctx.jobId }, () =>

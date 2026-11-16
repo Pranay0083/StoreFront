@@ -16,7 +16,6 @@ export class CsrfProtection {
   constructor(
     private readonly secret: string,
     private readonly cookies: CookiePolicy,
-    private readonly exemptPaths: readonly string[] = [],
   ) {}
 
   private sign(nonce: string): string {
@@ -41,18 +40,16 @@ export class CsrfProtection {
     return token!;
   }
 
-  private exempt(path: string) {
-    return this.exemptPaths.some(p => path === p || path.startsWith(`${p}/`));
+  middleware(exempt: (req: Request) => boolean): RequestHandler {
+    return (req: Request, _res: Response, next: NextFunction) => {
+      if (SAFE_METHODS.has(req.method) || exempt(req)) return next();
+      if (req.get('authorization')?.startsWith('Bearer ')) return next();
+      const cookieAuthenticated = req.cookies?.[ACCESS_COOKIE] || req.cookies?.[REFRESH_COOKIE];
+      if (!cookieAuthenticated) return next();
+      const header = req.get(CSRF_HEADER);
+      const cookie = req.cookies?.[CSRF_COOKIE] as string | undefined;
+      if (!header || !cookie || !safeEqual(header, cookie) || !this.isValid(cookie)) return next(new CsrfError());
+      next();
+    };
   }
-
-  readonly middleware: RequestHandler = (req: Request, _res: Response, next: NextFunction) => {
-    if (SAFE_METHODS.has(req.method) || this.exempt(req.path)) return next();
-    if (req.get('authorization')?.startsWith('Bearer ')) return next();
-    const cookieAuthenticated = req.cookies?.[ACCESS_COOKIE] || req.cookies?.[REFRESH_COOKIE];
-    if (!cookieAuthenticated) return next();
-    const header = req.get(CSRF_HEADER);
-    const cookie = req.cookies?.[CSRF_COOKIE] as string | undefined;
-    if (!header || !cookie || !safeEqual(header, cookie) || !this.isValid(cookie)) return next(new CsrfError());
-    next();
-  };
 }

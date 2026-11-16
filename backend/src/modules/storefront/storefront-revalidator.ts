@@ -1,5 +1,5 @@
 import { MAX_REVALIDATE_TAGS, REVALIDATE_SECRET_HEADER, STOREFRONT_TAGS } from '@storefront/contracts';
-import type { EventBus } from '../../core/events/event-bus';
+import type { Wiring } from '../../core/lifecycle';
 import type { logger as appLogger } from '../../core/logger';
 import { UnrecoverableJobError, type JobQueue } from '../../core/queue/job-queue';
 import type { ProductRepository } from '../catalog/product.repository';
@@ -28,7 +28,7 @@ export interface OfferBoundaryJob {
   revalidate: boolean;
 }
 
-type Logger = Pick<typeof appLogger, 'debug'>;
+type Logger = Pick<typeof appLogger, 'debug' | 'warn'>;
 
 export interface StorefrontRevalidatorDeps {
   products: Pick<ProductRepository, 'findById'>;
@@ -74,7 +74,7 @@ export class StorefrontRevalidator {
     throw new Error(`Storefront revalidation failed with ${res.status}`);
   }
 
-  register(bus: EventBus): void {
+  register({ bus }: Wiring): void {
     this.deps.jobs.register<RevalidateJob>({
       name: REVALIDATE_STOREFRONT_JOB,
       queue: 'maintenance',
@@ -108,8 +108,8 @@ export class StorefrontRevalidator {
   }
 
   /** Re-arms the next offer boundary, e.g. after an in-memory queue lost its delayed jobs on restart. */
-  start(): Promise<void> {
-    return this.scheduleNextChange();
+  async start(): Promise<void> {
+    await this.scheduleNextChange().catch(err => this.logger.warn({ err }, 'Could not schedule offer boundaries'));
   }
 
   enqueue({ productIds = [], tags = [] }: RevalidateJob): Promise<void> {

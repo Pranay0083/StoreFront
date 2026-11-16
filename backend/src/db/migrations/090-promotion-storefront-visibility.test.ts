@@ -1,17 +1,13 @@
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { connectDB, disconnectDB } from '../../core/config/db';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useDatabase } from '../../../test/helpers/db';
 import { promotionStorefrontVisibility } from './090-promotion-storefront-visibility';
 
 const db = () => mongoose.connection.db!;
 
 describe('090-promotion-storefront-visibility', () => {
-  beforeAll(() => connectDB(process.env.MONGO_URL!, process.env.DB_NAME!));
+  useDatabase();
   beforeEach(() => db().dropDatabase());
-  afterAll(async () => {
-    await db().dropDatabase();
-    await disconnectDB();
-  });
 
   it('advertises automatic offers, keeps codes private and leaves explicit choices alone', async () => {
     await db()

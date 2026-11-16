@@ -1,4 +1,4 @@
-import { pingRedis, type Redis } from '../redis';
+import type { Redis } from '../redis';
 
 /**
  * Values are stored serialized in both implementations, so callers always get a fresh copy and
@@ -11,7 +11,6 @@ export interface CacheProvider {
   del(...keys: string[]): Promise<void>;
   /** Atomic counter, used for generation-based namespace invalidation. */
   incr(key: string): Promise<number>;
-  ping(): Promise<boolean>;
 }
 
 export interface CacheObserver {
@@ -65,14 +64,6 @@ export class MemoryLruCache implements CacheProvider {
     this.counters.set(key, next);
     return next;
   }
-
-  async ping(): Promise<boolean> {
-    return true;
-  }
-
-  get size(): number {
-    return this.entries.size;
-  }
 }
 
 export class RedisCache implements CacheProvider {
@@ -98,10 +89,6 @@ export class RedisCache implements CacheProvider {
 
   incr(key: string): Promise<number> {
     return this.redis.incr(this.prefix + key);
-  }
-
-  ping(): Promise<boolean> {
-    return pingRedis(this.redis);
   }
 }
 

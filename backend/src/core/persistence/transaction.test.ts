@@ -1,19 +1,15 @@
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { connectDB, disconnectDB } from '../config/db';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useDatabase } from '../../../test/helpers/db';
 import { TransactionRunner } from './transaction';
 
 const counters = () => mongoose.connection.db!.collection<{ _id: string; n: number; log: number[] }>('tx_counters');
 
 describe('TransactionRunner', () => {
-  beforeAll(() => connectDB(process.env.MONGO_URL!, process.env.DB_NAME!));
+  useDatabase();
   beforeEach(async () => {
     await mongoose.connection.db!.dropDatabase();
     await counters().insertOne({ _id: 'hot', n: 0, log: [] });
-  });
-  afterAll(async () => {
-    await mongoose.connection.db!.dropDatabase();
-    await disconnectDB();
   });
 
   it('serialises conflicting writers on one document through backoff retries', async () => {
@@ -30,7 +26,6 @@ describe('TransactionRunner', () => {
     const doc = await counters().findOne({ _id: 'hot' });
     expect(doc!.n).toBe(writers);
     expect(new Set(doc!.log).size).toBe(writers);
-    expect(tx.stats.retries).toBeGreaterThan(0);
   });
 
   it('does not retry application errors and leaves no partial writes', async () => {

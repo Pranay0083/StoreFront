@@ -7,7 +7,7 @@ import type { SelectableProduct } from './domain/selector';
 import type { PromotionRecord } from './promotion.model';
 import { toDefinition } from './promotion.repository';
 
-export const PROMOTIONS_CHANGED_CHANNEL = 'storefront:pricing:promotions-changed';
+export const PROMOTIONS_CHANGED_CHANNEL = 'pricing:promotions-changed';
 
 /** A promotion that can apply right now, as other modules read it. */
 export interface LivePromotion extends Readonly<PromotionDefinition> {

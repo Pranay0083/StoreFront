@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { connectDB, disconnectDB } from '../core/config/db';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useDatabase } from '../../test/helpers/db';
 import type { Migration } from './migration';
 import { MigrationLockedError, Migrator } from './migrator';
 
@@ -18,12 +18,8 @@ function recording(id: string, log: string[]): Migration {
 }
 
 describe('Migrator', () => {
-  beforeAll(() => connectDB(process.env.MONGO_URL!, process.env.DB_NAME!));
+  useDatabase();
   beforeEach(() => db().dropDatabase());
-  afterAll(async () => {
-    await db().dropDatabase();
-    await disconnectDB();
-  });
 
   it('applies pending migrations once, in order', async () => {
     const log: string[] = [];

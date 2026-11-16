@@ -10,7 +10,6 @@ import type {
 import { AppError, BadGatewayError, ServiceUnavailableError } from '../../core/errors';
 import type { AuthUser } from '../../core/http/types';
 import { logger } from '../../core/logger';
-import type { AgentMetrics } from '../../core/observability/metrics';
 import type { CartService } from '../cart/cart.service';
 import { buildSystemPrompt } from './agent.prompt';
 import type { ContextWindow } from './context/context-window';
@@ -21,6 +20,18 @@ import { ToolUsePolicy } from './safety/tool-policy';
 import { OutputGuard, wrapToolResult } from './safety/untrusted-content';
 import type { ToolContext, ToolRegistry } from './tools';
 import { addUsage, noUsage } from './usage/usage';
+
+export interface AgentMetrics {
+  observeLlmCall(call: {
+    provider: string;
+    model: string;
+    inputTokens: number;
+    outputTokens: number;
+    costUsd: number;
+    latencyMs: number;
+    outcome: 'ok' | 'error' | 'refusal';
+  }): void;
+}
 
 export interface AgentConfig {
   /** Model round trips per customer message. Tool calls are capped at a couple more than this, since one round trip may call several. */

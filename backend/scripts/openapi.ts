@@ -1,7 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from '../src/core/config/env';
-import { buildContainer } from '../src/core/container';
+import { buildContainer, buildHttp } from '../src/core/container';
+import { logger } from '../src/core/logger';
+import { apiSpec } from '../src/modules/docs/docs.routes';
 
 const target = fileURLToPath(new URL('../openapi.json', import.meta.url));
 const check = process.argv.includes('--check');
@@ -12,7 +14,9 @@ const env = loadEnv({
   JWT_SECRET: 'openapi-generation-only-not-a-real-secret',
   LOG_LEVEL: 'silent',
 });
-const spec = `${JSON.stringify(buildContainer(env).docs.spec(), null, 2)}\n`;
+// The environment above is built rather than read, so the logger (configured from process.env) is told directly.
+logger.level = env.LOG_LEVEL;
+const spec = `${JSON.stringify(apiSpec(buildHttp(buildContainer(env)).routes.mounts), null, 2)}\n`;
 
 if (check) {
   let committed = '';

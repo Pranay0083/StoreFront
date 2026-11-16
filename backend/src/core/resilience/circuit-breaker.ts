@@ -8,7 +8,6 @@ export interface CircuitBreakerOptions {
   failureThreshold: number;
   /** How long the breaker stays open before letting a trial call through. */
   resetTimeoutMs: number;
-  halfOpenMaxCalls?: number;
   /** Errors that prove the dependency is healthy (e.g. a 4xx rejection) should not count as failures. */
   isFailure?: (err: unknown) => boolean;
   onStateChange?: (state: CircuitState, name: string) => void;
@@ -32,7 +31,7 @@ export class CircuitBreaker {
   private current: CircuitState = 'closed';
   private consecutiveFailures = 0;
   private openedAt = 0;
-  private trialsInFlight = 0;
+  private trialInFlight = false;
   private readonly clock: () => number;
 
   constructor(private readonly options: CircuitBreakerOptions) {
@@ -53,8 +52,8 @@ export class CircuitBreaker {
     if (state === 'open') throw new CircuitOpenError(this.name, this.options.resetTimeoutMs - (this.clock() - this.openedAt));
     const trial = state === 'half_open';
     if (trial) {
-      if (this.trialsInFlight >= (this.options.halfOpenMaxCalls ?? 1)) throw new CircuitOpenError(this.name, this.options.resetTimeoutMs);
-      this.trialsInFlight++;
+      if (this.trialInFlight) throw new CircuitOpenError(this.name, this.options.resetTimeoutMs);
+      this.trialInFlight = true;
     }
     try {
       const result = await fn();
@@ -65,13 +64,8 @@ export class CircuitBreaker {
       else this.recordSuccess();
       throw err;
     } finally {
-      if (trial) this.trialsInFlight--;
+      if (trial) this.trialInFlight = false;
     }
-  }
-
-  /** Decorator form: wraps a function so every call goes through the breaker. */
-  wrap<A extends unknown[], T>(fn: (...args: A) => Promise<T>): (...args: A) => Promise<T> {
-    return (...args: A) => this.execute(() => fn(...args));
   }
 
   private recordSuccess(): void {

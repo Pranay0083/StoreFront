@@ -1,12 +1,14 @@
 import cors from 'cors';
 import type { RequestHandler } from 'express';
 import helmet from 'helmet';
-import type { Env } from '../config/env';
-import { API_PREFIX } from './paths';
+import { DEFAULT_FRONTEND_URL, type Env } from '../config/env';
+import { REQUEST_ID_HEADER } from '../request-context';
+import { CSRF_HEADER } from './csrf';
+import { IDEMPOTENCY_HEADER } from './idempotency/idempotency.middleware';
 
 type SecurityEnv = Pick<Env, 'NODE_ENV' | 'FRONTEND_URL' | 'CORS_ORIGINS'>;
 
-const DEV_ORIGINS = ['http://localhost:3000', 'http://127.0.0.1:3000'];
+const DEV_ORIGINS = [DEFAULT_FRONTEND_URL, DEFAULT_FRONTEND_URL.replace('localhost', '127.0.0.1')];
 
 export function allowedOrigins(env: SecurityEnv): string[] {
   if (env.CORS_ORIGINS?.length) return env.CORS_ORIGINS;
@@ -26,20 +28,16 @@ export function securityHeaders(env: Pick<Env, 'NODE_ENV'>): RequestHandler {
   });
 }
 
-/**
- * Credentialed CORS for an explicit allow-list. Unknown origins get no CORS headers at all.
- * MCP is skipped here because it serves any origin through its own wildcard policy.
- */
-export function corsPolicy(env: SecurityEnv): RequestHandler {
+/** Credentialed CORS for an explicit allow-list. Unknown origins get no CORS headers at all. */
+export function corsPolicy(env: SecurityEnv, ownCors: (path: string) => boolean): RequestHandler {
   const allowed = new Set(allowedOrigins(env));
   const middleware = cors({
     origin: (origin, done) => done(null, !origin || allowed.has(origin)),
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'Idempotency-Key', 'X-Request-Id'],
-    exposedHeaders: ['RateLimit', 'RateLimit-Policy', 'Retry-After', 'X-Request-Id'],
+    allowedHeaders: ['Content-Type', 'Authorization', CSRF_HEADER, IDEMPOTENCY_HEADER, REQUEST_ID_HEADER],
+    exposedHeaders: ['RateLimit', 'RateLimit-Policy', 'Retry-After', REQUEST_ID_HEADER],
     maxAge: 600,
   });
-  const mcpPrefix = `${API_PREFIX}/mcp`;
-  return (req, res, next) => (req.path === mcpPrefix || req.path.startsWith(`${mcpPrefix}/`) ? next() : middleware(req, res, next));
+  return (req, res, next) => (ownCors(req.path) ? next() : middleware(req, res, next));
 }

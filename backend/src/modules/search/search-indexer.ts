@@ -1,5 +1,4 @@
-import type { EventBus } from '../../core/events/event-bus';
-import type { JobQueue } from '../../core/queue/job-queue';
+import type { Wiring } from '../../core/lifecycle';
 import type { ProductRepository } from '../catalog/product.repository';
 import type { SearchProvider } from './search.provider';
 
@@ -35,7 +34,7 @@ export class SearchIndexer {
   }
 
   /** Reindexes on catalog edits and stock moves; a no-op for providers without an index. */
-  register(bus: EventBus, jobs: JobQueue): void {
+  register({ bus, jobs }: Wiring): void {
     if (!this.provider.requiresIndexing) return;
     jobs.register<{ productIds: string[] }>({
       name: INDEX_PRODUCTS_JOB,

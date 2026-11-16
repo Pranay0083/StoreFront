@@ -1,14 +1,10 @@
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectDB, disconnectDB } from '../../core/config/db';
+import { describe, expect, it } from 'vitest';
+import { useDatabase } from '../../../test/helpers/db';
 import { amountsToPaise } from './002-amounts-to-paise';
 
 describe('002-amounts-to-paise', () => {
-  beforeAll(() => connectDB(process.env.MONGO_URL!, process.env.DB_NAME!));
-  afterAll(async () => {
-    await mongoose.connection.db!.dropDatabase();
-    await disconnectDB();
-  });
+  useDatabase();
 
   it('scales rupee amounts to paise without inventing missing fields', async () => {
     const db = mongoose.connection.db!;

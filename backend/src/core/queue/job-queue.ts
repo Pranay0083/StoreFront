@@ -1,7 +1,3 @@
-/** Queues group jobs that share a worker pool, so a backlog of e-mails never delays payment processing. */
-export const QUEUE_NAMES = ['events', 'payments', 'notifications', 'maintenance'] as const;
-export type QueueName = (typeof QUEUE_NAMES)[number];
-
 export interface JobContext {
   jobId: string;
   name: string;
@@ -15,7 +11,8 @@ export type JobHandler<T = unknown> = (data: T, ctx: JobContext) => Promise<void
 
 export interface JobDefinition<T = unknown> {
   name: string;
-  queue: QueueName;
+  /** Jobs on one queue share a worker pool, so a backlog of e-mails never delays payment processing. */
+  queue: string;
   handler: JobHandler<T>;
   /** Total attempts before the job is dead-lettered. */
   attempts?: number;
@@ -31,7 +28,7 @@ export interface EnqueueOptions {
 }
 
 export interface QueueCounts {
-  queue: QueueName;
+  queue: string;
   waiting: number;
   active: number;
   delayed: number;
@@ -50,11 +47,12 @@ export interface JobEnvelope<T = unknown> {
 }
 
 /**
- * Producer + consumer facade. Every process registers all job definitions (so it can enqueue
- * them); only processes that call `start()` consume. Implementations: in-memory and BullMQ.
+ * Every process registers all job definitions (so it can enqueue them); only processes that call
+ * `start()` consume. Definitions are fixed once the queue starts.
  */
 export interface JobQueue {
   readonly kind: 'memory' | 'bullmq';
+  /** Throws once the queue has started: a worker pool is sized from the definitions it starts with. */
   register<T>(definition: JobDefinition<T>): void;
   enqueue<T>(name: string, data: T, options?: EnqueueOptions): Promise<void>;
   /** Idempotent: re-registering a schedule replaces it rather than adding a second one. */
@@ -63,11 +61,21 @@ export interface JobQueue {
   stop(): Promise<void>;
   counts(): Promise<QueueCounts[]>;
   ping(): Promise<boolean>;
-  definition(name: string): JobDefinition | undefined;
 }
 
 export const DEFAULT_ATTEMPTS = 5;
 export const DEFAULT_BACKOFF_MS = 2_000;
+
+/** Queues report counts for every queue a definition names, in registration order. */
+export function queueNames(definitions: Iterable<JobDefinition>): string[] {
+  return [...new Set([...definitions].map(d => d.queue))];
+}
+
+export class JobsAlreadyStartedError extends Error {
+  constructor(name: string) {
+    super(`Cannot register job "${name}" after the queue has started`);
+  }
+}
 
 export class UnknownJobError extends Error {
   constructor(name: string) {

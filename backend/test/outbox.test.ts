@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { domainEvent } from '../src/core/events/domain-events';
 import { EventBus } from '../src/core/events/event-bus';
-import { PollingOutboxRelay } from '../src/core/events/outbox-relay';
+import { DirectDelivery, OutboxRelay } from '../src/core/events/outbox-relay';
 import { OutboxStore } from '../src/core/events/outbox.store';
 import { logger } from '../src/core/logger';
 import { TransactionRunner } from '../src/core/persistence/transaction';
+import { LocalPubSub } from '../src/core/pubsub';
 import { useTestApp } from './helpers/app';
 
 useTestApp();
@@ -14,7 +15,8 @@ const stockLow = (id?: string) => domainEvent('StockLow', 'product-1', { product
 function setup(options: { maxAttempts?: number } = {}) {
   const store = new OutboxStore();
   const bus = new EventBus();
-  const relay = new PollingOutboxRelay(store, bus, logger, { baseBackoffMs: 1_000, maxAttempts: options.maxAttempts ?? 3 });
+  const relayOptions = { baseBackoffMs: 1_000, maxAttempts: options.maxAttempts ?? 3 };
+  const relay = new OutboxRelay(store, new DirectDelivery(store, bus, logger, relayOptions), new LocalPubSub(), logger, relayOptions);
   return { store, bus, relay };
 }
 

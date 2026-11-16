@@ -2,7 +2,7 @@ import { MAX_RECOMMENDATIONS, type RecommendedProduct, type Recommendations } fr
 import type { Logger } from 'pino';
 import { CacheNamespace, type CacheObserver, type CacheProvider } from '../../core/cache/cache';
 import { NotFoundError } from '../../core/errors';
-import type { EventBus } from '../../core/events/event-bus';
+import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
 import type { ProductRecord } from '../catalog/product.model';
 import { ProductQueryBuilder } from '../catalog/product-query.builder';
@@ -51,6 +51,7 @@ export class RecommendationsService {
   constructor(
     private readonly sources: RecommendationSources,
     cache: CacheProvider,
+    private readonly jobs: JobQueue,
     private readonly logger: Logger,
     private readonly options: { rebuildIntervalMs: number; lookbackDays: number },
     observer?: CacheObserver,
@@ -58,22 +59,22 @@ export class RecommendationsService {
     this.cache = new CacheNamespace(cache, 'recommendations', CACHE_TTL_SECONDS, observer);
   }
 
-  register(jobs: JobQueue, eventBus: EventBus): void {
+  register({ jobs, bus }: Wiring): void {
     jobs.register({
       name: REBUILD_RECOMMENDATIONS_JOB,
       queue: 'maintenance',
       attempts: 2,
       handler: () => this.rebuild().then(() => undefined),
     });
-    eventBus.subscribe('ProductChanged', 'recommendations.invalidate', async () => this.cache.invalidate());
-    eventBus.subscribe('StockChanged', 'recommendations.invalidate-stock', async () => this.cache.invalidate());
+    bus.subscribe('ProductChanged', 'recommendations.invalidate', async () => this.cache.invalidate());
+    bus.subscribe('StockChanged', 'recommendations.invalidate-stock', async () => this.cache.invalidate());
   }
 
-  start(jobs: JobQueue): void {
-    jobs
+  start(): void {
+    this.jobs
       .schedule(REBUILD_RECOMMENDATIONS_JOB, {}, { everyMs: this.options.rebuildIntervalMs })
       .catch(err => this.logger.error({ err }, 'Could not schedule the recommendations rebuild'));
-    jobs
+    this.jobs
       .enqueue(REBUILD_RECOMMENDATIONS_JOB, {}, { jobId: `recommendations-boot-${Math.floor(Date.now() / 3_600_000)}` })
       .catch(err => this.logger.error({ err }, 'Could not queue the initial recommendations rebuild'));
   }

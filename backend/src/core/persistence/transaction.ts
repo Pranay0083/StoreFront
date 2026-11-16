@@ -27,23 +27,15 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
  * at once. Callbacks must rebuild all in-memory state from what they read inside the session.
  */
 export class TransactionRunner {
-  private attempts = 0;
-  private retries = 0;
-
   constructor(
     private readonly policy: TransactionRetryPolicy = DEFAULT_RETRY_POLICY,
     private readonly random: () => number = Math.random,
   ) {}
 
-  get stats() {
-    return { attempts: this.attempts, retries: this.retries };
-  }
-
   async run<T>(work: (session: Session) => Promise<T>): Promise<T> {
     const session = await mongoose.startSession();
     try {
       for (let attempt = 1; ; attempt++) {
-        this.attempts++;
         session.startTransaction({ readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
         try {
           const result = await work(session);
@@ -52,7 +44,6 @@ export class TransactionRunner {
         } catch (err) {
           if (session.inTransaction()) await session.abortTransaction().catch(() => undefined);
           if (!hasLabel(err, TRANSIENT) || attempt >= this.policy.maxAttempts) throw err;
-          this.retries++;
           await sleep(backoffDelay(attempt + 1, { ...this.policy, random: this.random }));
         }
       }

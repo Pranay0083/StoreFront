@@ -19,6 +19,7 @@ import { recommendationsIndexes } from './071-recommendations';
 import { productImportsIndexes } from './072-product-imports';
 import { catalogListingIndexes } from './080-catalog-listing-indexes';
 import { promotionStorefrontVisibility } from './090-promotion-storefront-visibility';
+import { dropConversationActionIndex } from './091-drop-conversation-action-index';
 
 export const migrations: readonly Migration[] = [
   ensureIndexes,
@@ -41,4 +42,5 @@ export const migrations: readonly Migration[] = [
   productImportsIndexes,
   catalogListingIndexes,
   promotionStorefrontVisibility,
+  dropConversationActionIndex,
 ];

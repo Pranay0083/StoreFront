@@ -61,7 +61,7 @@ const sagaWith = (gateway: PaymentGateway) => new RefundSaga(t.container.service
 function paymentsWith(gateway: PaymentGateway, saga: RefundSaga) {
   const jobs = new MemoryJobQueue(new MongoDeadLetterStore(), pino({ level: 'silent' }));
   const payments = new PaymentsService(gateway, t.container.services.orders, new WebhookEventRepository(), saga, jobs, logger);
-  payments.register();
+  payments.register({ bus: t.container.eventBus, jobs });
   return { payments, jobs };
 }
 

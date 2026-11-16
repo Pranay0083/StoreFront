@@ -1,5 +1,7 @@
 import { PromotionInputSchema, rupeesToPaise as inr, type PromotionInput } from '@storefront/contracts';
-import type { mongo } from 'mongoose';
+import mongoose from 'mongoose';
+import { PromotionModel } from '../../modules/pricing/promotion.model';
+import { PromotionRepository } from '../../modules/pricing/promotion.repository';
 
 const SHIRTS_AND_TOPS = ['oxford-cotton-shirt', 'breton-linen-shirt', 'twill-overshirt', 'ribbed-knit-top'];
 const SMALL_ACCESSORIES = [
@@ -156,24 +158,12 @@ export const DEMO_PROMOTIONS: Array<Partial<PromotionInput> & Pick<PromotionInpu
   },
 ];
 
-export async function seedDemoPromotions(db: mongo.Db): Promise<void> {
-  const promotions = db.collection('promotions');
-  const versions = db.collection('promotion_versions');
-  const now = new Date();
+/** Creates each demo promotion that is missing (by name or code), versioned like an admin-created one. */
+export async function seedDemoPromotions(): Promise<void> {
+  const promotions = new PromotionRepository();
   for (const raw of DEMO_PROMOTIONS) {
     const input = PromotionInputSchema.parse({ status: 'active', ...raw });
-    if (await promotions.findOne({ $or: [{ name: input.name }, ...(input.code ? [{ code: input.code }] : [])] })) continue;
-    const doc = {
-      ...input,
-      usedCount: 0,
-      version: 1,
-      createdBy: 'system:seed',
-      updatedBy: 'system:seed',
-      createdAt: now,
-      updatedAt: now,
-    };
-    const { insertedId } = await promotions.insertOne(doc);
-    const { usedCount: _usedCount, createdAt: _c, updatedAt: _u, ...snapshot } = doc;
-    await versions.insertOne({ promotionId: insertedId, version: 1, snapshot, changedBy: 'system:seed', createdAt: now });
+    if (await PromotionModel.exists({ $or: [{ name: input.name }, ...(input.code ? [{ code: input.code }] : [])] })) continue;
+    await mongoose.connection.transaction(session => promotions.create(input, 'system:seed', session));
   }
 }

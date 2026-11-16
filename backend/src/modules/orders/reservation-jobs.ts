@@ -1,5 +1,5 @@
 import type { Logger } from 'pino';
-import type { EventBus } from '../../core/events/event-bus';
+import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
 import type { OrdersService } from './orders.service';
 
@@ -22,15 +22,15 @@ export class ReservationExpiry {
     private readonly clock: () => number = Date.now,
   ) {}
 
-  register(bus: EventBus): void {
-    this.jobs.register<{ orderId: string }>({
+  register({ bus, jobs }: Wiring): void {
+    jobs.register<{ orderId: string }>({
       name: EXPIRE_RESERVATION_JOB,
       queue: 'maintenance',
       attempts: 5,
       backoffMs: 5_000,
       handler: ({ orderId }) => this.expire(orderId),
     });
-    this.jobs.register({
+    jobs.register({
       name: SWEEP_RESERVATIONS_JOB,
       queue: 'maintenance',
       attempts: 1,

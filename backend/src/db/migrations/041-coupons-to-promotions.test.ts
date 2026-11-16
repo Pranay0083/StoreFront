@@ -1,17 +1,13 @@
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { connectDB, disconnectDB } from '../../core/config/db';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useDatabase } from '../../../test/helpers/db';
 import { couponsToPromotions } from './041-coupons-to-promotions';
 
 const oid = () => new mongoose.Types.ObjectId();
 
 describe('041-coupons-to-promotions', () => {
-  beforeAll(() => connectDB(process.env.MONGO_URL!, process.env.DB_NAME!));
+  useDatabase();
   beforeEach(() => mongoose.connection.db!.dropDatabase());
-  afterAll(async () => {
-    await mongoose.connection.db!.dropDatabase();
-    await disconnectDB();
-  });
 
   it('converts coupons into equivalent code promotions and records the mapping', async () => {
     const db = mongoose.connection.db!;

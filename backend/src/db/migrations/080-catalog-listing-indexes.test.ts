@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { connectDB, disconnectDB } from '../../core/config/db';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useDatabase } from '../../../test/helpers/db';
 import { catalogListingIndexes } from './080-catalog-listing-indexes';
 
 const db = () => mongoose.connection.db!;
@@ -12,7 +12,7 @@ const plan = (filter: object, sort: Record<string, 1 | -1>) =>
   }>;
 
 describe('080-catalog-listing-indexes', () => {
-  beforeAll(() => connectDB(process.env.MONGO_URL!, process.env.DB_NAME!));
+  useDatabase();
   beforeEach(async () => {
     await db().dropDatabase();
     const categories = ['Men', 'Women', 'Footwear', 'Accessories'];
@@ -29,10 +29,6 @@ describe('080-catalog-listing-indexes', () => {
         })),
       );
     await db().collection('products').createIndex({ category: 1, price: 1 });
-  });
-  afterAll(async () => {
-    await db().dropDatabase();
-    await disconnectDB();
   });
 
   it('serves every listing sort from an index instead of an in-memory sort', async () => {

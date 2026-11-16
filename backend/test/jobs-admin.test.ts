@@ -14,17 +14,15 @@ let failNext = true;
 let succeeded = 0;
 
 async function deadLetterAJob() {
-  if (!queue().definition('test.flaky')) {
-    queue().register<{ n: number }>({
-      name: 'test.flaky',
-      queue: 'maintenance',
-      attempts: 1,
-      handler: async () => {
-        if (failNext) throw new Error('downstream unavailable');
-        succeeded++;
-      },
-    });
-  }
+  queue().register<{ n: number }>({
+    name: 'test.flaky',
+    queue: 'maintenance',
+    attempts: 1,
+    handler: async () => {
+      if (failNext) throw new Error('downstream unavailable');
+      succeeded++;
+    },
+  });
   failNext = true;
   await queue().enqueue('test.flaky', { n: 7 });
   await queue().drain();
@@ -39,7 +37,7 @@ describe('admin job operations', () => {
     const admin = await createUser({ role: 'admin' });
     const res = await t.http().get(`${API}/admin/jobs`).set(bearer(admin.token)).expect(200);
     expect(res.body).toMatchObject({ backend: 'memory', deadLetters: { jobs: 0, events: 0 } });
-    expect(res.body.queues.map((q: { queue: string }) => q.queue)).toEqual(['events', 'payments', 'notifications', 'maintenance']);
+    expect(res.body.queues.map((q: { queue: string }) => q.queue).sort()).toEqual(['maintenance', 'notifications', 'payments']);
   });
 
   it('lists a dead-lettered job and retries it with a fresh attempt budget', async () => {

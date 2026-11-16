@@ -6,7 +6,7 @@ import type { ProductRecord } from '../catalog/product.model';
 import type { LivePromotions } from '../pricing/promotion.cache';
 import { OFFER_BOUNDARY_JOB, REVALIDATE_STOREFRONT_JOB, StorefrontRevalidator } from './storefront-revalidator';
 
-const logger = { debug: vi.fn() };
+const logger = { debug: vi.fn(), warn: vi.fn() };
 const products = {
   findById: vi.fn(async (id: string) => (id === 'p1' ? ({ slug: 'oxford-shirt' } as ProductRecord) : null)),
 };
@@ -51,7 +51,7 @@ function fakeQueue() {
 function wired(promotions?: LivePromotions) {
   const { r, http, jobs } = revalidator(200, promotions);
   const bus = new EventBus();
-  r.register(bus);
+  r.register({ bus, jobs: jobs.queue });
   const deliver = async () => {
     const event = domainEvent('PromotionChanged', 'promo1', { promotionId: 'promo1', version: 1, change: 'created', status: 'active' });
     for (const s of bus.handlersFor('PromotionChanged')) await s.run(event, { attempt: 1, maxAttempts: 8 });

@@ -1,6 +1,7 @@
 import { isStaff, type Permission } from '@storefront/contracts';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { ForbiddenError, UnauthorizedError } from '../../core/errors';
+import { withAccess } from '../../core/http/access';
 import { ACCESS_COOKIE } from '../../core/http/cookies';
 import type { AuthUser } from '../../core/http/types';
 import type { AuthService } from './auth.service';
@@ -26,32 +27,41 @@ export class AuthGuards {
     return req.user;
   }
 
-  readonly requireAuth: RequestHandler = async (req: Request, _res: Response, next: NextFunction) => {
-    await this.resolve(req);
-    next();
-  };
+  readonly requireAuth: RequestHandler = withAccess(
+    async (req: Request, _res: Response, next: NextFunction) => {
+      await this.resolve(req);
+      next();
+    },
+    { authentication: 'required' },
+  );
 
   /** A missing, expired or revoked token means a guest; anything else (e.g. the database being down) is still an error. */
-  readonly optionalAuth: RequestHandler = async (req: Request, _res: Response, next: NextFunction) => {
-    try {
-      await this.resolve(req);
-    } catch (err) {
-      if (!(err instanceof UnauthorizedError)) throw err;
-      req.user = undefined;
-    }
-    next();
-  };
+  readonly optionalAuth: RequestHandler = withAccess(
+    async (req: Request, _res: Response, next: NextFunction) => {
+      try {
+        await this.resolve(req);
+      } catch (err) {
+        if (!(err instanceof UnauthorizedError)) throw err;
+        req.user = undefined;
+      }
+      next();
+    },
+    { authentication: 'optional' },
+  );
 
   /** Any back-office role; pair with `requirePermission` for the specific capability. */
-  readonly requireStaff: RequestHandler = async (req: Request, _res: Response, next: NextFunction) => {
-    const user = await this.resolve(req);
-    if (!isStaff(user.role)) throw new ForbiddenError('Staff access required');
-    grant(req, []);
-    next();
-  };
+  readonly requireStaff: RequestHandler = withAccess(
+    async (req: Request, _res: Response, next: NextFunction) => {
+      const user = await this.resolve(req);
+      if (!isStaff(user.role)) throw new ForbiddenError('Staff access required');
+      grant(req, []);
+      next();
+    },
+    { authentication: 'required' },
+  );
 
   /** Requires every listed permission. */
-  requirePermission(...required: [Permission, ...Permission[]]): RequestHandler & { permissions: Permission[] } {
+  requirePermission(...required: [Permission, ...Permission[]]): RequestHandler {
     const guard = async (req: Request, _res: Response, next: NextFunction) => {
       const user = await this.resolve(req);
       const missing = required.find(p => !user.permissions.includes(p));
@@ -59,6 +69,6 @@ export class AuthGuards {
       grant(req, required);
       next();
     };
-    return Object.assign(guard, { permissions: required });
+    return withAccess(guard, { authentication: 'required', permissions: required });
   }
 }

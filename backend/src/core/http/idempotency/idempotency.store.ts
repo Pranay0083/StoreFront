@@ -1,5 +1,5 @@
 import { isDuplicateKeyError } from '../../persistence/mongo-errors';
-import { IdempotencyModel, type IdempotencyRecord } from './idempotency.model';
+import { IDEMPOTENCY_LOCK_TIMEOUT_MS, IdempotencyModel, type IdempotencyRecord } from './idempotency.model';
 
 export type BeginResult = { acquired: true } | { acquired: false; existing: IdempotencyRecord };
 
@@ -11,7 +11,7 @@ export interface IdempotencyStorage {
 }
 
 export class IdempotencyStore implements IdempotencyStorage {
-  constructor(private readonly lockTimeoutMs = 60_000) {}
+  constructor(private readonly lockTimeoutMs = IDEMPOTENCY_LOCK_TIMEOUT_MS) {}
 
   /**
    * Claims the key for this request. A key left in progress by a request that died is taken over

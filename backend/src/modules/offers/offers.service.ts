@@ -15,7 +15,7 @@ import {
 } from '@storefront/contracts';
 import { CacheNamespace, type CacheObserver, type CacheProvider } from '../../core/cache/cache';
 import { NotFoundError } from '../../core/errors';
-import type { EventBus } from '../../core/events/event-bus';
+import type { Wiring } from '../../core/lifecycle';
 import type { logger as appLogger } from '../../core/logger';
 import { describeTierReward } from '../pricing/domain/actions';
 import { matchesSelector } from '../pricing/domain/selector';
@@ -70,7 +70,7 @@ export class OffersService {
   }
 
   /** Promotions, products and stock all change what is on offer. */
-  registerInvalidation(bus: EventBus): void {
+  register({ bus }: Wiring): void {
     const drop = async () => this.invalidate();
     bus.subscribe('PromotionChanged', 'offers.cache-invalidate-promotion', drop);
     bus.subscribe('ProductChanged', 'offers.cache-invalidate-product', drop);

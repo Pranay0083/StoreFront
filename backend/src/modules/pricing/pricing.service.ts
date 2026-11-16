@@ -10,7 +10,6 @@ import {
 } from '@storefront/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError, BadRequestError, ForbiddenError } from '../../core/errors';
-import type { PricingMetrics } from '../../core/observability/metrics';
 import type { Session } from '../../core/persistence/transaction';
 import { type CustomerProfile, GUEST, type PricingLine, SEGMENT_PROFILES } from './domain/pricing-line';
 import { CompiledPromotion } from './domain/promotion';
@@ -20,6 +19,10 @@ import type { PromotionCache } from './promotion.cache';
 import type { PromotionRedemptionRepository } from './promotion-redemption.model';
 import { type PromotionRepository, toDefinition } from './promotion.repository';
 import type { QuoteRepository } from './quote.model';
+
+export interface PricingMetrics {
+  observeQuote(report: { strategy: string; nodesExplored: number }, durationMs: number): void;
+}
 
 export interface PricingCart {
   items: readonly PricingItem[];

@@ -1,31 +1,33 @@
 import cookieParser from 'cookie-parser';
-import express from 'express';
+import express, { Router } from 'express';
 import pinoHttp from 'pino-http';
 
-import type { Container } from './core/container';
+import { buildHttp, type Container, type Http } from './core/container';
 import { errorHandler, notFoundHandler } from './core/http/error-handler';
 import { API_PREFIX } from './core/http/paths';
 import { corsPolicy, securityHeaders } from './core/http/security';
 import { logger } from './core/logger';
 import { metricsHandler, routePrefix } from './core/observability/metrics';
-import { requestIdMiddleware } from './core/observability/request-context';
+import { requestIdMiddleware } from './core/request-context';
 
-export { API_PREFIX };
+/** Liveness, readiness and the metrics scrape: served by every process, ahead of the API's own middleware. */
+export function probes(container: Container): Router {
+  return Router().use(container.health.routes()).get('/metrics', metricsHandler(container.metrics, container.env.METRICS_TOKEN));
+}
 
-export function buildApp(container: Container) {
-  const { env, limiters } = container;
+export function buildApp(container: Container, http: Http = buildHttp(container)) {
+  const { env } = container;
   const app = express();
   app.set('trust proxy', env.TRUST_PROXY);
   app.disable('x-powered-by');
 
   app.use(requestIdMiddleware);
   app.use(container.metrics.httpMiddleware());
-  app.get('/metrics', metricsHandler(container.metrics, env.METRICS_TOKEN));
-  app.use(container.health.routes());
+  app.use(probes(container));
   app.use(securityHeaders(env));
   app.use(pinoHttp({ logger, genReqId: req => (req as express.Request).requestId ?? '' }));
 
-  app.use(corsPolicy(env));
+  app.use(corsPolicy(env, path => path.startsWith(API_PREFIX) && http.routes.ownsCors(path.slice(API_PREFIX.length))));
   app.use(
     express.json({
       limit: '2mb',
@@ -37,11 +39,11 @@ export function buildApp(container: Container) {
   app.use(cookieParser());
 
   const api = express.Router();
-  api.use(limiters.middleware);
+  api.use(http.rateLimit);
   api.get('/', (_req, res) => res.json({ status: 'ok', service: 'storefront-api' }));
-  api.use(container.csrf.middleware);
-  api.use(container.http.auditTrail);
-  for (const [path, router] of container.routes) api.use(path, routePrefix(`${API_PREFIX}${path}`), router);
+  api.use(http.csrf);
+  api.use(http.auditTrail);
+  for (const { path, router } of http.routes.mountOrder) api.use(path, routePrefix(`${API_PREFIX}${path}`), router);
 
   app.use(API_PREFIX, api);
   app.use(notFoundHandler);

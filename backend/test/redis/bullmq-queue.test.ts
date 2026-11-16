@@ -1,6 +1,6 @@
 import pino from 'pino';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { requestContext } from '../../src/core/observability/request-context';
+import { requestContext } from '../../src/core/request-context';
 import { BullMqJobQueue } from '../../src/core/queue/bullmq-job-queue';
 import type { DeadLetterInput, DeadLetterRecord, DeadLetterStore } from '../../src/core/queue/dead-letter.store';
 import { UnrecoverableJobError } from '../../src/core/queue/job-queue';

@@ -27,7 +27,10 @@ export class LocalPubSub implements PubSub {
   }
 }
 
-/** Redis needs a dedicated connection in subscriber mode, so this owns a duplicate of the given client. */
+/**
+ * Redis needs a dedicated connection in subscriber mode, so this owns a duplicate of the given
+ * client. Channels are namespaced with `prefix`, so deployments sharing a Redis never hear each other.
+ */
 export class RedisPubSub implements PubSub {
   private readonly subscriber: Redis;
   private readonly handlers = new Map<string, PubSubHandler[]>();
@@ -35,9 +38,11 @@ export class RedisPubSub implements PubSub {
   constructor(
     private readonly publisher: Redis,
     private readonly logger: Logger,
+    private readonly prefix: string,
   ) {
     this.subscriber = publisher.duplicate();
-    this.subscriber.on('message', (channel: string, message: string) => {
+    this.subscriber.on('message', (namespaced: string, message: string) => {
+      const channel = namespaced.slice(this.prefix.length);
       for (const handler of this.handlers.get(channel) ?? []) {
         try {
           handler(message);
@@ -49,7 +54,7 @@ export class RedisPubSub implements PubSub {
   }
 
   async publish(channel: string, message: string): Promise<void> {
-    await this.publisher.publish(channel, message);
+    await this.publisher.publish(this.prefix + channel, message);
   }
 
   async subscribe(channel: string, handler: PubSubHandler): Promise<void> {
@@ -59,7 +64,7 @@ export class RedisPubSub implements PubSub {
       return;
     }
     this.handlers.set(channel, [handler]);
-    await this.subscriber.subscribe(channel);
+    await this.subscriber.subscribe(this.prefix + channel);
   }
 
   async close(): Promise<void> {

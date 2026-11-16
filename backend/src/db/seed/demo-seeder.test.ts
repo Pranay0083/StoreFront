@@ -1,6 +1,5 @@
-import mongoose from 'mongoose';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectDB, disconnectDB } from '../../core/config/db';
+import { describe, expect, it } from 'vitest';
+import { useDatabase } from '../../../test/helpers/db';
 import { UserModel } from '../../modules/auth/user.model';
 import { ProductModel } from '../../modules/catalog/product.model';
 import { OrderModel } from '../../modules/orders/order.model';
@@ -9,11 +8,7 @@ import { DEMO_PRODUCTS } from './demo-products';
 import { seedDemoData } from './demo-seeder';
 
 describe('seedDemoData', () => {
-  beforeAll(() => connectDB(process.env.MONGO_URL!, process.env.DB_NAME!));
-  afterAll(async () => {
-    await mongoose.connection.db!.dropDatabase();
-    await disconnectDB();
-  });
+  useDatabase();
 
   it('populates an empty database once and is idempotent afterwards', async () => {
     const env = { ADMIN_EMAIL: 'admin@test.dev', ADMIN_PASSWORD: 'Admin@12345' };

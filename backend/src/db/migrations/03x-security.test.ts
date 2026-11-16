@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { connectDB, disconnectDB } from '../../core/config/db';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useDatabase } from '../../../test/helpers/db';
 import { loginThrottle } from './031-login-throttle';
 import { cartLines } from './032-cart-lines';
 import { reviewAggregates } from './033-review-aggregates';
@@ -8,12 +8,8 @@ import { reviewAggregates } from './033-review-aggregates';
 const db = () => mongoose.connection.db!;
 
 describe('auth & security migrations', () => {
-  beforeAll(() => connectDB(process.env.MONGO_URL!, process.env.DB_NAME!));
+  useDatabase();
   beforeEach(() => db().dropDatabase());
-  afterAll(async () => {
-    await db().dropDatabase();
-    await disconnectDB();
-  });
 
   it('031 clears legacy lockouts and makes throttle keys unique and expiring', async () => {
     const attempts = db().collection('loginattempts');

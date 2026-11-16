@@ -5,7 +5,8 @@ import type { DeadLetterStore } from './dead-letter.store';
 import {
   DEFAULT_ATTEMPTS,
   DEFAULT_BACKOFF_MS,
-  QUEUE_NAMES,
+  JobsAlreadyStartedError,
+  queueNames,
   UnknownJobError,
   UnrecoverableJobError,
   safeJobId,
@@ -55,11 +56,8 @@ export class MemoryJobQueue implements JobQueue {
   }
 
   register<T>(definition: JobDefinition<T>): void {
+    if (this.running) throw new JobsAlreadyStartedError(definition.name);
     this.definitions.set(definition.name, definition as JobDefinition);
-  }
-
-  definition(name: string): JobDefinition | undefined {
-    return this.definitions.get(name);
   }
 
   async enqueue<T>(name: string, data: T, options: EnqueueOptions = {}): Promise<void> {
@@ -105,7 +103,7 @@ export class MemoryJobQueue implements JobQueue {
 
   async counts(): Promise<QueueCounts[]> {
     const now = this.clock();
-    return QUEUE_NAMES.map(queue => {
+    return queueNames(this.definitions.values()).map(queue => {
       const jobs = this.pending.filter(p => this.definitions.get(p.name)?.queue === queue);
       return {
         queue,
@@ -119,10 +117,6 @@ export class MemoryJobQueue implements JobQueue {
 
   async ping(): Promise<boolean> {
     return true;
-  }
-
-  get size(): number {
-    return this.pending.length + [...this.active.values()].reduce((a, b) => a + b, 0);
   }
 
   private bump(map: Map<string, number>, queue: string, delta: number): void {
