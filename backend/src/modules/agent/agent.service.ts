@@ -34,12 +34,11 @@ export interface AgentMetrics {
 }
 
 /** Cap on one model response, tool calls included. */
-export const AGENT_MAX_REPLY_TOKENS = 2048;
+const MAX_REPLY_TOKENS = 2048;
 
 interface AgentConfig {
   /** Model round trips per customer message. Tool calls are capped at a couple more than this, since one round trip may call several. */
   maxToolTurns: number;
-  maxTokens: number;
 }
 
 interface ChatInput {
@@ -132,7 +131,7 @@ export class AgentService {
       for (let turn = 0; turn < this.config.maxToolTurns; turn++) {
         const { res, usage: callUsage } = await this.generate(
           provider,
-          { system, messages, tools, maxTokens: this.config.maxTokens },
+          { system, messages, tools, maxTokens: MAX_REPLY_TOKENS },
           emit,
           options.signal,
         );

@@ -21,8 +21,8 @@ export interface OutboxDelivery {
 
 /**
  * Claims committed outbox events one at a time and hands each to its delivery. It polls, and is
- * also woken over pub/sub so an event committed by one process is picked up promptly by whichever
- * process runs the relay.
+ * also woken whenever the store reports new due events, locally and over pub/sub, so an event
+ * committed by one process is picked up promptly by whichever process runs the relay.
  */
 export class OutboxRelay implements BackgroundPart {
   private timer?: NodeJS.Timeout;
@@ -38,6 +38,7 @@ export class OutboxRelay implements BackgroundPart {
     options: Partial<RelayOptions> = {},
   ) {
     this.options = { ...DEFAULT_RELAY_OPTIONS, ...options };
+    store.onDue(() => this.wake());
   }
 
   register(wiring: Wiring): void {
@@ -59,7 +60,7 @@ export class OutboxRelay implements BackgroundPart {
     await this.draining;
   }
 
-  notify(): void {
+  private wake(): void {
     this.pubsub.publish(OUTBOX_NOTIFY_CHANNEL, '1').catch(err => this.logger.warn({ err }, 'Outbox notify publish failed'));
     this.kick();
   }

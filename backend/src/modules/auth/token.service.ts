@@ -6,9 +6,8 @@ interface AccessTokenPayload {
   sub: string;
   email: string;
   type: 'access';
-  iat: number;
-  /** Millisecond issue time; `iat` only has second precision. */
-  iatMs?: number;
+  /** Millisecond issue time; the standard `iat` only has second precision. */
+  iatMs: number;
 }
 
 interface RefreshTokenPayload {
@@ -54,6 +53,7 @@ export class TokenService {
       throw new UnauthorizedError((e as Error).name === 'TokenExpiredError' ? 'Token expired' : 'Invalid token');
     }
     if (payload.type !== 'access') throw new UnauthorizedError('Invalid token type');
+    if (typeof payload.iatMs !== 'number') throw new UnauthorizedError('Invalid token');
     return payload;
   }
 

@@ -13,7 +13,8 @@ import type { JobQueue } from '../src/core/queue/job-queue';
 import { MemoryJobQueue } from '../src/core/queue/memory-job-queue';
 import type { Redis } from '../src/core/redis';
 import { useTestApp } from './helpers/app';
-import { describeWithRedis, testRedis, uniquePrefix, waitFor } from './helpers/redis';
+import { describeWithRedis, testRedis, uniquePrefix } from './helpers/redis';
+import { waitFor } from './helpers/wait';
 
 useTestApp();
 
@@ -113,7 +114,7 @@ describeWithRedis('queued outbox delivery (BullMQ + Redis pub/sub)', () => {
     await redis.quit();
   });
 
-  it('delivers committed events through Redis workers, woken by a notify from another process', async () => {
+  it('delivers committed events through Redis workers, woken by the append', async () => {
     redis = testRedis();
     pubsub = new RedisPubSub(redis, silent, `${uniquePrefix('pubsub')}:`);
     queue = new BullMqJobQueue(redis, new MongoDeadLetterStore(), silent, { prefix: uniquePrefix('relay') });
@@ -126,7 +127,6 @@ describeWithRedis('queued outbox delivery (BullMQ + Redis pub/sub)', () => {
     await queue.start();
     const event = stockLow();
     await wired.store.append([event]);
-    relay.notify();
     await waitFor(async () => (await wired.store.find(event.id))?.status === 'done');
     expect(seen).toEqual(['M']);
   });

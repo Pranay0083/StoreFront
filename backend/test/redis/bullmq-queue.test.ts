@@ -5,7 +5,8 @@ import { BullMqJobQueue } from '../../src/core/queue/bullmq-job-queue';
 import type { DeadLetterInput, DeadLetterRecord, DeadLetterStore } from '../../src/core/queue/dead-letter.store';
 import { UnrecoverableJobError } from '../../src/core/queue/job-queue';
 import type { Redis } from '../../src/core/redis';
-import { describeWithRedis, testRedis, uniquePrefix, waitFor } from '../helpers/redis';
+import { describeWithRedis, testRedis, uniquePrefix } from '../helpers/redis';
+import { waitFor } from '../helpers/wait';
 
 class FakeDeadLetters implements DeadLetterStore {
   entries: DeadLetterInput[] = [];

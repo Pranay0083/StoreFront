@@ -12,9 +12,9 @@ import {
 } from '@storefront/contracts';
 import { describeTierReward } from '../pricing/domain/actions';
 import { buildCondition } from '../pricing/domain/condition.factory';
+import { WEEKDAY_NAMES } from '../pricing/domain/conditions';
 import { describeSelector } from '../pricing/domain/selector';
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const SEGMENTS: Record<CustomerSegment, string> = {
   guest: 'At guest checkout',
   signedIn: 'When you are signed in',
@@ -43,7 +43,7 @@ function term(spec: ConditionSpec): string[] {
       if (spec.daysOfWeek)
         out.push(
           `Every ${orList(
-            spec.daysOfWeek.map(d => DAYS[d]),
+            spec.daysOfWeek.map(d => WEEKDAY_NAMES[d]),
             'and',
           )}`,
         );

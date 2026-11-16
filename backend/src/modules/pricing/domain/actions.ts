@@ -4,6 +4,12 @@ import { describeSelector, matchesSelector, type SelectableProduct } from './sel
 
 const DAY_MS = 86_400_000;
 
+/** What makes a piece eligible for clearance at `now`: deep stock that has been listed long enough. */
+export const clearanceEligibility = (rule: { minStock: number; minAgeDays: number }, now: Date) => ({
+  minStock: rule.minStock,
+  createdBefore: new Date(now.getTime() - rule.minAgeDays * DAY_MS),
+});
+
 abstract class PromotionActionBase {
   abstract readonly type: ActionType;
   abstract summary(): string;
@@ -57,8 +63,8 @@ export class ClearanceAction extends MarkdownAction {
   }
 
   percentFor(line: PricingLine, now: Date): number {
-    const ageDays = (now.getTime() - line.productCreatedAt.getTime()) / DAY_MS;
-    const eligible = matchesSelector(this.selector, line) && line.stock >= this.minStock && ageDays >= this.minAgeDays;
+    const { minStock, createdBefore } = clearanceEligibility(this, now);
+    const eligible = matchesSelector(this.selector, line) && line.stock >= minStock && line.productCreatedAt <= createdBefore;
     return eligible ? this.percentOff : 0;
   }
 

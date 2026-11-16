@@ -11,5 +11,3 @@ export function testRedis(): Redis {
 }
 
 export const uniquePrefix = (label: string) => `test-${label}-${randomUUID().slice(0, 8)}`;
-
-export { waitFor } from './wait';

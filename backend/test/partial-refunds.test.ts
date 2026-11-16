@@ -177,7 +177,7 @@ describe('per-line refunds', () => {
     });
     await drain();
     expect((await Order.findById(order._id).lean())!.status).toBe('partially_refunded');
-    await new Promise(r => setTimeout(r, 50));
+    await t.container.services.audit.flush();
     expect(await AuditLogModel.findOne({ path: { $regex: '/refund$' } }).lean()).toMatchObject({ targets: [order._id] });
   });
 });

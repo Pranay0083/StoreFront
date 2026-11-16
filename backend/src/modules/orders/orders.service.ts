@@ -11,7 +11,6 @@ import {
 } from '@storefront/contracts';
 import type { Logger } from 'pino';
 import { AppError, ForbiddenError, NotFoundError } from '../../core/errors';
-import type { OutboxRelay } from '../../core/outbox/relay';
 import type { OutboxStore } from '../../core/events/outbox.store';
 import type { AuthUser } from '../../core/http/types';
 import type { Session, TransactionRunner } from '../../core/persistence/transaction';
@@ -91,7 +90,6 @@ export class OrdersService {
     private readonly cart: CartService,
     private readonly inventory: InventoryService,
     private readonly outbox: OutboxStore,
-    private readonly relay: OutboxRelay,
     private readonly tx: TransactionRunner,
     private readonly logger: Logger,
     private readonly config: { reservationTtlMs: number },
@@ -105,7 +103,6 @@ export class OrdersService {
   async create(input: CreateOrderInput, user: AuthUser): Promise<Order> {
     const order = await this.inventory.whileAvailable(input.items, () => this.place(input, user.id));
     await this.cart.clear(user.id);
-    this.relay.notify();
     this.logger.info(
       { orderId: order.id, orderNumber: order.orderNumber, userId: user.id, total: order.total, promotions: order.appliedPromotionIds },
       'Order created',
@@ -174,8 +171,8 @@ export class OrdersService {
    * order (client verify racing the webhook) conflict inside the transaction; the loser retries,
    * sees the order already paid and reports `alreadyProcessed` without touching stock again.
    */
-  async confirmPayment(locator: OrderLocator, payment: CapturedPayment): Promise<PaymentConfirmation> {
-    const result = await this.tx.run(async session => {
+  confirmPayment(locator: OrderLocator, payment: CapturedPayment): Promise<PaymentConfirmation> {
+    return this.tx.run(async session => {
       const order = await this.locate(locator, session);
       if (order.isAwaitingPayment) {
         if (await this.inventory.commit(order.id, payment.by, session)) {
@@ -190,8 +187,6 @@ export class OrdersService {
       await this.persist(order, session);
       return { order, alreadyProcessed: false };
     });
-    if (!result.alreadyProcessed) this.relay.notify();
-    return result;
   }
 
   async cancel(id: string, user: AuthUser): Promise<Order> {
@@ -236,10 +231,7 @@ export class OrdersService {
       await this.persist(order, session);
       return true;
     });
-    if (expired) {
-      this.relay.notify();
-      this.logger.info({ orderId }, 'Unpaid order expired and stock released');
-    }
+    if (expired) this.logger.info({ orderId }, 'Unpaid order expired and stock released');
     return expired;
   }
 
@@ -252,15 +244,13 @@ export class OrdersService {
   }
 
   /** Claims the order's open refund for submission to the payment provider; null if there is none to claim. */
-  async claimRefundSubmission(orderId: string): Promise<RefundSubmission | null> {
-    const submission = await this.tx.run(async session => {
+  claimRefundSubmission(orderId: string): Promise<RefundSubmission | null> {
+    return this.tx.run(async session => {
       const order = await this.locate({ orderId }, session);
       const claimed = order.beginRefundSubmission();
       if (claimed) await this.persist(order, session);
       return claimed;
     });
-    if (submission) this.relay.notify();
-    return submission;
   }
 
   /** Returns a claimed refund to the queue after a transient gateway error. */
@@ -277,8 +267,8 @@ export class OrdersService {
    * Settles the open refund and puts exactly its units back into stock in the same transaction.
    * Idempotent: returns null when there is nothing to settle (a webhook replay, or another refund).
    */
-  async completeRefund(locator: OrderLocator, settlement: { by: string; gatewayRefundId?: string }): Promise<RefundDetails | null> {
-    const refund = await this.tx.run(async session => {
+  completeRefund(locator: OrderLocator, settlement: { by: string; gatewayRefundId?: string }): Promise<RefundDetails | null> {
+    return this.tx.run(async session => {
       const order = await this.locate(locator, session);
       const settled = order.completeRefund(settlement);
       if (!settled) return null;
@@ -287,8 +277,6 @@ export class OrdersService {
       await this.persist(order, session);
       return settled;
     });
-    if (refund) this.relay.notify();
-    return refund;
   }
 
   /** Compensation: the money could not be returned, so the order goes back to its pre-refund status. */
@@ -297,15 +285,13 @@ export class OrdersService {
   }
 
   /** Loads, changes and saves an order together with its domain events in one transaction. */
-  private async mutate(locator: OrderLocator, change: (order: Order, session: Session) => unknown): Promise<Order> {
-    const order = await this.tx.run(async session => {
-      const loaded = await this.locate(locator, session);
-      await change(loaded, session);
-      await this.persist(loaded, session);
-      return loaded;
+  private mutate(locator: OrderLocator, change: (order: Order, session: Session) => unknown): Promise<Order> {
+    return this.tx.run(async session => {
+      const order = await this.locate(locator, session);
+      await change(order, session);
+      await this.persist(order, session);
+      return order;
     });
-    this.relay.notify();
-    return order;
   }
 
   private async locate(locator: OrderLocator, session: Session): Promise<Order> {

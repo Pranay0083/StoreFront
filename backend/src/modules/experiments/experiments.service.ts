@@ -5,6 +5,7 @@ import {
   type Experiment,
   type ExperimentInput,
   type ExperimentResults,
+  type ExperimentStatus,
   type ExperimentUpdate,
   type FeatureFlag,
   type FlagInput,
@@ -27,11 +28,33 @@ import {
 import { twoProportionZTest } from './stats';
 
 /** Cache lifetime of flag and experiment definitions; admin edits invalidate them at once. */
-export const EXPERIMENT_DEFINITIONS_TTL_SECONDS = 30;
+const DEFINITIONS_TTL_SECONDS = 30;
 
 const ALPHA = 0.05;
 const SRM_TOLERANCE = 0.05;
 const SRM_MIN_VISITORS = 500;
+
+/** Where an experiment's lifecycle may begin, and the only status in which it may be deleted. */
+const INITIAL_STATUSES: readonly ExperimentStatus[] = ['draft', 'running'];
+const DELETABLE_STATUS: ExperimentStatus = 'draft';
+
+/**
+ * Checks a move into `to` (from `from`, or as a new experiment) and returns the timestamps it sets:
+ * the first start, and the end.
+ */
+function enterStatus(
+  from: Pick<ExperimentRecord, 'status' | 'startedAt'> | undefined,
+  to: ExperimentStatus,
+  now = new Date(),
+): { startedAt?: Date; endedAt?: Date } {
+  const allowed = from ? EXPERIMENT_TRANSITIONS[from.status] : INITIAL_STATUSES;
+  if (!allowed.includes(to)) {
+    throw new ConflictError(
+      from ? `Illegal experiment transition: ${from.status} → ${to}` : `New experiments start as ${INITIAL_STATUSES.join(' or ')}`,
+    );
+  }
+  return { ...(to === 'running' && !from?.startedAt && { startedAt: now }), ...(to === 'completed' && { endedAt: now }) };
+}
 
 /** A signed-in user's own subject id, which assignments made on their account are keyed on. */
 const userSubject = (userId: string) => `user:${userId}`;
@@ -70,8 +93,8 @@ const toExperiment = (e: ExperimentRecord): Experiment => ({
 export class ExperimentsService {
   private readonly definitionsCache: CacheNamespace;
 
-  constructor(cache: CacheProvider, ttlSeconds: number, observer?: CacheObserver) {
-    this.definitionsCache = new CacheNamespace(cache, 'experiments', ttlSeconds, observer);
+  constructor(cache: CacheProvider, observer?: CacheObserver) {
+    this.definitionsCache = new CacheNamespace(cache, 'experiments', DEFINITIONS_TTL_SECONDS, observer);
   }
 
   private definitions(): Promise<Definitions> {
@@ -279,12 +302,7 @@ export class ExperimentsService {
 
   async createExperiment(input: ExperimentInput, actor: string): Promise<Experiment> {
     if (await ExperimentModel.exists({ key: input.key })) throw new ConflictError(`Experiment ${input.key} already exists`);
-    if (input.status !== 'draft' && input.status !== 'running') throw new ConflictError('New experiments start as draft or running');
-    const experiment = await ExperimentModel.create({
-      ...input,
-      ...(input.status === 'running' && { startedAt: new Date() }),
-      updatedBy: actor,
-    });
+    const experiment = await ExperimentModel.create({ ...input, ...enterStatus(undefined, input.status), updatedBy: actor });
     await this.invalidate();
     return toExperiment(experiment.toObject());
   }
@@ -297,13 +315,7 @@ export class ExperimentsService {
       const after = patch.variants.map(v => `${v.key}:${v.weight}`).join(',');
       if (before !== after) throw new ConflictError('Variants and weights are locked once an experiment has started');
     }
-    if (patch.status && patch.status !== current.status) {
-      if (!EXPERIMENT_TRANSITIONS[current.status].includes(patch.status)) {
-        throw new ConflictError(`Illegal experiment transition: ${current.status} → ${patch.status}`);
-      }
-      if (patch.status === 'running' && !current.startedAt) set.startedAt = new Date();
-      if (patch.status === 'completed') set.endedAt = new Date();
-    }
+    if (patch.status && patch.status !== current.status) Object.assign(set, enterStatus(current, patch.status));
     const updated = await ExperimentModel.findOneAndUpdate({ key }, { $set: set }, { new: true }).lean<ExperimentRecord>();
     if (!updated) throw new NotFoundError('Experiment not found');
     await this.invalidate();
@@ -312,7 +324,9 @@ export class ExperimentsService {
 
   async deleteExperiment(key: string): Promise<void> {
     const current = await this.requireExperiment(key);
-    if (current.status !== 'draft') throw new ConflictError('Only draft experiments can be deleted; complete it instead');
+    if (current.status !== DELETABLE_STATUS) {
+      throw new ConflictError(`Only ${DELETABLE_STATUS} experiments can be deleted; complete it instead`);
+    }
     await ExperimentModel.deleteOne({ key });
     await this.invalidate();
   }

@@ -39,6 +39,7 @@ export async function run(role: ServiceRole): Promise<void> {
       .onBegin(() => container.health.markDraining())
       .add('realtime streams', () => container.services.realtime.close())
       .add('http server', () => closeHttpServer(server))
+      .add('audit log', () => container.services.audit.flush())
       .add('background work', () => (consumes ? container.background.stop() : undefined))
       .add('infrastructure', () => infra.close())
       .add('mongodb', () => mongoose.disconnect())

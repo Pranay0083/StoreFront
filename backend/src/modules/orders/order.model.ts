@@ -36,9 +36,9 @@ interface StatusEventRecord {
 }
 
 interface OrderPaymentRecord {
-  provider: string;
-  razorpayOrderId?: string;
-  razorpayPaymentId?: string;
+  provider?: string;
+  gatewayOrderId?: string;
+  gatewayPaymentId?: string;
   status: string;
   capturedAt?: Date;
 }
@@ -135,9 +135,9 @@ const orderSchema = new Schema<OrderRecord>(
       },
     ],
     payment: {
-      provider: { type: String, required: true },
-      razorpayOrderId: String,
-      razorpayPaymentId: String,
+      provider: String,
+      gatewayOrderId: String,
+      gatewayPaymentId: String,
       status: { type: String, default: 'pending' },
       capturedAt: Date,
     },
@@ -181,8 +181,8 @@ const orderSchema = new Schema<OrderRecord>(
 orderSchema.index({ userId: 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ status: 1, paidAt: -1 });
-orderSchema.index({ 'payment.razorpayOrderId': 1 });
-orderSchema.index({ 'payment.razorpayPaymentId': 1 }, { sparse: true });
+orderSchema.index({ 'payment.gatewayOrderId': 1 }, { sparse: true });
+orderSchema.index({ 'payment.gatewayPaymentId': 1 }, { sparse: true });
 orderSchema.index({ 'refunds.gatewayRefundId': 1 }, { sparse: true });
 
 export const OrderModel = mongoose.model<OrderRecord>('Order', orderSchema);

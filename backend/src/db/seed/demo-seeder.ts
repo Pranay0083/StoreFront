@@ -168,7 +168,7 @@ export async function seedDemoData(env: Pick<Env, 'ADMIN_EMAIL' | 'ADMIN_PASSWOR
       total: subtotal + shipping,
       status: path[path.length - 1],
       statusHistory,
-      payment: { provider: 'demo', status: paidAt ? 'captured' : 'pending', razorpayPaymentId: paidAt ? `demo_seed_${i}` : undefined },
+      payment: { provider: 'demo', status: paidAt ? 'captured' : 'pending', gatewayPaymentId: paidAt ? `demo_seed_${i}` : undefined },
       paidAt,
       createdAt,
       updatedAt: new Date(t),

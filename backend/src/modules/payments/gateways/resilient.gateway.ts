@@ -40,6 +40,10 @@ export class ResilientPaymentGateway implements PaymentGateway {
     return this.inner.name;
   }
 
+  get mode() {
+    return this.inner.mode;
+  }
+
   publicConfig() {
     return this.inner.publicConfig();
   }

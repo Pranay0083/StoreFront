@@ -3,6 +3,7 @@ import { domainEvent } from '../src/core/events/domain-events';
 import { EventBus } from '../src/core/events/event-bus';
 import { DirectDelivery } from '../src/core/outbox/delivery';
 import { OutboxRelay } from '../src/core/outbox/relay';
+import { OutboxModel } from '../src/core/events/outbox.model';
 import { OutboxStore } from '../src/core/events/outbox.store';
 import { logger } from '../src/core/logger';
 import { TransactionRunner } from '../src/core/persistence/transaction';
@@ -34,16 +35,35 @@ describe('transactional outbox', () => {
       }),
     ).rejects.toThrow('rollback');
 
-    const records = await store.list();
+    const records = await OutboxModel.find().lean();
     expect(records.map(r => r._id)).toEqual([committed.id]);
     expect(records[0]).toMatchObject({ status: 'pending', attempts: 0, name: 'StockLow' });
+  });
+
+  it('reports appended events as due only once their transaction commits', async () => {
+    const { store } = setup();
+    let signals = 0;
+    store.onDue(() => signals++);
+    const tx = new TransactionRunner();
+    await tx.run(async session => {
+      await store.append([stockLow()], session);
+      expect(signals).toBe(0);
+    });
+    expect(signals).toBe(1);
+    await expect(
+      tx.run(async session => {
+        await store.append([stockLow()], session);
+        throw new Error('rollback');
+      }),
+    ).rejects.toThrow('rollback');
+    expect(signals).toBe(1);
   });
 
   it('ignores re-publishing an event with the same deterministic id', async () => {
     const { store } = setup();
     await store.append([stockLow('stocklow:1')]);
     await store.append([stockLow('stocklow:1')]);
-    expect(await store.list()).toHaveLength(1);
+    expect(await OutboxModel.countDocuments()).toBe(1);
   });
 
   it('delivers to every subscriber and marks the event done', async () => {

@@ -171,12 +171,12 @@ export default function CheckoutPage() {
     });
     const Razorpay = window.Razorpay;
     if (!Razorpay) throw new Error('We couldn’t load Razorpay. Check your connection and try again.');
-    if (!setup.keyId || !setup.razorpayOrderId) throw new Error('Payments are unavailable right now. Try again in a moment.');
+    if (!setup.keyId || !setup.gatewayOrderId) throw new Error('Payments are unavailable right now. Try again in a moment.');
     const rzp = new Razorpay({
       key: setup.keyId,
       amount: setup.amount,
       currency: setup.currency,
-      order_id: setup.razorpayOrderId,
+      order_id: setup.gatewayOrderId,
       name: STORE_NAME,
       description: order.orderNumber,
       prefill: { name: address.name, contact: address.phone },

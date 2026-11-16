@@ -225,11 +225,11 @@ function OrderDetailContent() {
                 Payment
               </h2>
               <p className="mt-4 text-[15px] capitalize leading-relaxed">
-                {order.payment.provider}, {order.payment.status}
+                {[order.payment.provider, order.payment.status].filter(Boolean).join(', ')}
               </p>
-              {order.payment.razorpayPaymentId && (
-                <p className="mt-1 truncate text-sm text-muted-foreground" title={order.payment.razorpayPaymentId}>
-                  Reference {order.payment.razorpayPaymentId}
+              {order.payment.gatewayPaymentId && (
+                <p className="mt-1 truncate text-sm text-muted-foreground" title={order.payment.gatewayPaymentId}>
+                  Reference {order.payment.gatewayPaymentId}
                 </p>
               )}
             </section>

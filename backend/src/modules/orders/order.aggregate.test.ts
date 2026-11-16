@@ -63,7 +63,7 @@ describe('Order aggregate', () => {
     order.pullEvents();
     order.pay({ by: 'system:webhook', paymentId: 'pay_9', provider: 'razorpay' }, at(5_000));
     expect(order.status).toBe('paid');
-    expect(order.payment).toMatchObject({ status: 'captured', razorpayPaymentId: 'pay_9', provider: 'razorpay', capturedAt: at(5_000) });
+    expect(order.payment).toMatchObject({ status: 'captured', gatewayPaymentId: 'pay_9', provider: 'razorpay', capturedAt: at(5_000) });
     expect(order.snapshot().paidAt).toEqual(at(5_000));
     expect(order.snapshot().reservedUntil).toBeUndefined();
     expect(specificEvents(order).map(e => e.name)).toEqual(['OrderPaid']);

@@ -8,7 +8,7 @@ import { AuditService } from '../modules/admin/audit.service';
 import { StaffController } from '../modules/admin/staff.controller';
 import { AgentController } from '../modules/agent/agent.controller';
 import { adminAgentRoutes, agentRoutes } from '../modules/agent/agent.routes';
-import { AGENT_MAX_REPLY_TOKENS, AgentService } from '../modules/agent/agent.service';
+import { AgentService } from '../modules/agent/agent.service';
 import { PendingActionService } from '../modules/agent/actions/pending-action.service';
 import { ContextWindow } from '../modules/agent/context/context-window';
 import { createLLMProvider } from '../modules/agent/llm/llm-provider.factory';
@@ -41,7 +41,7 @@ import {
   experimentsRoutes,
   registerExperimentHandlers,
 } from '../modules/experiments/experiments.routes';
-import { EXPERIMENT_DEFINITIONS_TTL_SECONDS, ExperimentsService } from '../modules/experiments/experiments.service';
+import { ExperimentsService } from '../modules/experiments/experiments.service';
 import {
   adminRecommendationsRoutes,
   RecommendationsController,
@@ -175,7 +175,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     businessMetrics,
   );
   const offers = new OffersService(promotionCache, pricingCatalog, pricing, infra.cache, logger, metrics.cacheObserver());
-  const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, relay, tx, logger, {
+  const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, tx, logger, {
     reservationTtlMs: env.RESERVATION_TTL_MINUTES * 60_000,
   });
   const configuredLlm = overrides.llm === undefined ? createLLMProvider(env) : null;
@@ -202,7 +202,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
   const refunds = new RefundSaga(orders, paymentGateway, logger);
   const payments = new PaymentsService(paymentGateway, orders, repositories.webhookEvents, refunds, jobs, logger);
-  const experiments = new ExperimentsService(infra.cache, EXPERIMENT_DEFINITIONS_TTL_SECONDS, metrics.cacheObserver());
+  const experiments = new ExperimentsService(infra.cache, metrics.cacheObserver());
   const recommendations = new RecommendationsService(
     { products: repositories.products, orders: orderQueries, recommendations: new RecommendationRepository() },
     infra.cache,
@@ -276,7 +276,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     cart,
     new ContextWindow(env.AGENT_HISTORY_TOKEN_BUDGET),
     ModelPricing.fromEnv(env.AGENT_MODEL_PRICING),
-    { maxToolTurns: env.AGENT_MAX_TOOL_TURNS, maxTokens: AGENT_MAX_REPLY_TOKENS },
+    { maxToolTurns: env.AGENT_MAX_TOOL_TURNS },
     businessMetrics,
   );
 
@@ -312,7 +312,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     pricing,
     promotions: new PromotionsService(repositories.promotions, promotionCache, pricing, tx, outbox, logger),
     offers,
-    jobsAdmin: new JobsAdminService(jobs, infra.deadLetters, outbox, relay),
+    jobsAdmin: new JobsAdminService(jobs, infra.deadLetters, outbox),
     emailProvider,
     smsProvider,
     notifications,

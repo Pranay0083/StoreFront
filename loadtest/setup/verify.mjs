@@ -50,7 +50,7 @@ if (mode === 'checkout') {
   const ids = f.orders.map(o => o.orderId);
   const r = mongo(`
     const ids = ${JSON.stringify(ids)}.map(id => ObjectId(id));
-    const orders = db.orders.find({ _id: { $in: ids } }, { status: 1, statusHistory: 1, 'payment.razorpayPaymentId': 1 }).toArray();
+    const orders = db.orders.find({ _id: { $in: ids } }, { status: 1, statusHistory: 1, 'payment.gatewayPaymentId': 1 }).toArray();
     const paidTransitions = orders.map(o => o.statusHistory.filter(h => h.to === 'paid').length);
     const outbox = db.outbox.aggregate([{ $match: { name: 'OrderPaid', 'payload.orderId': { $in: ${JSON.stringify(ids)} } } }, { $group: { _id: '$payload.orderId', n: { $sum: 1 } } }]).toArray();
     const sales = db.inventorymovements.aggregate([{ $match: { orderId: { $in: ids }, type: 'SALE' } }, { $group: { _id: '$orderId', n: { $sum: 1 } } }]).toArray();

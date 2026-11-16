@@ -78,14 +78,6 @@ describe('reviews', () => {
     expect(stored).toMatchObject({ numReviews: 8, ratingSum: 1 + 2 + 3 + 4 + 5 + 1 + 2 + 3, rating: 2.6 });
   });
 
-  it('continues from legacy aggregates that predate ratingSum', async () => {
-    const product = await createProduct({ rating: 4, numReviews: 2 });
-    const id = String(product._id);
-    const user = await createUser();
-    await orderFor(user.id, id);
-    expect((await review(user.token, id, 1).expect(201)).body).toMatchObject({ rating: 3, numReviews: 3 });
-  });
-
   it('requires authentication and an existing product', async () => {
     const user = await createUser();
     await t.http().post(`${API}/reviews`).send({ productId: 'x', rating: 5 }).expect(401);

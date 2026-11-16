@@ -25,6 +25,7 @@ export interface RazorpayClient {
 
 export class RazorpayGateway implements PaymentGateway {
   readonly name = 'razorpay' as const;
+  readonly mode = 'hosted' as const;
   private readonly client: RazorpayClient;
 
   constructor(

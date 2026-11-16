@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actorKind, customerActor, staffActor, systemActor } from './actors';
+import { actorKind, customerActor, paymentActor, staffActor, systemActor } from './actors';
 
 describe('actorKind', () => {
   it('classifies each actor builder', () => {
@@ -9,8 +9,9 @@ describe('actorKind', () => {
   });
 
   it('tells the payment provider apart from other automation', () => {
-    expect(actorKind(systemActor('webhook'))).toBe('payment');
-    expect(actorKind(systemActor('razorpay-verify'))).toBe('payment');
+    expect(actorKind(paymentActor('webhook'))).toBe('payment');
+    expect(actorKind(paymentActor('razorpay-verify'))).toBe('payment');
+    expect(actorKind(paymentActor('demo-pay'))).toBe('payment');
     expect(actorKind(systemActor('refund-saga'))).toBe('system');
   });
 

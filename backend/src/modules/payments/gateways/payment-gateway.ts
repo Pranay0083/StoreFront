@@ -2,6 +2,12 @@ import type { Currency, Paise, PaymentMode, PaymentsConfig } from '@storefront/c
 
 type GatewayName = PaymentMode;
 
+/**
+ * `hosted`: the shopper pays in the provider's checkout and the store verifies the provider's signature.
+ * `simulated`: no money moves; the store confirms the payment itself when the shopper asks.
+ */
+export type GatewayMode = 'hosted' | 'simulated';
+
 export interface PaymentSessionRequest {
   orderId: string;
   orderNumber: string;
@@ -42,6 +48,7 @@ export class PermanentGatewayError extends Error {}
 
 export interface PaymentGateway {
   readonly name: GatewayName;
+  readonly mode: GatewayMode;
   publicConfig(): PaymentsConfig;
   createPayment(request: PaymentSessionRequest): Promise<PaymentSession>;
   verifyPayment(input: PaymentVerification): boolean;
