@@ -1,44 +1,34 @@
+import { api, ApiError } from '@/lib/api';
 import {
   STOREFRONT_TAGS,
+  toCartLine,
   type BundleOffer,
+  type CartLine,
   type Category,
   type OffersResponse,
+  type PriceQuote,
   type Product,
   type ProductListResponse,
   type Review,
 } from '@storefront/contracts';
 
-const BASE = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || '';
-
 /** Cached for this long unless the API revalidates the tag sooner (see app/api/revalidate). */
-export const CATALOG_REVALIDATE_SECONDS = 300;
+const CATALOG_REVALIDATE_SECONDS = 300;
 
 /**
  * Offers start and stop on a schedule; the API revalidates the tag at each start and end, and this
  * shorter backstop bounds a missed call.
  */
-export const OFFERS_REVALIDATE_SECONDS = 120;
+const OFFERS_REVALIDATE_SECONDS = 120;
 
-export class ServerApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-  }
-}
-
-async function get<T>(path: string, cacheTags: string[], revalidate = CATALOG_REVALIDATE_SECONDS): Promise<T> {
-  const res = await fetch(`${BASE}/api/v1${path}`, { next: { revalidate, tags: cacheTags } });
-  if (!res.ok) throw new ServerApiError(`GET ${path} failed with ${res.status}`, res.status);
-  return res.json() as Promise<T>;
-}
+const get = <T>(path: string, cacheTags: string[], revalidate = CATALOG_REVALIDATE_SECONDS) =>
+  api<T>(path, { next: { revalidate, tags: cacheTags } });
 
 async function orNull<T>(load: Promise<T>): Promise<T | null> {
   try {
     return await load;
   } catch (e) {
-    if (e instanceof ServerApiError && e.status === 404) return null;
+    if (e instanceof ApiError && e.status === 404) return null;
     throw e;
   }
 }
@@ -71,6 +61,13 @@ export const serverApi = {
       STOREFRONT_TAGS.productId(productId),
       STOREFRONT_TAGS.products,
     ]),
+  /** A fresh quote for these lines, never cached: prices depend on the moment and the live offers. */
+  quote: (lines: CartLine[]) =>
+    api<PriceQuote>('/pricing/quote', {
+      method: 'POST',
+      cache: 'no-store',
+      body: JSON.stringify({ items: lines.map(toCartLine), codes: [] }),
+    }),
   /** Every product slug, walking the keyset cursor; used by the sitemap. */
   async allProducts(): Promise<Product[]> {
     const all: Product[] = [];

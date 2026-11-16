@@ -1,5 +1,6 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -10,9 +11,19 @@ import { PriceBreakdown, PromoCodes } from '@/components/price-breakdown';
 import { useAuth, useCart } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { api, ApiError, errorMessage, fmtINR } from '@/lib/api';
+import { api, ApiError, errorMessage } from '@/lib/api';
+import { queryKeys } from '@/lib/query';
 import { usePriceQuote } from '@/lib/use-price-quote';
-import { AddressSchema, POLICY_HIGHLIGHTS, policyPath, REQUOTE_ERROR_CODES, type Address, type Order } from '@storefront/contracts';
+import {
+  AddressSchema,
+  formatINR,
+  POLICY_HIGHLIGHTS,
+  policyPath,
+  REQUOTE_ERROR_CODES,
+  toCartLine,
+  type Address,
+  type Order,
+} from '@storefront/contracts';
 import { PolicyHighlights } from '../policies/_components/policy-highlights';
 
 interface RazorpaySuccess {
@@ -99,10 +110,17 @@ function validate(a: Address): Partial<Record<AddressKey, string>> {
 }
 
 export default function CheckoutPage() {
-  const { user } = useAuth();
+  const { status, user } = useAuth();
   const { items, clear } = useCart();
   const router = useRouter();
-  const [mode, setMode] = useState<'demo' | 'razorpay' | null>(null);
+  // Only the copy depends on it: creating the payment says which provider takes it. If the config
+  // cannot be read, the page does not claim demo mode.
+  const paymentConfig = useQuery({
+    queryKey: queryKeys.paymentConfig,
+    queryFn: () => api<{ mode: 'demo' | 'razorpay' }>('/payments/config'),
+    staleTime: Infinity,
+  });
+  const demoMode = paymentConfig.data?.mode === 'demo';
   const [paying, setPaying] = useState(false);
   const [address, setAddress] = useState<Address>({ name: '', line1: '', city: '', state: '', pincode: '', phone: '' });
   const [errors, setErrors] = useState<Partial<Record<AddressKey, string>> | null>(null);
@@ -114,20 +132,11 @@ export default function CheckoutPage() {
   const total = breakdown?.total ?? 0;
 
   useEffect(() => {
-    if (user === false) router.replace('/login?next=/checkout');
-  }, [user, router]);
+    if (status === 'guest') router.replace('/login?next=/checkout');
+  }, [status, router]);
 
   useEffect(() => {
-    api<{ mode: 'demo' | 'razorpay' }>('/payments/config')
-      .then(d => setMode(d.mode))
-      .catch(() => setMode('demo'));
-  }, []);
-
-  useEffect(() => {
-    if (user && typeof user === 'object' && !address.name) {
-      setAddress(a => ({ ...a, name: user.name }));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (user) setAddress(a => (a.name ? a : { ...a, name: user.name }));
   }, [user]);
 
   const set = (k: AddressKey) => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -204,7 +213,7 @@ export default function CheckoutPage() {
     setPaying(true);
     try {
       const body = JSON.stringify({
-        items: items.map(i => ({ productId: i.productId, size: i.size, qty: i.qty })),
+        items: items.map(toCartLine),
         address,
         codes,
         quoteId: quote.quoteId,
@@ -220,7 +229,7 @@ export default function CheckoutPage() {
     } catch (e) {
       if (e instanceof ApiError && e.code && (REQUOTE_ERROR_CODES as readonly string[]).includes(e.code)) {
         const fresh = await refresh();
-        toast.warning(fresh ? `${e.message} Your new total is ${fmtINR(fresh.breakdown.total)}.` : e.message);
+        toast.warning(fresh ? `${e.message} Your new total is ${formatINR(fresh.breakdown.total)}.` : e.message);
       } else {
         toast.error(errorMessage(e));
       }
@@ -241,7 +250,7 @@ export default function CheckoutPage() {
     );
   }
 
-  const payLabel = paying ? 'Placing your order…' : breakdown ? `Pay ${fmtINR(total)}` : 'Pay';
+  const payLabel = paying ? 'Placing your order…' : breakdown ? `Pay ${formatINR(total)}` : 'Pay';
 
   return (
     <div className="mx-auto max-w-7xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14 lg:pb-24" data-testid="checkout-page">
@@ -276,7 +285,7 @@ export default function CheckoutPage() {
             <h2 id="payment-heading" className="text-xl font-bold tracking-[-0.02em]">
               Payment
             </h2>
-            {mode === 'demo' ? (
+            {demoMode ? (
               <p data-testid="checkout-demo-banner" className="mt-4 bg-secondary px-5 py-4 text-base leading-relaxed">
                 {POLICY_HIGHLIGHTS.demoPayment.text}{' '}
                 <Link href={policyPath('payments', 'demo-mode')} className="underline underline-offset-4">
@@ -308,7 +317,7 @@ export default function CheckoutPage() {
             <div className="flex items-center gap-4">
               <div className="shrink-0 lg:hidden">
                 <p className="text-sm text-muted-foreground">Total</p>
-                <p className="text-xl font-extrabold tracking-[-0.02em]">{breakdown ? fmtINR(total) : '—'}</p>
+                <p className="text-xl font-extrabold tracking-[-0.02em]">{breakdown ? formatINR(total) : '—'}</p>
               </div>
               <Button
                 type="submit"
@@ -316,7 +325,7 @@ export default function CheckoutPage() {
                 data-testid="checkout-pay-button"
                 size="lg"
                 className="flex-1 lg:w-full"
-                disabled={paying || mode === null || !quote || quoting}
+                disabled={paying || paymentConfig.isPending || !quote || quoting}
               >
                 {payLabel}
               </Button>

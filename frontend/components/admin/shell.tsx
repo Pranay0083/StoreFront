@@ -1,7 +1,6 @@
 'use client';
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
   ArrowUpRight,
@@ -21,13 +20,13 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { api } from '@/lib/api';
-import { queryKeys } from '@/lib/query';
+import { useOrderQueue } from '@/lib/admin-orders';
 import { cn } from '@/lib/utils';
-import { ROLE_LABELS, type Order, type Permission, type User } from '@storefront/contracts';
-import { fmtCount, Initial } from './ledger';
+import { hasPermission, ROLE_LABELS, type Permission, type User } from '@storefront/contracts';
+import { Initial } from './ledger';
+import { fmtCount } from '@/lib/format';
 
-export interface AdminLink {
+interface AdminLink {
   href: string;
   label: string;
   icon: LucideIcon;
@@ -37,7 +36,7 @@ export interface AdminLink {
 }
 
 /** Nav items are routes, grouped by the work they belong to, and shown only to roles that may use them. */
-export const ADMIN_GROUPS: Array<{ label: string | null; links: AdminLink[] }> = [
+const ADMIN_GROUPS: Array<{ label: string | null; links: AdminLink[] }> = [
   {
     label: null,
     links: [
@@ -85,7 +84,7 @@ export const ADMIN_GROUPS: Array<{ label: string | null; links: AdminLink[] }> =
   },
 ];
 
-export const ADMIN_LINKS = ADMIN_GROUPS.flatMap(g => g.links);
+const ADMIN_LINKS = ADMIN_GROUPS.flatMap(g => g.links);
 
 /** The screen a path belongs to: the longest matching route, so /admin/promotions/simulator is Promotions. */
 export const linkFor = (pathname: string) =>
@@ -117,24 +116,14 @@ function Wordmark() {
   );
 }
 
-/** Paid orders waiting to be packed: the one queue whose count earns a place in the nav. */
-function usePackQueue(enabled: boolean) {
-  const params = { page: '1', status: 'paid' };
-  const q = useQuery({
-    queryKey: queryKeys.adminOrders(params),
-    queryFn: () => api<{ orders: Order[]; total: number }>(`/admin/orders?${new URLSearchParams(params)}`),
-    enabled,
-  });
-  return q.data?.total ?? null;
-}
-
 function NavList({ user, pathname, onNavigate }: { user: User; pathname: string; onNavigate?: () => void }) {
   const active = linkFor(pathname);
-  const toPack = usePackQueue(user.permissions.includes('orders:read'));
+  // Paid orders waiting to be packed: the one queue whose count earns a place in the nav.
+  const toPack = useOrderQueue('paid', hasPermission(user.role, 'orders:read')).data?.total ?? null;
   return (
     <nav aria-label="Back office" className="space-y-5">
       {ADMIN_GROUPS.map(group => {
-        const links = group.links.filter(l => user.permissions.includes(l.permission));
+        const links = group.links.filter(l => hasPermission(user.role, l.permission));
         if (!links.length) return null;
         return (
           <div key={group.label ?? 'main'}>

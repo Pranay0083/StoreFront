@@ -6,9 +6,9 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { useCart } from '@/components/providers';
 import { Button } from '@/components/ui/button';
-import { fmtINR } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { BundleOffer, Product } from '@storefront/contracts';
+import { formatINR } from '@storefront/contracts';
 
 const firstInStock = (p?: Product) => p?.sizes.find(s => s.stock > 0)?.size ?? '';
 
@@ -64,7 +64,7 @@ function BundleCard({ offer, products }: { offer: BundleOffer; products: Record<
                     <Link href={`/products/${c.slug}`} className="text-base font-semibold underline-offset-4 hover:underline">
                       {c.title}
                     </Link>
-                    <p className="text-base text-muted-foreground">{fmtINR(c.price)}</p>
+                    <p className="text-base text-muted-foreground">{formatINR(c.price)}</p>
                   </div>
                   {product && product.sizes.length > 1 && (
                     <div>
@@ -98,14 +98,14 @@ function BundleCard({ offer, products }: { offer: BundleOffer; products: Record<
           {offer.listPrice !== undefined && (
             <span className="block text-base text-muted-foreground line-through">
               <span className="sr-only">Usually </span>
-              {fmtINR(offer.listPrice)}
+              {formatINR(offer.listPrice)}
             </span>
           )}
-          {offer.bundlePrice !== undefined && <span className="text-display-md font-extrabold">{fmtINR(offer.bundlePrice)}</span>}
+          {offer.bundlePrice !== undefined && <span className="text-display-md font-extrabold">{formatINR(offer.bundlePrice)}</span>}
         </p>
         {offer.savings ? (
           <p data-testid="bundle-savings" className="text-xl font-bold">
-            <span className="highlight px-1">Save {fmtINR(offer.savings)}</span>
+            <span className="highlight px-1">Save {formatINR(offer.savings)}</span>
           </p>
         ) : null}
       </div>

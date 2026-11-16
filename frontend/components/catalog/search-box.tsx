@@ -5,10 +5,10 @@ import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { api, fmtINR } from '@/lib/api';
+import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
-import type { ProductSuggestion } from '@storefront/contracts';
+import { formatINR, type ProductSuggestion } from '@storefront/contracts';
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -73,7 +73,8 @@ export function SearchBox({ initial, onSearch }: { initial: string; onSearch: (q
           setActive(-1);
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        // Options take the pointer on mousedown without taking focus, so a blur is always a real leave.
+        onBlur={() => setOpen(false)}
         onKeyDown={e => {
           if (!expanded) return;
           if (e.key === 'ArrowDown') {
@@ -114,7 +115,7 @@ export function SearchBox({ initial, onSearch }: { initial: string; onSearch: (q
               <span>
                 {s.title} <span className="text-sm text-muted-foreground">in {s.category}</span>
               </span>
-              <span className="shrink-0">{fmtINR(s.price)}</span>
+              <span className="shrink-0">{formatINR(s.price)}</span>
             </li>
           ))}
         </ul>

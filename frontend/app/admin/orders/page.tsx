@@ -18,19 +18,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import {
-  BlockError,
-  Empty,
-  fmtCount,
-  fmtMoney,
-  fmtWhen,
-  LiveDot,
-  LoadingRows,
-  OrderStatusPill,
-  PageHeader,
-  plural,
-  Tabs,
-} from '@/components/admin/ledger';
+import { BlockError, Empty, LiveDot, LoadingRows, OrderStatusPill, PageHeader, Tabs } from '@/components/admin/ledger';
 import { useAuth } from '@/components/providers';
 import { RefundDialog } from '@/components/refund-dialog';
 import { Button } from '@/components/ui/button';
@@ -46,11 +34,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { fetchAdminOrders, useOrderQueue } from '@/lib/admin-orders';
 import { api, errorMessage } from '@/lib/api';
 import { useLiveEvents } from '@/lib/live';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { ADMIN_ORDER_ACTIONS, ORDER_STATUSES, STAFF_ORDER_STATUS_LABELS, type Order, type OrderStatus } from '@storefront/contracts';
+import { fmtCount, fmtMoney, fmtWhen, plural } from '@/lib/format';
 
 const BULK_TARGETS = [...new Set(Object.values(ADMIN_ORDER_ACTIONS).flat())];
 
@@ -94,29 +84,15 @@ const TABS: (OrderStatus | 'all')[] = [
   'cancelled',
 ];
 
-interface AdminOrdersResponse {
-  orders: Order[];
-  total: number;
-  page: number;
-  pages: number;
-  transitions: Record<string, string[]>;
-}
-
-const fetchPage = (params: Record<string, string>) => api<AdminOrdersResponse>(`/admin/orders?${new URLSearchParams(params)}`);
-
-/** The size of one queue, from the first page of that status (shared with the nav's count). */
-function useQueueTotal(status: OrderStatus) {
-  const params = { page: '1', status };
-  return useQuery({ queryKey: queryKeys.adminOrders(params), queryFn: () => fetchPage(params) }).data?.total ?? null;
-}
+const useQueueTotal = (status: OrderStatus) => useOrderQueue(status).data?.total ?? null;
 
 function AdminOrdersScreen() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { user } = useAuth();
-  const canManage = !!user && typeof user === 'object' && user.permissions.includes('orders:manage');
+  const { can } = useAuth();
+  const canManage = can('orders:manage');
 
   const fromUrl = searchParams.get('status');
   const [status, setStatusState] = useState<string>(fromUrl && (ORDER_STATUSES as readonly string[]).includes(fromUrl) ? fromUrl : 'all');
@@ -133,19 +109,19 @@ function AdminOrdersScreen() {
 
   const params = { page: String(page), ...(status !== 'all' && { status }) };
   const query = useQuery({
-    queryKey: queryKeys.adminOrders(params),
-    queryFn: () => fetchPage(params),
+    queryKey: queryKeys.admin.orders(params),
+    queryFn: () => fetchAdminOrders(params),
     placeholderData: keepPreviousData,
   });
   const data = query.data;
-  const load = () => queryClient.invalidateQueries({ queryKey: queryKeys.adminOrdersAll });
+  const load = () => queryClient.invalidateQueries({ queryKey: queryKeys.admin.ordersAll });
 
   const toPack = useQueueTotal('paid');
   const toShip = useQueueTotal('packed');
   const refunds = useQueueTotal('refund_requested');
 
-  const live = useLiveEvents(['admin-orders'], e => {
-    const { orderNumber } = e.data as { orderNumber?: string };
+  const live = useLiveEvents<{ orderNumber?: string }>(['admin-orders'], e => {
+    const { orderNumber } = e.data;
     if (e.event === 'order.placed') toast(`New order ${orderNumber ?? ''}`.trim());
     if (e.event === 'order.paid') toast.success(`Payment received for ${orderNumber ?? 'an order'}`);
     load();
@@ -188,9 +164,9 @@ function AdminOrdersScreen() {
   /** The screen's main job: every paid order, across every page, to packed. */
   const packAll = useMutation({
     mutationFn: async () => {
-      const first = await fetchPage({ page: '1', status: 'paid' });
+      const first = await fetchAdminOrders({ page: '1', status: 'paid' });
       const rest = await Promise.all(
-        Array.from({ length: Math.max(0, first.pages - 1) }, (_, i) => fetchPage({ page: String(i + 2), status: 'paid' })),
+        Array.from({ length: Math.max(0, first.pages - 1) }, (_, i) => fetchAdminOrders({ page: String(i + 2), status: 'paid' })),
       );
       return [first, ...rest].flatMap(p => p.orders.map(o => o._id));
     },

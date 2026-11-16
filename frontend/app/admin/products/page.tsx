@@ -15,21 +15,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import {
-  BlockError,
-  Dash,
-  Empty,
-  FieldLabel,
-  fmtCount,
-  fmtMoney,
-  KpiStrip,
-  LoadingRows,
-  PageHeader,
-  Pill,
-  plural,
-  Tabs,
-  Thumb,
-} from '@/components/admin/ledger';
+import { BlockError, Dash, Empty, FieldLabel, KpiStrip, LoadingRows, PageHeader, Pill, Tabs, Thumb } from '@/components/admin/ledger';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -42,6 +28,7 @@ import { api, errorMessage } from '@/lib/api';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import type { Product } from '@storefront/contracts';
+import { fmtCount, fmtMoney, plural } from '@/lib/format';
 
 const LOW = 5;
 
@@ -88,11 +75,11 @@ export default function AdminProductsPage() {
   const [view, setView] = useState<View>('all');
 
   const productsQuery = useQuery({
-    queryKey: queryKeys.adminProducts,
+    queryKey: queryKeys.admin.products,
     queryFn: () => api<{ items: Product[] }>('/products?limit=48').then(d => d.items),
   });
   const products = productsQuery.data ?? null;
-  const load = () => queryClient.invalidateQueries({ queryKey: queryKeys.adminProducts });
+  const load = () => queryClient.invalidateQueries({ queryKey: queryKeys.admin.products });
 
   const saveMutation = useMutation({
     mutationFn: ({ id, payload }: { id?: string; payload: ProductPayload }) =>
@@ -112,13 +99,13 @@ export default function AdminProductsPage() {
     mutationFn: (p: Product) => api(`/products/${p._id}`, { method: 'DELETE' }),
     // Optimistic: the row disappears at once and comes back if the delete fails.
     onMutate: async p => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.adminProducts });
-      const previous = queryClient.getQueryData<Product[]>(queryKeys.adminProducts);
-      queryClient.setQueryData<Product[]>(queryKeys.adminProducts, list => list?.filter(x => x._id !== p._id));
+      await queryClient.cancelQueries({ queryKey: queryKeys.admin.products });
+      const previous = queryClient.getQueryData<Product[]>(queryKeys.admin.products);
+      queryClient.setQueryData<Product[]>(queryKeys.admin.products, list => list?.filter(x => x._id !== p._id));
       return { previous };
     },
     onError: (e, _, ctx) => {
-      if (ctx?.previous) queryClient.setQueryData(queryKeys.adminProducts, ctx.previous);
+      if (ctx?.previous) queryClient.setQueryData(queryKeys.admin.products, ctx.previous);
       toast.error(errorMessage(e));
     },
     onSuccess: (_, p) => toast.success(`${p.title} deleted`),

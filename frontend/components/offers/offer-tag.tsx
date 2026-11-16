@@ -1,10 +1,10 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { AddSetButton } from '@/components/offers/add-set-button';
-import { fmtINR } from '@/lib/api';
+import { ReceiptLine } from '@/components/receipt';
 import { cn } from '@/lib/utils';
-import { fmtDay } from '@/lib/words';
-import { FREE_SHIPPING_THRESHOLD, type CustomerSegment, type Offer, type OfferExample } from '@storefront/contracts';
+import { formatINR, FREE_SHIPPING_THRESHOLD, type CustomerSegment, type Offer, type OfferExample } from '@storefront/contracts';
+import { fmtDay } from '@/lib/format';
 
 /*
  * An advertised offer as the shop's paper: the pieces' photographs pinned to a receipt whose every
@@ -19,39 +19,27 @@ const PRICED_FOR: Record<CustomerSegment, string> = {
   firstOrder: 'Priced for a first order.',
 };
 
-function Line({ label, note, value, className }: { label: React.ReactNode; note?: string; value: string; className?: string }) {
-  return (
-    <div className={cn('flex items-baseline justify-between gap-6', className)}>
-      <span className="min-w-0">
-        {label}
-        {note && <span className="block text-sm text-muted-foreground">{note}</span>}
-      </span>
-      <span className="shrink-0">{value}</span>
-    </div>
-  );
-}
-
 /** The worked example as till lines: each piece at list price, the offer's line, the total and the saving. */
-export function ExampleReceipt({ offer, example, compact = false }: { offer: Offer; example: OfferExample; compact?: boolean }) {
+function ExampleReceipt({ offer, example, compact = false }: { offer: Offer; example: OfferExample; compact?: boolean }) {
   return (
     <div className="text-base">
       <ul className="space-y-2.5">
         {example.lines.map(l => (
           <li key={`${l.productId}:${l.size}`}>
-            <Line
+            <ReceiptLine
               label={
                 <Link href={`/products/${l.slug}`} className="underline-offset-4 hover:underline">
                   {l.title}
                 </Link>
               }
-              note={`Size ${l.size}${l.qty > 1 ? `, ${l.qty} × ${fmtINR(l.price)}` : ''}`}
-              value={fmtINR(l.price * l.qty)}
+              note={`Size ${l.size}${l.qty > 1 ? `, ${l.qty} × ${formatINR(l.price)}` : ''}`}
+              value={formatINR(l.price * l.qty)}
             />
           </li>
         ))}
       </ul>
       <div className="mt-6 space-y-1.5">
-        <Line label={<span className="font-semibold">{offer.name}</span>} value={`−${fmtINR(example.offerSaving)}`} />
+        <ReceiptLine label={<span className="font-semibold">{offer.name}</span>} value={`−${formatINR(example.offerSaving)}`} />
         {example.alsoApplied.length > 0 && (
           <p className="text-sm text-muted-foreground">The bag also applies {example.alsoApplied.join(' and ')} to these pieces.</p>
         )}
@@ -61,26 +49,26 @@ export function ExampleReceipt({ offer, example, compact = false }: { offer: Off
         <span className="text-right">
           <span className="block text-base text-muted-foreground line-through">
             <span className="sr-only">Usually </span>
-            {fmtINR(example.listTotal)}
+            {formatINR(example.listTotal)}
           </span>
           <span
             data-testid={`offer-total-${offer.id}`}
             className={cn('font-extrabold', compact ? 'text-3xl tracking-[-0.03em]' : 'text-display-md')}
           >
-            {fmtINR(example.total)}
+            {formatINR(example.total)}
           </span>
         </span>
       </div>
       <p className="mt-3 text-right text-xl font-bold">
         You save{' '}
         <span data-testid={`offer-saving-${offer.id}`} className="highlight px-1">
-          {fmtINR(example.saving)}
+          {formatINR(example.saving)}
         </span>
       </p>
       <p className="mt-4 text-sm text-muted-foreground">
         {example.shipping === 0
           ? 'Delivery is free.'
-          : `Plus ${fmtINR(example.shipping)} delivery; free over ${fmtINR(FREE_SHIPPING_THRESHOLD)}.`}
+          : `Plus ${formatINR(example.shipping)} delivery; free over ${formatINR(FREE_SHIPPING_THRESHOLD)}.`}
         {example.pricedFor ? ` ${PRICED_FOR[example.pricedFor]}` : ''}
       </p>
     </div>
@@ -90,7 +78,7 @@ export function ExampleReceipt({ offer, example, compact = false }: { offer: Off
 type Photo = { key: string; slug: string; title: string; image?: string };
 
 /** The pieces' photographs; each one opens its product page. */
-export function OfferPhotos({ photos, sizes, className }: { photos: Photo[]; sizes: string; className?: string }) {
+function OfferPhotos({ photos, sizes, className }: { photos: Photo[]; sizes: string; className?: string }) {
   const shown = photos.filter(p => p.image).slice(0, 4);
   if (!shown.length) return null;
   // One photograph fills the column; two stand side by side; a third leads across the top; four make a square.
@@ -127,7 +115,7 @@ export function OfferPhotos({ photos, sizes, className }: { photos: Photo[]; siz
   );
 }
 
-export function offerPhotos(offer: Offer): Photo[] {
+function offerPhotos(offer: Offer): Photo[] {
   const source = offer.example ? offer.example.lines : offer.pieces;
   const seen = new Set<string>();
   return source
@@ -136,7 +124,7 @@ export function offerPhotos(offer: Offer): Photo[] {
 }
 
 /** When it stops, the code to type, and the conditions, in that order. */
-export function OfferFacts({ offer }: { offer: Offer }) {
+function OfferFacts({ offer }: { offer: Offer }) {
   const facts = [...offer.terms, ...(offer.endsAt ? [`Ends ${fmtDay(offer.endsAt)}`] : [])];
   return (
     <>
@@ -186,7 +174,7 @@ export function OfferTag({
           <ul className="mt-6 space-y-2.5 text-base" aria-label="Spend thresholds">
             {offer.tiers.map(t => (
               <li key={t.minSubtotal}>
-                <Line label={`Spend ${fmtINR(t.minSubtotal)} or more`} value={t.reward} />
+                <ReceiptLine label={`Spend ${formatINR(t.minSubtotal)} or more`} value={t.reward} />
               </li>
             ))}
           </ul>

@@ -15,23 +15,14 @@
  */
 
 import { ArrowLeft, ChevronRight, Wrench } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import {
-  BlockError,
-  Empty,
-  fmtCount,
-  fmtWhen,
-  Initial,
-  KpiStrip,
-  LoadingRows,
-  PageHeader,
-  Panel,
-  Pill,
-  plural,
-} from '@/components/admin/ledger';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { BlockError, Empty, Initial, KpiStrip, LoadingRows, PageHeader, Panel, Pill } from '@/components/admin/ledger';
 import { api } from '@/lib/api';
+import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { capitalise } from '@storefront/contracts';
+import { fmtCompact, fmtCount, fmtDay, fmtWhen, plural } from '@/lib/format';
 
 interface ConvoMsg {
   role: 'user' | 'assistant' | 'tool';
@@ -70,7 +61,6 @@ interface Convo {
 }
 
 const usd = (n: number) => (n === 0 ? '$0.00' : n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
-const compact = (n: number) => new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 const who = (c: Pick<Convo, 'userName' | 'userEmail'>) => c.userName || c.userEmail || 'Guest visitor';
 
 function ToolLine({ m }: { m: ConvoMsg }) {
@@ -107,7 +97,7 @@ function UsageStrip({ usage }: { usage: UsageSummary }) {
       <KpiStrip
         items={[
           { label: `Spend, last ${usage.days} days`, value: usd(totals.costUsd), sub: plural(totals.messages, 'reply', 'replies') },
-          { label: 'Tokens in / out', value: `${compact(totals.inputTokens)} / ${compact(totals.outputTokens)}` },
+          { label: 'Tokens in / out', value: `${fmtCompact(totals.inputTokens)} / ${fmtCompact(totals.outputTokens)}` },
           { label: 'Model calls', value: fmtCount(totals.llmCalls) },
           { label: 'Average per reply', value: totals.messages ? usd(totals.costUsd / totals.messages) : '—' },
         ]}
@@ -117,30 +107,13 @@ function UsageStrip({ usage }: { usage: UsageSummary }) {
 }
 
 export default function AdminChatsPage() {
-  const [convos, setConvos] = useState<Convo[] | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [detailOnPhone, setDetailOnPhone] = useState(false);
-  const [error, setError] = useState('');
-  const [usage, setUsage] = useState<UsageSummary | null>(null);
-  const [usageFailed, setUsageFailed] = useState(false);
-
-  const loadUsage = useCallback(() => {
-    setUsageFailed(false);
-    api<UsageSummary>('/admin/agent/usage')
-      .then(setUsage)
-      .catch(() => setUsageFailed(true));
-  }, []);
-  const loadConvos = useCallback(() => {
-    setError('');
-    api<Convo[]>('/admin/conversations')
-      .then(d => {
-        setConvos(d);
-        if (d.length) setSelected(s => s ?? d[0]._id);
-      })
-      .catch(e => setError((e as Error).message));
-  }, []);
-  useEffect(loadUsage, [loadUsage]);
-  useEffect(loadConvos, [loadConvos]);
+  const usageQuery = useQuery({ queryKey: queryKeys.admin.chatUsage, queryFn: () => api<UsageSummary>('/admin/agent/usage') });
+  const convosQuery = useQuery({ queryKey: queryKeys.admin.chats, queryFn: () => api<Convo[]>('/admin/conversations') });
+  const usage = usageQuery.data ?? null;
+  const convos = convosQuery.data ?? null;
+  const selected = picked ?? convos?.[0]?._id ?? null;
 
   const active = convos?.find(c => c._id === selected);
   const costOf = (id: string) => usage?.conversations.find(c => c.conversationId === id);
@@ -163,9 +136,9 @@ export default function AdminChatsPage() {
       <PageHeader title="Agent chats" finding={finding} />
 
       <div className="mt-6">
-        {usageFailed ? (
+        {usageQuery.isError ? (
           <Panel>
-            <BlockError what="model spend" onRetry={loadUsage} />
+            <BlockError what="model spend" onRetry={() => void usageQuery.refetch()} />
           </Panel>
         ) : usage ? (
           <UsageStrip usage={usage} />
@@ -174,9 +147,9 @@ export default function AdminChatsPage() {
         )}
       </div>
 
-      {error ? (
+      {convosQuery.isError ? (
         <Panel className="mt-4">
-          <BlockError what="conversations" onRetry={loadConvos} />
+          <BlockError what="conversations" onRetry={() => void convosQuery.refetch()} />
         </Panel>
       ) : !convos ? (
         <div className="mt-4 border border-border bg-card p-5">
@@ -200,7 +173,7 @@ export default function AdminChatsPage() {
                       data-testid="chat-list-item"
                       aria-current={current ? 'true' : undefined}
                       onClick={() => {
-                        setSelected(c._id);
+                        setPicked(c._id);
                         setDetailOnPhone(true);
                       }}
                       className={cn(
@@ -249,7 +222,7 @@ export default function AdminChatsPage() {
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {plural(active.toolCallCount, 'tool call')}
-                    {activeCost && ` · ${compact(activeCost.inputTokens + activeCost.outputTokens)} tokens · ${usd(activeCost.costUsd)}`}
+                    {activeCost && ` · ${fmtCompact(activeCost.inputTokens + activeCost.outputTokens)} tokens · ${usd(activeCost.costUsd)}`}
                   </p>
                 </header>
                 <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
@@ -319,11 +292,9 @@ export default function AdminChatsPage() {
                 <tbody>
                   {recent.map(d => (
                     <tr key={d.date} className="border-t border-border/70">
-                      <td className="py-2">
-                        {new Date(`${d.date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                      </td>
+                      <td className="py-2">{fmtDay(d.date)}</td>
                       <td className="py-2 text-right">{fmtCount(d.messages)}</td>
-                      <td className="py-2 text-right text-muted-foreground">{compact(d.inputTokens + d.outputTokens)}</td>
+                      <td className="py-2 text-right text-muted-foreground">{fmtCompact(d.inputTokens + d.outputTokens)}</td>
                       <td className="py-2 text-right font-medium">{usd(d.costUsd)}</td>
                     </tr>
                   ))}
@@ -347,14 +318,14 @@ export default function AdminChatsPage() {
                         className="min-w-0 truncate text-left underline decoration-border underline-offset-4 hover:decoration-foreground disabled:no-underline"
                         disabled={!convo}
                         onClick={() => {
-                          setSelected(c.conversationId);
+                          setPicked(c.conversationId);
                           setDetailOnPhone(true);
                         }}
                       >
                         {convo ? who(convo) : 'An older conversation'}
                       </button>
                       <span className="flex-none tabular-nums">
-                        <span className="text-xs text-muted-foreground">{compact(c.inputTokens + c.outputTokens)} tokens · </span>
+                        <span className="text-xs text-muted-foreground">{fmtCompact(c.inputTokens + c.outputTokens)} tokens · </span>
                         <span className="font-medium">{usd(c.costUsd)}</span>
                       </span>
                     </li>

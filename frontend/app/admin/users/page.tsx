@@ -12,15 +12,17 @@
  * role's permissions written as what they let a person do.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { toast } from 'sonner';
-import { BlockError, Empty, fmtCount, Initial, LoadingRows, PageHeader, plural } from '@/components/admin/ledger';
+import { BlockError, Empty, Initial, LoadingRows, PageHeader } from '@/components/admin/ledger';
 import { useAuth } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { api, fmtDate } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
+import { queryKeys } from '@/lib/query';
 import {
   capitalise,
   permissionsFor,
@@ -33,6 +35,7 @@ import {
   type Role,
   type StaffRole,
 } from '@storefront/contracts';
+import { fmtCount, fmtDate, plural } from '@/lib/format';
 
 const ALL = 'all';
 
@@ -60,52 +63,43 @@ const canSentence = (role: Role) => {
 
 export default function AdminUsersPage() {
   const { user: me } = useAuth();
-  const [data, setData] = useState<AdminUserPage | null>(null);
-  const [failed, setFailed] = useState(false);
+  const queryClient = useQueryClient();
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [role, setRole] = useState<Role | typeof ALL>(ALL);
   const [page, setPage] = useState(1);
-  const [saving, setSaving] = useState<string | null>(null);
-  const [staff, setStaff] = useState<Record<StaffRole, number> | null>(null);
 
-  const load = useCallback(async () => {
-    const params = new URLSearchParams({ page: String(page) });
-    if (query) params.set('q', query);
-    if (role !== ALL) params.set('role', role);
-    try {
-      setData(await api<AdminUserPage>(`/admin/users?${params}`));
-      setFailed(false);
-    } catch (e: unknown) {
-      setFailed(true);
-      toast.error((e as Error).message);
-    }
-  }, [page, query, role]);
+  const params = { page: String(page), ...(query && { q: query }), ...(role !== ALL && { role }) };
+  const users = useQuery({
+    queryKey: queryKeys.admin.users(params),
+    queryFn: () => api<AdminUserPage>(`/admin/users?${new URLSearchParams(params)}`),
+    placeholderData: keepPreviousData,
+  });
+  const data = users.data ?? null;
 
-  const loadStaff = useCallback(() => {
-    Promise.all(STAFF_ROLES.map(r => api<AdminUserPage>(`/admin/users?role=${r}`).then(p => [r, p.total] as const)))
-      .then(rows => setStaff(Object.fromEntries(rows) as Record<StaffRole, number>))
-      .catch(() => setStaff(null));
-  }, []);
+  const staffQuery = useQuery({
+    queryKey: queryKeys.admin.staff,
+    queryFn: async () => {
+      const rows = await Promise.all(STAFF_ROLES.map(async r => [r, (await api<AdminUserPage>(`/admin/users?role=${r}`)).total] as const));
+      return Object.fromEntries(rows) as Record<StaffRole, number>;
+    },
+  });
+  const staff = staffQuery.data ?? null;
 
-  useEffect(() => {
-    load();
-  }, [load]);
-  useEffect(loadStaff, [loadStaff]);
-
-  const changeRole = async (u: AdminUser, next: Role) => {
-    if (next === u.role) return;
-    setSaving(u.id);
-    try {
-      await api(`/admin/users/${u.id}/role`, { method: 'PATCH', body: JSON.stringify({ role: next }) });
-      toast.success(`${u.email} is now ${ROLE_LABELS[next]}`);
-      await load();
-      loadStaff();
-    } catch (e: unknown) {
-      toast.error((e as Error).message);
-    } finally {
-      setSaving(null);
-    }
+  const roleChange = useMutation({
+    mutationFn: ({ u, next }: { u: AdminUser; next: Role }) =>
+      api(`/admin/users/${u.id}/role`, { method: 'PATCH', body: JSON.stringify({ role: next }) }),
+    onSuccess: (_, { u, next }) => toast.success(`${u.email} is now ${ROLE_LABELS[next]}`),
+    onError: e => toast.error(errorMessage(e)),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.usersAll }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.staff }),
+      ]),
+  });
+  const saving = roleChange.isPending ? roleChange.variables.u.id : null;
+  const changeRole = (u: AdminUser, next: Role) => {
+    if (next !== u.role) roleChange.mutate({ u, next });
   };
 
   const staffTotal = staff ? STAFF_ROLES.reduce((s, r) => s + staff[r], 0) : 0;
@@ -168,9 +162,9 @@ export default function AdminUsersPage() {
           <span>{data ? plural(data.total, 'account') : 'Loading accounts…'}</span>
           <span className="hidden sm:inline">Role changes apply at once and are written to the audit log.</span>
         </div>
-        {failed && !data ? (
+        {users.isError && !data ? (
           <div className="px-5 pb-4">
-            <BlockError what="the team" onRetry={load} />
+            <BlockError what="the team" onRetry={() => void users.refetch()} />
           </div>
         ) : data === null ? (
           <LoadingRows rows={6} className="px-5" />
@@ -193,7 +187,7 @@ export default function AdminUsersPage() {
             </TableHeader>
             <TableBody>
               {data.users.map(u => {
-                const self = me && typeof me === 'object' && me.id === u.id;
+                const self = me?.id === u.id;
                 return (
                   <TableRow key={u.id} data-testid={`user-row-${u.email}`}>
                     <TableCell className="w-full max-w-0 pl-5 sm:max-w-none">

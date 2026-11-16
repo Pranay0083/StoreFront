@@ -1,6 +1,6 @@
 'use client';
 
-import type { CartItem } from '@storefront/contracts';
+import { toCartLine, type CartItem } from '@storefront/contracts';
 import { ArrowUp, Check, Loader2, MessageSquare, Square, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -8,7 +8,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth, useCart } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { api, apiStream } from '@/lib/api';
+import { api, ApiError, apiStream, errorMessage } from '@/lib/api';
+import { local } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 
 type ActionStatus = 'pending' | 'executing' | 'completed' | 'declined' | 'failed' | 'expired';
@@ -55,12 +56,14 @@ const ACTION_LABELS: Record<AgentAction['type'], string> = {
   request_refund: 'Request refund',
 };
 
+const SESSION_KEY = 'sf_agent_session';
+/** Holds the conversation for this page load when storage is unavailable. */
+let pageSessionId: string | null = null;
+
 function getSessionId() {
-  let id = localStorage.getItem('sf_agent_session');
-  if (!id) {
-    id = `sess-${crypto.randomUUID()}`;
-    localStorage.setItem('sf_agent_session', id);
-  }
+  const id = local.get(SESSION_KEY) ?? pageSessionId ?? `sess-${crypto.randomUUID()}`;
+  pageSessionId = id;
+  local.set(SESSION_KEY, id);
   return id;
 }
 
@@ -182,6 +185,7 @@ function AgentWidgetInner() {
     if (!open || loaded) return;
     api<{ messages: Msg[] }>(`/agent/history?sessionId=${getSessionId()}`)
       .then(d => setMessages(d.messages))
+      // Without its history the conversation starts afresh; the next message still carries the session.
       .catch(() => {})
       .finally(() => setLoaded(true));
   }, [open, loaded]);
@@ -222,8 +226,7 @@ function AgentWidgetInner() {
       updateAction(done);
       if (done.status === 'completed' && done.type === 'add_to_cart' && done.result?.item) addItem(done.result.item);
     } catch (e) {
-      const err = e as { status?: number; message?: string };
-      updateAction({ ...action, status: err.status === 409 ? 'expired' : 'failed', error: err.message });
+      updateAction({ ...action, status: e instanceof ApiError && e.status === 409 ? 'expired' : 'failed', error: errorMessage(e) });
     }
   };
 
@@ -239,7 +242,7 @@ function AgentWidgetInner() {
     const body = {
       sessionId: getSessionId(),
       message,
-      context: { path: window.location.pathname, cart: items.map(i => ({ productId: i.productId, size: i.size, qty: i.qty })) },
+      context: { path: window.location.pathname, cart: items.map(toCartLine) },
     };
     const abort = new AbortController();
     abortRef.current = abort;
@@ -266,12 +269,12 @@ function AgentWidgetInner() {
       }
     } catch (e) {
       if (abort.signal.aborted) updateLast(m => ({ ...m, content: m.content || 'Stopped.', streaming: false }));
-      else updateLast(m => ({ ...m, content: (e as Error)?.message || 'Something went wrong. Please try again.', streaming: false }));
+      else updateLast(m => ({ ...m, content: errorMessage(e, 'Something went wrong. Please try again.'), streaming: false }));
     } finally {
       updateLast(m => ({ ...m, streaming: false }));
       abortRef.current = null;
       setLoading(false);
-      setTimeout(() => inputRef.current?.focus(), 50);
+      inputRef.current?.focus();
     }
   };
 
@@ -317,8 +320,8 @@ function AgentWidgetInner() {
             {messages.length === 0 && (
               <div data-testid="agent-empty-state">
                 <p className="text-[15px] leading-relaxed">
-                  Hi{user && typeof user === 'object' ? ` ${user.name.split(' ')[0]}` : ''}. I can find pieces, check sizes, get the best
-                  price on your bag, track an order, and answer questions about shipping, returns and payment.
+                  Hi{user ? ` ${user.name.split(' ')[0]}` : ''}. I can find pieces, check sizes, get the best price on your bag, track an
+                  order, and answer questions about shipping, returns and payment.
                 </p>
                 <div className="mt-5 space-y-2">
                   {SUGGESTIONS.map(s => (

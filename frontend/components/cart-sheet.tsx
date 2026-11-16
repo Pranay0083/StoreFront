@@ -2,16 +2,14 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { FREE_SHIPPING_THRESHOLD, lineKey, type CartItem } from '@storefront/contracts';
+import { formatINR, FREE_SHIPPING_THRESHOLD, lineKey, type CartItem } from '@storefront/contracts';
 import { BagLine } from '@/components/checkout/bag-line';
 import { PriceBreakdown } from '@/components/price-breakdown';
 import { useCart } from '@/components/providers';
+import { shippingCharged } from '@/components/receipt';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
-import { fmtINR } from '@/lib/api';
 import { usePriceQuote } from '@/lib/use-price-quote';
-
-export { StockNote } from '@/components/checkout/bag-line';
 
 const NO_ITEMS: CartItem[] = [];
 const NO_CODES: string[] = [];
@@ -24,6 +22,8 @@ export function CartSheet() {
   const { quote, loading, error, refresh } = usePriceQuote(open ? items : NO_ITEMS, NO_CODES);
   const breakdown = quote?.breakdown ?? null;
   const priced = new Map((breakdown?.lines ?? []).map(l => [lineKey(l), l]));
+  // A free-delivery offer in the quote makes shipping free below the threshold too.
+  const shipsFree = breakdown ? shippingCharged(breakdown) === 0 : subtotal >= FREE_SHIPPING_THRESHOLD;
   const toFreeShipping = FREE_SHIPPING_THRESHOLD - subtotal;
   const close = () => setOpen(false);
 
@@ -34,10 +34,10 @@ export function CartSheet() {
           <SheetTitle className="text-2xl font-extrabold tracking-[-0.03em]">Your bag</SheetTitle>
           <SheetDescription className="mt-1 text-sm text-muted-foreground">
             {items.length === 0
-              ? `Shipping is free over ${fmtINR(FREE_SHIPPING_THRESHOLD)}.`
-              : toFreeShipping > 0
-                ? `${fmtINR(toFreeShipping)} more and shipping is free.`
-                : 'Shipping is free on this order.'}
+              ? `Shipping is free over ${formatINR(FREE_SHIPPING_THRESHOLD)}.`
+              : shipsFree
+                ? 'Shipping is free on this order.'
+                : `${formatINR(toFreeShipping)} more and shipping is free.`}
           </SheetDescription>
         </div>
 

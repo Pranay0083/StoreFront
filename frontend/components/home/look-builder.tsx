@@ -5,11 +5,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useCart } from '@/components/providers';
+import { ReceiptLine, shippingCharged } from '@/components/receipt';
 import { Button } from '@/components/ui/button';
-import { fmtINR } from '@/lib/api';
 import { usePriceQuote } from '@/lib/use-price-quote';
 import { cn } from '@/lib/utils';
 import type { CartLine, PriceBreakdown, PriceQuote } from '@storefront/contracts';
+import { formatINR } from '@storefront/contracts';
 
 export interface LookPiece {
   id: string;
@@ -94,7 +95,7 @@ export function LookBuilder({
                     </span>
                   </span>
                   <span className="mt-2.5 block text-[15px] font-semibold leading-snug">{p.title}</span>
-                  <span className="block text-[15px] text-primary-foreground/75">{fmtINR(p.price)}</span>
+                  <span className="block text-[15px] text-primary-foreground/75">{formatINR(p.price)}</span>
                 </button>
               </li>
             );
@@ -123,18 +124,6 @@ export function LookBuilder({
   );
 }
 
-function Line({ label, note, value, className }: { label: React.ReactNode; note?: string; value: string; className?: string }) {
-  return (
-    <div className={cn('flex items-baseline justify-between gap-6', className)}>
-      <span>
-        {label}
-        {note && <span className="block text-sm text-muted-foreground">{note}</span>}
-      </span>
-      <span className="shrink-0">{value}</span>
-    </div>
-  );
-}
-
 function Receipt({
   count,
   breakdown,
@@ -152,7 +141,11 @@ function Receipt({
 }) {
   // A new set of lines prints in again; the same lines re-quoted stay put.
   const printKey = breakdown ? `${breakdown.lines.map(l => l.productId).join()}:${breakdown.total}` : 'empty';
-  const shipping = breakdown ? breakdown.shipping - breakdown.shippingDiscount : 0;
+  const shipping = breakdown ? shippingCharged(breakdown) : 0;
+  // Pieces print at list price and every offer the optimizer applied below them, so the column adds
+  // up to the total; a free-delivery offer is named on the shipping line instead.
+  const offers = breakdown?.applied.filter(a => a.stage !== 'shipping') ?? [];
+  const delivery = breakdown?.applied.filter(a => a.stage === 'shipping') ?? [];
 
   return (
     <div
@@ -180,35 +173,42 @@ function Receipt({
           <ul className="space-y-2.5">
             {breakdown.lines.map((l, i) => (
               <li key={l.productId} className="animate-print" style={{ animationDelay: `${i * 40}ms` }}>
-                <Line label={l.title} note={`Size ${sizes.get(l.productId) ?? l.size}`} value={fmtINR(l.lineSubtotal)} />
+                <ReceiptLine label={l.title} note={`Size ${sizes.get(l.productId) ?? l.size}`} value={formatINR(l.unitPrice * l.qty)} />
               </li>
             ))}
           </ul>
 
-          {breakdown.applied.length > 0 && (
+          {offers.length > 0 && (
             <ul className="mt-7 space-y-2.5" aria-label="Offers the optimizer applied">
-              {breakdown.applied.map((a, i) => (
+              {offers.map((a, i) => (
                 <li key={a.promotionId} className="animate-print" style={{ animationDelay: `${(breakdown.lines.length + i) * 40}ms` }}>
-                  <Line label={<span className="font-semibold">{a.name}</span>} note={a.description} value={`−${fmtINR(a.amount)}`} />
+                  <ReceiptLine
+                    label={<span className="font-semibold">{a.name}</span>}
+                    note={a.description}
+                    value={`−${formatINR(a.amount)}`}
+                  />
                 </li>
               ))}
             </ul>
           )}
 
           <div className="mt-7 space-y-1.5">
-            {breakdown.markdownTotal > 0 && <Line label="Sale prices" value={`−${fmtINR(breakdown.markdownTotal)}`} />}
-            <Line label="Shipping" value={shipping === 0 ? 'Free' : fmtINR(shipping)} />
+            <ReceiptLine
+              label="Shipping"
+              note={delivery.map(a => a.name).join(', ') || undefined}
+              value={shipping === 0 ? 'Free' : formatINR(shipping)}
+            />
           </div>
 
           <div className="mt-6 flex items-end justify-between gap-6">
             <span className="text-lg font-semibold">Total</span>
             <span data-testid="look-total" className="text-display-md font-extrabold">
-              {fmtINR(breakdown.total)}
+              {formatINR(breakdown.total)}
             </span>
           </div>
           {breakdown.totalSavings > 0 && (
             <p className="mt-3 text-right text-xl font-bold">
-              You save <span className="highlight px-1">{fmtINR(breakdown.totalSavings)}</span>
+              You save <span className="highlight px-1">{formatINR(breakdown.totalSavings)}</span>
             </p>
           )}
         </div>

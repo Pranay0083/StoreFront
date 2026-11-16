@@ -1,5 +1,3 @@
-import { STORE_TIME_ZONE } from '@storefront/contracts';
-
 const ONES = [
   'zero',
   'one',
@@ -30,7 +28,3 @@ export function inWords(n: number): string {
   if (n < 20) return ONES[n];
   return TENS[Math.floor(n / 10)] + (n % 10 ? `-${ONES[n % 10]}` : '');
 }
-
-/** "5 Nov", in the store's time zone. */
-export const fmtDay = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: STORE_TIME_ZONE });

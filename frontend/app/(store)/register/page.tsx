@@ -26,7 +26,7 @@ function RegisterContent() {
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user && typeof user === 'object') router.replace(next);
+    if (user) router.replace(next);
   }, [user, router, next]);
 
   const submit = async (e: React.FormEvent) => {

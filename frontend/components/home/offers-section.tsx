@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import { OfferTag } from '@/components/offers/offer-tag';
 import { Reveal } from '@/components/reveal';
-import { fmtINR } from '@/lib/api';
 import type { Offer } from '@storefront/contracts';
+import { formatINR } from '@storefront/contracts';
 
 /** The offer worth leading with: the set that saves the most, else any offer with a priced example. */
-export function leadOffer(offers: readonly Offer[]): Offer | undefined {
+function leadOffer(offers: readonly Offer[]): Offer | undefined {
   const bySaving = (a: Offer, b: Offer) => (b.example?.offerSaving ?? 0) - (a.example?.offerSaving ?? 0);
   const priced = offers.filter(o => o.example).sort(bySaving);
   return priced.find(o => o.kind === 'set') ?? priced[0];
@@ -30,7 +30,7 @@ function OfferLines({ offers, title }: { offers: Offer[]; title: string }) {
               </span>
               {o.example ? (
                 <span className="shrink-0">
-                  save <span className="highlight px-1">{fmtINR(o.example.offerSaving)}</span>
+                  save <span className="highlight px-1">{formatINR(o.example.offerSaving)}</span>
                 </span>
               ) : null}
             </Link>

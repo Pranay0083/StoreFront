@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CartLine, PriceQuote } from '@storefront/contracts';
+import { toCartLine, type CartLine, type PriceQuote } from '@storefront/contracts';
 import { api, ApiError } from '@/lib/api';
 
 const DEBOUNCE_MS = 300;
@@ -19,10 +19,7 @@ interface State {
 export function usePriceQuote(lines: readonly CartLine[], codes: readonly string[]) {
   const [state, setState] = useState<State>({ quote: null, loading: false, error: null });
   const seq = useRef(0);
-  const body = useMemo(
-    () => JSON.stringify({ items: lines.map(({ productId, size, qty }) => ({ productId, size, qty })), codes: [...codes] }),
-    [lines, codes],
-  );
+  const body = useMemo(() => JSON.stringify({ items: lines.map(toCartLine), codes: [...codes] }), [lines, codes]);
 
   const fetchQuote = useCallback(async (payload: string) => {
     const id = ++seq.current;

@@ -3,23 +3,21 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { AdminShell, linkFor, Mark } from '@/components/admin/shell';
-import { LoadingBar } from '@/components/admin/ledger';
+import { BlockError, LoadingBar } from '@/components/admin/ledger';
 import { useAuth } from '@/components/providers';
-import { isStaff, ROLE_LABELS, type User } from '@storefront/contracts';
-
-const isStaffUser = (user: User | null | false): user is User => !!user && typeof user === 'object' && isStaff(user.role);
+import { isStaff, ROLE_LABELS } from '@storefront/contracts';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { user, logout } = useAuth();
+  const { status, user, can, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
   useEffect(() => {
-    if (user === false) router.replace('/login?next=/admin');
-    else if (user && typeof user === 'object' && !isStaff(user.role)) router.replace('/');
-  }, [user, router]);
+    if (status === 'guest') router.replace('/login?next=/admin');
+    else if (user && !isStaff(user.role)) router.replace('/');
+  }, [status, user, router]);
 
-  if (!isStaffUser(user)) {
+  if (!user || !isStaff(user.role)) {
     // The shell's frame while the session loads: the mark, the sidebar's place and a title bar.
     return (
       <div data-surface="ledger" className="min-h-screen bg-background">
@@ -28,15 +26,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <LoadingBar className="h-4 w-36" />
         </div>
         <div className="px-4 sm:px-6 min-[1100px]:ml-[232px] min-[1100px]:px-8">
-          <LoadingBar className="h-7 w-48" />
-          <LoadingBar className="mt-6 h-64 w-full" />
+          {status === 'unavailable' ? (
+            <BlockError what="your session" onRetry={() => window.location.reload()} />
+          ) : (
+            <>
+              <LoadingBar className="h-7 w-48" />
+              <LoadingBar className="mt-6 h-64 w-full" />
+            </>
+          )}
         </div>
       </div>
     );
   }
 
   const current = linkFor(pathname);
-  const forbidden = current && !user.permissions.includes(current.permission);
+  const forbidden = current && !can(current.permission);
 
   return (
     <AdminShell

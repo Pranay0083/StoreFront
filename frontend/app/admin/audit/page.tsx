@@ -13,15 +13,18 @@
  * else happened to this order?".
  */
 
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { ChevronDown, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import { BlockError, Empty, fmtAge, fmtWhen, Initial, LoadingRows, PageHeader, Pill, plural } from '@/components/admin/ledger';
+import { useState } from 'react';
+import { BlockError, Empty, Initial, LoadingRows, PageHeader, Pill } from '@/components/admin/ledger';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api } from '@/lib/api';
+import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { ROLE_LABELS, type AuditLogEntry, type AuditLogPage } from '@storefront/contracts';
+import { fmtAge, fmtWhen, plural } from '@/lib/format';
 
 const short = (id: string) => (id.length > 10 ? `${id.slice(0, 8)}…` : id);
 
@@ -61,38 +64,25 @@ function describe(e: AuditLogEntry): string {
 }
 
 export default function AdminAuditPage() {
-  const [entries, setEntries] = useState<AuditLogEntry[] | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
   const [target, setTarget] = useState('');
   const [applied, setApplied] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
 
-  const load = useCallback(async (filter: string, before?: string) => {
-    setLoading(true);
-    try {
+  const log = useInfiniteQuery({
+    queryKey: queryKeys.admin.audit(applied),
+    queryFn: ({ pageParam }) => {
       const params = new URLSearchParams({ limit: '25' });
-      if (filter) params.set('target', filter);
-      if (before) params.set('before', before);
-      const page = await api<AuditLogPage>(`/admin/audit-log?${params}`);
-      setEntries(prev => (before && prev ? [...prev, ...page.entries] : page.entries));
-      setCursor(page.nextCursor);
-      setError('');
-    } catch (e: unknown) {
-      setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    load(applied);
-  }, [applied, load]);
+      if (applied) params.set('target', applied);
+      if (pageParam) params.set('before', pageParam);
+      return api<AuditLogPage>(`/admin/audit-log?${params}`);
+    },
+    initialPageParam: '',
+    getNextPageParam: last => last.nextCursor ?? undefined,
+  });
+  const entries: AuditLogEntry[] | null = log.data?.pages.flatMap(p => p.entries) ?? null;
 
   const filterTo = (id: string) => {
     setTarget(id);
-    setEntries(null);
     setApplied(id);
   };
 
@@ -120,7 +110,6 @@ export default function AdminAuditPage() {
             className="flex gap-2"
             onSubmit={e => {
               e.preventDefault();
-              setEntries(null);
               setApplied(target.trim());
             }}
           >
@@ -157,9 +146,9 @@ export default function AdminAuditPage() {
             Showing changes to <span className="font-medium text-foreground">{applied}</span>
           </p>
         )}
-        {error && !entries ? (
+        {log.isError && !entries ? (
           <div className="px-5 py-4">
-            <BlockError what="the audit log" onRetry={() => load(applied)} />
+            <BlockError what="the audit log" onRetry={() => void log.refetch()} />
           </div>
         ) : entries === null ? (
           <LoadingRows rows={6} className="px-5" />
@@ -261,15 +250,21 @@ export default function AdminAuditPage() {
           </Table>
         )}
 
-        {cursor && entries && (
+        {log.hasNextPage && entries && (
           <div className="flex justify-center border-t border-border px-5 py-3">
-            <Button variant="outline" size="sm" disabled={loading} onClick={() => load(applied, cursor)} data-testid="audit-load-more">
-              {loading ? 'Loading…' : 'Load older changes'}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={log.isFetchingNextPage}
+              onClick={() => void log.fetchNextPage()}
+              data-testid="audit-load-more"
+            >
+              {log.isFetchingNextPage ? 'Loading…' : 'Load older changes'}
             </Button>
           </div>
         )}
       </section>
-      {error && entries && <BlockError what="older changes" onRetry={() => cursor && load(applied, cursor)} className="mt-2" />}
+      {log.isFetchNextPageError && <BlockError what="older changes" onRetry={() => void log.fetchNextPage()} className="mt-2" />}
     </div>
   );
 }

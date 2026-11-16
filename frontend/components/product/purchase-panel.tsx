@@ -6,9 +6,8 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { useCart } from '@/components/providers';
 import { Button } from '@/components/ui/button';
-import { fmtINR } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { MAX_LINE_QTY, policyPath, type Product } from '@storefront/contracts';
+import { formatINR, MAX_LINE_QTY, policyPath, type Product } from '@storefront/contracts';
 
 const press = 'transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97]';
 
@@ -114,7 +113,7 @@ export function PurchasePanel({ product }: { product: Product }) {
           onClick={handleAdd}
         >
           <span>Add to bag</span>
-          <span className="hidden min-[440px]:inline">{fmtINR(product.price * qty)}</span>
+          <span className="hidden min-[440px]:inline">{formatINR(product.price * qty)}</span>
         </Button>
       </div>
     </>

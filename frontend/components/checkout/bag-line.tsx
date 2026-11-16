@@ -6,8 +6,8 @@ import type { CartItem, PriceBreakdown, PricedLine } from '@storefront/contracts
 import { QtyStepper } from '@/components/checkout/qty-stepper';
 import { LinePrice } from '@/components/price-breakdown';
 import { useCart } from '@/components/providers';
-import { fmtINR } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { formatINR } from '@storefront/contracts';
 
 export interface BagLineTestIds {
   root?: string;
@@ -19,7 +19,7 @@ export interface BagLineTestIds {
 }
 
 /** Stock trouble on a line, said plainly beside it. */
-export function StockNote({ item }: { item: Pick<CartItem, 'qty' | 'stock' | 'available'> }) {
+function StockNote({ item }: { item: Pick<CartItem, 'qty' | 'stock' | 'available'> }) {
   if (item.stock === undefined || item.available !== false) return null;
   return (
     <p className="mt-1 text-sm font-medium text-destructive">
@@ -75,7 +75,7 @@ export function BagLine({
             </Link>
             <p className="mt-0.5 text-sm text-muted-foreground">
               Size {item.size}
-              {item.qty > 1 && <span>, {fmtINR(item.price)} each</span>}
+              {item.qty > 1 && <span>, {formatINR(item.price)} each</span>}
             </p>
             <StockNote item={item} />
           </div>

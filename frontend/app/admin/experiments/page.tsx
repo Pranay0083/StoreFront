@@ -14,21 +14,18 @@
  * conversion rate in the data hue.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
   BlockError,
   Dash,
   Empty,
   FieldLabel,
-  fmtCount,
-  fmtMoney,
-  fmtWhen,
   LoadingRows,
   PageHeader,
   Panel,
   Pill,
-  plural,
   Toggle,
   type PillTone,
 } from '@/components/admin/ledger';
@@ -36,7 +33,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
+import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import {
   AUDIENCE_SEGMENTS,
@@ -48,6 +46,7 @@ import {
   type ExperimentStatus,
   type FeatureFlag,
 } from '@storefront/contracts';
+import { fmtCount, fmtMoney, fmtPct, fmtSignedPct, fmtWhen, formatIssues, plural } from '@/lib/format';
 
 const NEXT_STATUS: Record<ExperimentStatus, Array<{ to: ExperimentStatus; label: string }>> = {
   draft: [{ to: 'running', label: 'Start' }],
@@ -62,15 +61,13 @@ const NEXT_STATUS: Record<ExperimentStatus, Array<{ to: ExperimentStatus; label:
   completed: [],
 };
 
-const STATUS_LABEL: Record<ExperimentStatus, string> = { draft: 'Draft', running: 'Running', paused: 'Paused', completed: 'Completed' };
-const STATUS_TONE: Record<ExperimentStatus, PillTone> = { draft: 'neutral', running: 'positive', paused: 'warning', completed: 'neutral' };
+const STATUS: Record<ExperimentStatus, { label: string; tone: PillTone }> = {
+  draft: { label: 'Draft', tone: 'neutral' },
+  running: { label: 'Running', tone: 'positive' },
+  paused: { label: 'Paused', tone: 'warning' },
+  completed: { label: 'Completed', tone: 'neutral' },
+};
 const SEGMENT_LABEL: Record<AudienceSegment, string> = { guest: 'Guests', signedIn: 'Signed in', staff: 'Staff' };
-
-const pct = (n: number) => `${(n * 100).toFixed(2)}%`;
-const signedPct = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n * 100).toFixed(1)}%`;
-
-const issues = (error: { issues: Array<{ path: (string | number)[]; message: string }> }) =>
-  error.issues.map(i => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ');
 
 /** Visitors in the smallest variant against the minimum, both ends labelled; the fill is the true ratio. */
 function SampleTrack({ results, min }: { results: ExperimentResults; min: number }) {
@@ -125,7 +122,7 @@ function ResultsTable({ experiment, results }: { experiment: Experiment; results
                       />
                     )}
                   </span>
-                  <span className="w-14 tabular-nums">{pct(v.conversionRate)}</span>
+                  <span className="w-14 tabular-nums">{fmtPct(v.conversionRate, 2)}</span>
                 </span>
               </TableCell>
               <TableCell className="hidden pr-0 text-right tabular-nums sm:table-cell">{fmtMoney(v.revenuePerVisitor)}</TableCell>
@@ -137,7 +134,7 @@ function ResultsTable({ experiment, results }: { experiment: Experiment; results
         <p key={c.variant} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <span>
             {c.variant} against {c.control}: lift{' '}
-            <span className="font-medium">{c.relativeLift === null ? '—' : signedPct(c.relativeLift)}</span>
+            <span className="font-medium">{c.relativeLift === null ? '—' : fmtSignedPct(c.relativeLift)}</span>
             <span className="text-muted-foreground">
               {' '}
               · z {c.zScore === null ? '—' : c.zScore.toFixed(2)} · p {c.pValue === null ? '—' : c.pValue.toFixed(4)}
@@ -158,24 +155,18 @@ function ResultsTable({ experiment, results }: { experiment: Experiment; results
 }
 
 function FlagsSection() {
-  const [flags, setFlags] = useState<FeatureFlag[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const queryClient = useQueryClient();
+  const flagsQuery = useQuery({ queryKey: queryKeys.admin.flags, queryFn: () => api<FeatureFlag[]>('/admin/flags') });
+  const flags = flagsQuery.data ?? null;
   const [draft, setDraft] = useState({ key: '', description: '', rolloutPercent: '100', segments: [] as AudienceSegment[] });
-
-  const load = useCallback(() => {
-    setFailed(false);
-    api<FeatureFlag[]>('/admin/flags')
-      .then(setFlags)
-      .catch(() => setFailed(true));
-  }, []);
-  useEffect(load, [load]);
+  const load = () => queryClient.invalidateQueries({ queryKey: queryKeys.admin.flags });
 
   const update = async (flag: FeatureFlag, patch: Partial<FeatureFlag>) => {
     try {
       await api(`/admin/flags/${flag.key}`, { method: 'PUT', body: JSON.stringify(patch) });
-      load();
+      void load();
     } catch (e) {
-      toast.error((e as Error).message);
+      toast.error(errorMessage(e));
     }
   };
 
@@ -188,14 +179,14 @@ function FlagsSection() {
       rolloutPercent: Number(draft.rolloutPercent),
       audience: draft.segments.length ? { segments: draft.segments } : {},
     });
-    if (!parsed.success) return toast.error(issues(parsed.error));
+    if (!parsed.success) return toast.error(formatIssues(parsed.error).join('; '));
     try {
       await api('/admin/flags', { method: 'POST', body: JSON.stringify(parsed.data) });
       setDraft({ key: '', description: '', rolloutPercent: '100', segments: [] });
       toast.success(`Flag ${parsed.data.key} created (off)`);
-      load();
+      void load();
     } catch (err) {
-      toast.error((err as Error).message);
+      toast.error(errorMessage(err));
     }
   };
 
@@ -211,9 +202,9 @@ function FlagsSection() {
       <p className="px-5 text-[13px] text-muted-foreground">
         Rollouts are deterministic per visitor, so raising one only ever adds people.
       </p>
-      {failed ? (
+      {flagsQuery.isError ? (
         <div className="px-5 py-3">
-          <BlockError what="feature flags" onRetry={load} />
+          <BlockError what="feature flags" onRetry={() => void flagsQuery.refetch()} />
         </div>
       ) : flags === null ? (
         <LoadingRows rows={3} className="px-5" />
@@ -249,8 +240,8 @@ function FlagsSection() {
                       max={100}
                       defaultValue={f.rolloutPercent}
                       className="w-32 accent-foreground"
-                      onMouseUp={e => update(f, { rolloutPercent: Number((e.target as HTMLInputElement).value) })}
-                      onKeyUp={e => update(f, { rolloutPercent: Number((e.target as HTMLInputElement).value) })}
+                      onMouseUp={e => update(f, { rolloutPercent: Number(e.currentTarget.value) })}
+                      onKeyUp={e => update(f, { rolloutPercent: Number(e.currentTarget.value) })}
                       aria-label={`Rollout for ${f.key}`}
                     />
                     <span className="w-10 text-right tabular-nums">{f.rolloutPercent}%</span>
@@ -311,54 +302,52 @@ function FlagsSection() {
 }
 
 function ExperimentsSection({ onFinding }: { onFinding: (f: string | null) => void }) {
-  const [experiments, setExperiments] = useState<Experiment[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [results, setResults] = useState<Record<string, ExperimentResults | 'error'>>({});
+  const queryClient = useQueryClient();
+  const experimentsQuery = useQuery({ queryKey: queryKeys.admin.experiments, queryFn: () => api<Experiment[]>('/admin/experiments') });
+  const experiments = experimentsQuery.data ?? null;
+  const started = (experiments ?? []).filter(e => e.status !== 'draft');
+  const resultQueries = useQueries({
+    queries: started.map(e => ({
+      queryKey: queryKeys.admin.experimentResults(e.key),
+      queryFn: () => api<ExperimentResults>(`/admin/experiments/${e.key}/results`),
+    })),
+  });
+  const results: Record<string, ExperimentResults | 'error' | undefined> = Object.fromEntries(
+    started.map((e, i) => [e.key, resultQueries[i]?.isError ? 'error' : resultQueries[i]?.data]),
+  );
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState({ key: '', name: '', hypothesis: '', variants: 'control:50, treatment:50', minSample: '200' });
+  const load = () => queryClient.invalidateQueries({ queryKey: queryKeys.admin.experiments });
+  const reloadResults = (key: string) => queryClient.invalidateQueries({ queryKey: queryKeys.admin.experimentResults(key) });
 
-  const load = useCallback(() => {
-    setFailed(false);
-    api<Experiment[]>('/admin/experiments')
-      .then(list => {
-        setExperiments(list);
-        for (const e of list.filter(x => x.status !== 'draft')) {
-          api<ExperimentResults>(`/admin/experiments/${e.key}/results`)
-            .then(r => setResults(prev => ({ ...prev, [e.key]: r })))
-            .catch(() => setResults(prev => ({ ...prev, [e.key]: 'error' })));
-        }
-      })
-      .catch(() => setFailed(true));
-  }, []);
-  useEffect(load, [load]);
-
-  useEffect(() => {
-    if (!experiments) return onFinding(null);
+  const finding = (() => {
+    if (!experiments) return null;
     const running = experiments.filter(e => e.status === 'running');
-    if (!running.length) return onFinding(experiments.length ? 'No experiment is running.' : 'No experiments yet.');
+    if (!running.length) return experiments.length ? 'No experiment is running.' : 'No experiments yet.';
     const e = running[0];
     const r = results[e.key];
-    if (!r || r === 'error') return onFinding(`${e.name} is running.`);
+    if (!r || r === 'error') return `${e.name} is running.`;
     const c = r.comparisons[0];
     const smallest = Math.min(...r.variants.map(v => v.visitors));
     const lift =
-      c && c.relativeLift !== null ? `${c.variant} ${signedPct(c.relativeLift)} on conversion against ${c.control}` : 'no lift to read yet';
+      c && c.relativeLift !== null
+        ? `${c.variant} ${fmtSignedPct(c.relativeLift)} on conversion against ${c.control}`
+        : 'no lift to read yet';
     const verdict = c?.significant
       ? 'significant, ready to call'
       : smallest < e.minSamplePerVariant
         ? `not significant, ${fmtCount(e.minSamplePerVariant - smallest)} more visitors needed per variant`
         : 'not significant at the minimum sample';
-    onFinding(`${e.name}: ${lift}; ${verdict}.`);
-  }, [experiments, results, onFinding]);
+    return `${e.name}: ${lift}; ${verdict}.`;
+  })();
+  useEffect(() => onFinding(finding), [finding, onFinding]);
 
-  const transition = async (e: Experiment, to: ExperimentStatus) => {
-    try {
-      await api(`/admin/experiments/${e.key}`, { method: 'PUT', body: JSON.stringify({ status: to }) });
-      load();
-    } catch (err) {
-      toast.error((err as Error).message);
-    }
-  };
+  const transition = useMutation({
+    mutationFn: ({ e, to }: { e: Experiment; to: ExperimentStatus }) =>
+      api(`/admin/experiments/${e.key}`, { method: 'PUT', body: JSON.stringify({ status: to }) }),
+    onSuccess: (_, { e }) => Promise.all([load(), reloadResults(e.key)]),
+    onError: err => toast.error(errorMessage(err)),
+  });
 
   const create = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -374,14 +363,14 @@ function ExperimentsSection({ onFinding }: { onFinding: (f: string | null) => vo
       minSamplePerVariant: Number(draft.minSample),
       status: 'draft',
     });
-    if (!parsed.success) return toast.error(issues(parsed.error));
+    if (!parsed.success) return toast.error(formatIssues(parsed.error).join('; '));
     try {
       await api('/admin/experiments', { method: 'POST', body: JSON.stringify(parsed.data) });
       toast.success('Experiment created as a draft');
       setDraft({ key: '', name: '', hypothesis: '', variants: 'control:50, treatment:50', minSample: '200' });
-      load();
+      void load();
     } catch (err) {
-      toast.error((err as Error).message);
+      toast.error(errorMessage(err));
     }
   };
 
@@ -396,9 +385,9 @@ function ExperimentsSection({ onFinding }: { onFinding: (f: string | null) => vo
         Assignment sticks to a visitor through sign-in; only visitors who saw the tested screen count, and paid orders go to the variant
         they saw first.
       </p>
-      {failed ? (
+      {experimentsQuery.isError ? (
         <div className="px-5 py-3">
-          <BlockError what="experiments" onRetry={load} />
+          <BlockError what="experiments" onRetry={() => void experimentsQuery.refetch()} />
         </div>
       ) : experiments === null ? (
         <LoadingRows rows={3} className="px-5" />
@@ -417,7 +406,7 @@ function ExperimentsSection({ onFinding }: { onFinding: (f: string | null) => vo
                   <div className="min-w-0 max-w-2xl">
                     <p className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold">{e.name}</span>
-                      <Pill tone={STATUS_TONE[e.status]}>{STATUS_LABEL[e.status]}</Pill>
+                      <Pill tone={STATUS[e.status].tone}>{STATUS[e.status].label}</Pill>
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {e.key} · {e.variants.map(v => `${v.key} ${v.weight}%`).join(' / ')}
@@ -432,7 +421,7 @@ function ExperimentsSection({ onFinding }: { onFinding: (f: string | null) => vo
                         size="sm"
                         variant={n.to === 'completed' ? 'ghost' : 'outline'}
                         className="h-8 px-3"
-                        onClick={() => transition(e, n.to)}
+                        onClick={() => transition.mutate({ e, to: n.to })}
                       >
                         {n.label}
                       </Button>
@@ -461,7 +450,7 @@ function ExperimentsSection({ onFinding }: { onFinding: (f: string | null) => vo
                     Needs {fmtCount(e.minSamplePerVariant)} visitors per variant once started. <Dash label="No results yet" />
                   </p>
                 ) : r === 'error' ? (
-                  <BlockError what="its results" onRetry={load} className="mt-2" />
+                  <BlockError what="its results" onRetry={() => void reloadResults(e.key)} className="mt-2" />
                 ) : !r ? (
                   <LoadingRows rows={2} className="mt-2" />
                 ) : (

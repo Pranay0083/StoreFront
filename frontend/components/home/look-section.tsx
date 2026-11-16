@@ -22,29 +22,18 @@ const LOOK_SLUGS = [
 /** The look the receipt opens on; the first two make a bundle. */
 const PRESELECTED = ['oxford-cotton-shirt', 'selvedge-denim-jeans', 'suede-chelsea-boots', 'full-grain-leather-belt'];
 
-const API = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || '';
-
 function toPiece(p: Product): LookPiece | null {
   const size = p.sizes.find(s => s.stock > 0);
   if (!size) return null;
   return { id: p._id, slug: p.slug, title: p.title, price: p.price, image: p.images[0], size: size.size, stock: size.stock };
 }
 
-/** The opening receipt is printed on the server, so the section is whole on the first paint and without JavaScript. */
-async function quoteFor(pieces: LookPiece[]): Promise<PriceQuote | null> {
-  if (!pieces.length) return null;
-  try {
-    const res = await fetch(`${API}/api/v1/pricing/quote`, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: pieces.map(p => ({ productId: p.id, size: p.size, qty: 1 })), codes: [] }),
-    });
-    return res.ok ? ((await res.json()) as PriceQuote) : null;
-  } catch {
-    return null;
-  }
-}
+/**
+ * The opening receipt is printed on the server, so the section is whole on the first paint and without
+ * JavaScript. Without it the receipt prices the look in the browser once it loads.
+ */
+const quoteFor = (pieces: LookPiece[]): Promise<PriceQuote | null> =>
+  pieces.length ? serverApi.quote(pieces.map(p => ({ productId: p.id, size: p.size, qty: 1 }))).catch(() => null) : Promise.resolve(null);
 
 export async function LookSection() {
   await connection();

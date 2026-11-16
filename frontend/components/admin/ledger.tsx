@@ -3,6 +3,7 @@
 import { Check, Copy } from 'lucide-react';
 import Image from 'next/image';
 import { useState } from 'react';
+import { fmtCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { STAFF_ORDER_STATUS_LABELS, type OrderStatus } from '@storefront/contracts';
 
@@ -15,38 +16,6 @@ import { STAFF_ORDER_STATUS_LABELS, type OrderStatus } from '@storefront/contrac
  * Grid arithmetic (1440 wide): 1440 - 232 sidebar = 1208 canvas; 32px gutters each side leave 1144.
  * One gap (16px) everywhere: 3 x 370.67 + 2 x 16 = 1144; 1fr + 16 + 360 = 1144 (1fr = 768).
  */
-
-const count = new Intl.NumberFormat('en-IN');
-/** A count with Indian grouping, e.g. 1,23,456. */
-export const fmtCount = (n: number) => count.format(n);
-export const fmtPct = (n: number, digits = 1) => `${(n * 100).toFixed(digits)}%`;
-const rupees = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
-/** Sums and averages in whole rupees, so a column of totals keeps one number of decimals. */
-export const fmtRupees = (paise: number) => `₹${rupees.format(Math.round(paise / 100))}`;
-
-/** "Today 14:32", "Yesterday 09:10", "3 Oct 18:05": recency in words, the time always shown. */
-export function fmtWhen(d: string | Date) {
-  const date = new Date(d);
-  const time = date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
-  const today = new Date();
-  const days = Math.round((startOfDay(today) - startOfDay(date)) / 86_400_000);
-  if (days === 0) return `Today ${time}`;
-  if (days === 1) return `Yesterday ${time}`;
-  return `${date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} ${time}`;
-}
-
-/** "4 min", "3 h", "2 days": how long ago, for queues where age is the point. */
-export function fmtAge(d: string | Date) {
-  const mins = Math.max(0, Math.round((Date.now() - new Date(d).getTime()) / 60_000));
-  if (mins < 60) return `${mins} min`;
-  const hours = Math.round(mins / 60);
-  if (hours < 48) return `${hours} h`;
-  return `${Math.round(hours / 24)} days`;
-}
-
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-
-export const plural = (n: number, one: string, many = `${one}s`) => `${fmtCount(n)} ${n === 1 ? one : many}`;
 
 /** One h1 per screen (a noun at 24px), an optional finding line, and the screen's job on the right. */
 export function PageHeader({
@@ -378,11 +347,6 @@ export function FieldLabel({
 export const selectClass =
   'h-9 w-full border border-input bg-card px-2.5 text-sm transition-[border-color] duration-150 focus-visible:border-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground disabled:opacity-50';
 
-const money2 = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-/** Money in a column: always two decimals, so the paise line up digit for digit. */
-export const fmtMoney = (paise: number) => `₹${money2.format(paise / 100)}`;
-
-/** Order statuses in the words of the people who pack and ship. */
 // One state machine, few intensities: the data hue on the two queues the team works (to pack, to ship),
 // a notice tint while a refund is open, green once delivered, grey for everything settled or idle.
 const ORDER_TONE: Record<OrderStatus, PillTone> = {
