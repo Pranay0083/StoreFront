@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { LLMProvider, LLMResponse } from '../llm/llm.types';
+import type { LLMProvider, LLMResponse } from '../src/modules/agent/llm/llm.types';
 import type { ScenarioResult } from './eval.types';
 import { QuotaExhaustedError, RateLimitedProvider, retryAfterMs } from './rate-limited.provider';
 import { renderScorecard, summarize, type RunFile } from './report';

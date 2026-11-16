@@ -1,6 +1,15 @@
 import Groq from 'groq-sdk';
 import type { ChatCompletionMessageParam, ChatCompletionTool } from 'groq-sdk/resources/chat/completions';
-import type { GenerateOptions, LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMStopReason, LLMToolCall } from './llm.types';
+import {
+  ToolCallRejectedError,
+  type GenerateOptions,
+  type LLMMessage,
+  type LLMProvider,
+  type LLMRequest,
+  type LLMResponse,
+  type LLMStopReason,
+  type LLMToolCall,
+} from './llm.types';
 
 function toGroqMessages(system: string, messages: LLMMessage[]): ChatCompletionMessageParam[] {
   const out: ChatCompletionMessageParam[] = [{ role: 'system', content: system }];
@@ -29,7 +38,7 @@ const stopReason = (finish: string | null | undefined, hasTools: boolean): LLMSt
   hasTools || finish === 'tool_calls' ? 'tool_use' : finish === 'length' ? 'max_tokens' : 'end';
 
 /** Groq's 400 when it rejects the model's tool call for not matching the tool's schema. */
-export const isRejectedToolCall = (err: unknown) => (err as { error?: { code?: string } } | null)?.error?.code === 'tool_use_failed';
+const isRejectedToolCall = (err: unknown) => (err as { error?: { code?: string } } | null)?.error?.code === 'tool_use_failed';
 
 /**
  * Groq validates tool arguments itself and fails the whole completion when the model gets one wrong
@@ -37,8 +46,7 @@ export const isRejectedToolCall = (err: unknown) => (err as { error?: { code?: s
  * instead: the tool registry validates it, returns the problem to the model as a tool error, and
  * the model corrects itself rather than the customer seeing "the assistant is unavailable".
  */
-export function recoverRejectedToolCalls(err: unknown, model: string): LLMResponse | null {
-  if (!isRejectedToolCall(err)) return null;
+function recoverRejectedToolCalls(err: unknown, model: string): LLMResponse | null {
   let generated: unknown;
   try {
     generated = JSON.parse((err as { error: { failed_generation?: string } }).error.failed_generation ?? '');
@@ -64,7 +72,6 @@ export function recoverRejectedToolCalls(err: unknown, model: string): LLMRespon
   };
 }
 
-/** Adapter for Groq's OpenAI-compatible chat completions API. */
 export class GroqProvider implements LLMProvider {
   readonly name = 'groq';
   private readonly client: Groq;
@@ -81,9 +88,10 @@ export class GroqProvider implements LLMProvider {
     try {
       return await this.complete(request, options);
     } catch (err) {
+      if (!isRejectedToolCall(err)) throw err;
       const recovered = recoverRejectedToolCalls(err, this.model);
       if (recovered) return recovered;
-      throw err;
+      throw new ToolCallRejectedError((err as Error).message, { cause: err });
     }
   }
 

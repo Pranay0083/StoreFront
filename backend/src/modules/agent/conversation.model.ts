@@ -1,32 +1,22 @@
+import { AGENT_ACTION_TYPES, type AgentActionType, type AgentMessageUsage, type AgentUsage } from '@storefront/contracts';
 import mongoose, { Schema, type HydratedDocument, type Types } from 'mongoose';
-import { ACTION_STATUSES, ACTION_TYPES, type ActionStatus, type ActionType } from './actions/pending-action.model';
 
 export type MessageRole = 'user' | 'assistant' | 'tool';
 
-export interface MessageUsage {
-  provider: string;
-  model: string;
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-  latencyMs: number;
-  llmCalls: number;
+/** The proposal an assistant message made. Its status lives on the pending action, not here. */
+export interface MessageAction {
+  id: string;
+  type: AgentActionType;
+  summary: string;
 }
 
 export interface ConversationMessage {
   role: MessageRole;
   content: string;
   toolName?: string;
-  usage?: MessageUsage;
-  action?: { id: string; type: ActionType; summary: string; status: ActionStatus };
+  usage?: AgentMessageUsage;
+  action?: MessageAction;
   at: Date;
-}
-
-export interface ConversationUsage {
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-  llmCalls: number;
 }
 
 export interface ConversationRecord {
@@ -35,12 +25,12 @@ export interface ConversationRecord {
   userId?: Types.ObjectId | string;
   userEmail?: string;
   userName?: string;
-  channel: 'widget' | 'mcp';
+  channel: 'widget';
   messages: ConversationMessage[];
   /** Rolling summary of the turns before `summarizedThrough` (an index into `messages`). */
   summary?: string;
   summarizedThrough: number;
-  usage: ConversationUsage;
+  usage: AgentUsage;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -56,10 +46,7 @@ const usageFields = {
 
 const totalsSchema = new Schema(usageFields, { _id: false });
 const messageUsageSchema = new Schema({ provider: String, model: String, latencyMs: Number, ...usageFields }, { _id: false });
-const messageActionSchema = new Schema(
-  { id: String, type: { type: String, enum: ACTION_TYPES }, summary: String, status: { type: String, enum: ACTION_STATUSES } },
-  { _id: false },
-);
+const messageActionSchema = new Schema({ id: String, type: { type: String, enum: AGENT_ACTION_TYPES }, summary: String }, { _id: false });
 
 const conversationSchema = new Schema<ConversationRecord>(
   {
@@ -67,7 +54,7 @@ const conversationSchema = new Schema<ConversationRecord>(
     userId: { type: Schema.Types.ObjectId, ref: 'User' },
     userEmail: String,
     userName: String,
-    channel: { type: String, enum: ['widget', 'mcp'], default: 'widget' },
+    channel: { type: String, enum: ['widget'], default: 'widget' },
     messages: [
       {
         role: { type: String, enum: ['user', 'assistant', 'tool'], required: true },
@@ -86,6 +73,5 @@ const conversationSchema = new Schema<ConversationRecord>(
 );
 
 conversationSchema.index({ updatedAt: -1 });
-conversationSchema.index({ 'messages.action.id': 1 }, { sparse: true });
 
 export const ConversationModel = mongoose.model<ConversationRecord>('Conversation', conversationSchema);

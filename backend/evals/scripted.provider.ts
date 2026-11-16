@@ -1,16 +1,15 @@
-import type { GenerateOptions, LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMToolCall } from './llm.types';
+import type { GenerateOptions, LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMToolCall } from '../src/modules/agent/llm/llm.types';
 
 export type ScriptedTurn = { text?: string; toolCalls?: Array<{ name: string; args?: Record<string, unknown> }> };
 
 /** Decides the next model turn from the request, standing in for a real model in tests and evals. */
 export type Script = (request: LLMRequest, turn: number) => ScriptedTurn;
 
-let callCounter = 0;
-
 /** Deterministic fake model: replies come from a script, tokens are estimated from text length. */
 export class ScriptedLLMProvider implements LLMProvider {
   readonly name = 'scripted';
   readonly requests: LLMRequest[] = [];
+  private calls = 0;
 
   constructor(
     private readonly script: Script,
@@ -21,7 +20,7 @@ export class ScriptedLLMProvider implements LLMProvider {
     this.requests.push(structuredClone(request));
     const turn = this.script(request, this.requests.length - 1);
     const toolCalls: LLMToolCall[] = (turn.toolCalls ?? []).map(c => ({
-      id: `call_${++callCounter}`,
+      id: `call_${++this.calls}`,
       name: c.name,
       arguments: JSON.stringify(c.args ?? {}),
     }));
@@ -39,9 +38,6 @@ export class ScriptedLLMProvider implements LLMProvider {
 }
 
 export const lastUserMessage = (request: LLMRequest) => [...request.messages].reverse().find(m => m.role === 'user')?.content ?? '';
-
-export const toolResults = (request: LLMRequest): Extract<LLMMessage, { role: 'tool' }>[] =>
-  request.messages.filter((m): m is Extract<LLMMessage, { role: 'tool' }> => m.role === 'tool');
 
 /** Tool results produced since the latest user message, i.e. during the current turn. */
 export const currentToolResults = (request: LLMRequest) => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ToolContext } from '../src/modules/agent/tools';
+import { OrderModel } from '../src/modules/orders/order.model';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
 
@@ -69,6 +70,32 @@ describe('tool registry', () => {
     expect((await tools.execute('get_order_status', { orderNumber: order.orderNumber, email: 'someone@else.dev' }, guest)).ok).toBe(false);
   });
 
+  it('only proposes refunds for delivered orders still inside the return window', async () => {
+    const buyer = await createUser();
+    const product = await createProduct();
+    const order = (
+      await t
+        .http()
+        .post(`${API}/orders`)
+        .set(bearer(buyer.token))
+        .send({ address: ADDRESS, items: [{ productId: String(product._id), size: 'M', qty: 1 }] })
+        .expect(201)
+    ).body;
+    const me: ToolContext = {
+      user: { id: buyer.id, email: buyer.user.email, name: 'K', role: 'customer', permissions: [] },
+      channel: 'widget',
+      cart: [],
+    };
+    const refund = () =>
+      t.container.services.agentTools.execute('request_refund', { orderNumber: order.orderNumber, reason: 'too small' }, me);
+
+    expect((await refund()).result.error).toMatch(/after delivery/);
+    await OrderModel.updateOne({ _id: order._id }, { $set: { status: 'delivered', deliveredAt: new Date(Date.now() - 30 * 86_400_000) } });
+    expect((await refund()).result.error).toMatch(/return window has closed/);
+    await OrderModel.updateOne({ _id: order._id }, { $set: { deliveredAt: new Date() } });
+    expect((await refund()).result).toMatchObject({ status: 'awaiting_confirmation', pendingAction: { status: 'pending' } });
+  });
+
   it('reports prices in rupees and prices a bag through the promotion engine', async () => {
     const shirt = await createProduct({ title: 'Linen Shirt', price: 249_900, compareAtPrice: 329_900 });
     await createProduct({ title: 'Wool Coat', price: 1_299_900 });
@@ -92,6 +119,20 @@ describe('agent http api', () => {
     const res = await t.http().post(`${API}/agent/chat`).send({ sessionId: 'session-12345', message: 'hi' }).expect(503);
     expect(res.body.error).toMatch(/not configured/);
     expect((await t.http().get(`${API}/agent/history?sessionId=session-12345`).expect(200)).body).toEqual({ messages: [] });
+  });
+
+  it('reports a misconfigured model as an SSE error event', async () => {
+    const res = await t
+      .http()
+      .post(`${API}/agent/chat/stream`)
+      .send({ sessionId: 'session-stream-2', message: 'hi' })
+      .buffer(true)
+      .parse((r, cb) => {
+        let body = '';
+        r.on('data', (c: Buffer) => (body += c.toString()));
+        r.on('end', () => cb(null, body));
+      });
+    expect(res.body).toMatch(/^event: error\ndata: \{"error":"AI agent is not configured[^"]*","status":503\}\n\n$/);
   });
 });
 

@@ -1,25 +1,29 @@
-import type { ActionStatus } from './actions/pending-action.model';
-import { ConversationModel, type ConversationDocument, type ConversationRecord } from './conversation.model';
+import type { AgentActionStatus, AgentUsage } from '@storefront/contracts';
+import { actionStatuses } from './actions/pending-action.model';
+import {
+  ConversationModel,
+  type ConversationDocument,
+  type ConversationMessage,
+  type ConversationRecord,
+  type MessageAction,
+} from './conversation.model';
 
-export interface DailyUsage {
+export interface DailyUsage extends AgentUsage {
   date: string;
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-  llmCalls: number;
   messages: number;
 }
 
-export interface ConversationUsageRow {
+export interface ConversationUsageRow extends AgentUsage {
   conversationId: string;
   sessionId: string;
   userEmail: string | null;
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-  llmCalls: number;
   updatedAt: Date;
 }
+
+export type MessageView = Omit<ConversationMessage, 'action'> & { action?: MessageAction & { status: AgentActionStatus } };
+export type ConversationView = Omit<ConversationRecord, 'messages'> & { messages: MessageView[] };
+
+const actionIds = (messages: ConversationMessage[]) => messages.flatMap(m => (m.action ? [m.action.id] : []));
 
 /** A conversation as staff review it: the full transcript plus what the customer saw. */
 export interface ConversationTranscript {
@@ -33,7 +37,7 @@ export interface ConversationTranscript {
   toolCallCount: number;
   /** Start of the customer's latest message. */
   preview: string;
-  messages: ConversationRecord['messages'];
+  messages: MessageView[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -43,16 +47,18 @@ export class ConversationRepository {
     return (await ConversationModel.findOne({ sessionId })) ?? new ConversationModel({ sessionId, channel: 'widget', messages: [] });
   }
 
-  findBySession(sessionId: string): Promise<ConversationRecord | null> {
-    return ConversationModel.findOne({ sessionId }).lean<ConversationRecord>();
+  async findBySession(sessionId: string): Promise<ConversationView | null> {
+    const convo = await ConversationModel.findOne({ sessionId }).lean<ConversationRecord>();
+    return convo ? (await this.withActionStatus([convo]))[0] : null;
   }
 
-  async save(conversation: ConversationDocument): Promise<void> {
-    await conversation.save();
+  async recent(limit = 100): Promise<ConversationView[]> {
+    return this.withActionStatus(await ConversationModel.find().sort({ updatedAt: -1 }).limit(limit).lean<ConversationRecord[]>());
   }
 
-  recent(limit = 100): Promise<ConversationRecord[]> {
-    return ConversationModel.find().sort({ updatedAt: -1 }).limit(limit).lean<ConversationRecord[]>();
+  /** Current status of every action the conversation's messages proposed. */
+  actionStatuses(messages: ConversationMessage[]): Promise<Map<string, AgentActionStatus>> {
+    return actionStatuses(actionIds(messages));
   }
 
   async recentTranscripts(limit = 100): Promise<ConversationTranscript[]> {
@@ -75,8 +81,23 @@ export class ConversationRepository {
     });
   }
 
-  async updateActionStatus(actionId: string, status: ActionStatus): Promise<void> {
-    await ConversationModel.updateOne({ 'messages.action.id': actionId }, { $set: { 'messages.$.action.status': status } });
+  /**
+   * Fills in each proposal's status from its pending action. Conversations written before statuses
+   * moved there still carry their own copy; a proposal whose record was purged reads as expired.
+   */
+  private async withActionStatus(convos: ConversationRecord[]): Promise<ConversationView[]> {
+    const statuses = await this.actionStatuses(convos.flatMap(c => c.messages));
+    return convos.map(c => ({
+      ...c,
+      messages: c.messages.map(({ action, ...m }) => {
+        if (!action) return m;
+        const legacy = (action as { status?: AgentActionStatus }).status;
+        return {
+          ...m,
+          action: { id: action.id, type: action.type, summary: action.summary, status: statuses.get(action.id) ?? legacy ?? 'expired' },
+        };
+      }),
+    }));
   }
 
   async usageByConversation(limit = 100): Promise<ConversationUsageRow[]> {

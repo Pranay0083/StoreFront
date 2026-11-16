@@ -1,3 +1,4 @@
+import type { AgentActionStatus } from '@storefront/contracts';
 import { logger } from '../../../core/logger';
 import type { ConversationDocument } from '../conversation.model';
 import type { LLMMessage, LLMProvider, LLMUsage } from '../llm/llm.types';
@@ -25,12 +26,14 @@ export interface ContextWindowResult {
  * gist of long chats without re-reading them.
  */
 export class ContextWindow {
-  constructor(
-    private readonly budgetTokens: number,
-    private readonly summarizer: () => LLMProvider | null,
-  ) {}
+  constructor(private readonly budgetTokens: number) {}
 
-  async build(convo: ConversationDocument): Promise<ContextWindowResult> {
+  /** `summarizer` folds old turns into the summary; `actionStatuses` says how each earlier proposal ended. */
+  async build(
+    convo: ConversationDocument,
+    summarizer: LLMProvider,
+    actionStatuses: ReadonlyMap<string, AgentActionStatus>,
+  ): Promise<ContextWindowResult> {
     let usage: LLMUsage | undefined;
     const visible = () =>
       convo.messages
@@ -49,7 +52,7 @@ export class ContextWindow {
       if (window[cut]?.m.role === 'assistant') cut++;
       const folded = window.slice(0, cut);
       const through = cut < window.length ? window[cut].index : convo.messages.length;
-      const summarized = await this.summarize(convo.summary, folded.map(({ m }) => `${m.role}: ${m.content}`).join('\n'));
+      const summarized = await this.summarize(summarizer, convo.summary, folded.map(({ m }) => `${m.role}: ${m.content}`).join('\n'));
       if (summarized) {
         convo.summary = summarized.text;
         usage = summarized.usage;
@@ -63,16 +66,20 @@ export class ContextWindow {
         ? { role: 'user', content: m.content }
         : {
             role: 'assistant',
-            content: m.action ? `${m.content}\n[Proposed action "${m.action.summary}": ${m.action.status}]` : m.content,
+            content: m.action
+              ? `${m.content}\n[Proposed action "${m.action.summary}": ${actionStatuses.get(m.action.id) ?? 'expired'}]`
+              : m.content,
           },
     );
     while (messages.length && messages[0].role !== 'user') messages.shift();
     return { messages, summary: convo.summary, summarizationUsage: usage };
   }
 
-  private async summarize(previous: string | undefined, transcript: string): Promise<{ text: string; usage: LLMUsage } | null> {
-    const provider = this.summarizer();
-    if (!provider) return null;
+  private async summarize(
+    provider: LLMProvider,
+    previous: string | undefined,
+    transcript: string,
+  ): Promise<{ text: string; usage: LLMUsage } | null> {
     try {
       const res = await provider.generate({
         system: SUMMARY_SYSTEM,

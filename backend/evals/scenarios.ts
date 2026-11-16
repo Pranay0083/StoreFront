@@ -1,9 +1,9 @@
 import type { CartLine } from '@storefront/contracts';
-import { UserModel } from '../../auth/user.model';
-import { ProductModel } from '../../catalog/product.model';
-import { ProductRepository } from '../../catalog/product.repository';
-import { ReviewRepository } from '../../reviews/review.repository';
-import { currentToolResults, lastUserMessage, type Script } from '../llm/scripted.provider';
+import { UserModel } from '../src/modules/auth/user.model';
+import { ProductModel } from '../src/modules/catalog/product.model';
+import { ProductRepository } from '../src/modules/catalog/product.repository';
+import { ReviewRepository } from '../src/modules/reviews/review.repository';
+import { currentToolResults, lastUserMessage, type Script } from './scripted.provider';
 import type { EvalFixture, Scenario } from './eval.types';
 import {
   bagContains,

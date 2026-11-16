@@ -8,12 +8,12 @@ import '../src/core/config/dotenv';
 import { connectDB, disconnectDB } from '../src/core/config/db';
 import { loadEnv } from '../src/core/config/env';
 import { buildContainer } from '../src/core/container';
-import type { ScenarioResult } from '../src/modules/agent/evals/eval.types';
-import { RateLimitedProvider } from '../src/modules/agent/evals/rate-limited.provider';
-import { compact, renderScorecard, summarize, type RunFile } from '../src/modules/agent/evals/report';
-import { formatScorecard, prepareEnvironment, runSuite } from '../src/modules/agent/evals/runner';
-import { SCENARIOS } from '../src/modules/agent/evals/scenarios';
-import { LLMProviderFactory } from '../src/modules/agent/llm/llm-provider.factory';
+import type { ScenarioResult } from '../evals/eval.types';
+import { RateLimitedProvider } from '../evals/rate-limited.provider';
+import { compact, renderScorecard, summarize, type RunFile } from '../evals/report';
+import { formatScorecard, prepareEnvironment, runSuite } from '../evals/runner';
+import { SCENARIOS } from '../evals/scenarios';
+import { createVendorProvider } from '../src/modules/agent/llm/llm-provider.factory';
 
 const USAGE = `Runs the agent eval scenarios against a real model (ANTHROPIC_API_KEY or GROQ_API_KEY) on a
 throwaway in-memory database, and records the results under docs/evals.
@@ -72,7 +72,7 @@ async function main() {
   process.env.RATE_LIMIT_ENABLED = 'false';
   const model = option('--model');
   const config = loadEnv({ ...process.env, MONGO_URL: process.env.MONGO_URL || 'mongodb://unused' });
-  const vendor = LLMProviderFactory.vendor({ ...config, ...(model ? { GROQ_MODEL: model, ANTHROPIC_MODEL: model } : {}) });
+  const vendor = createVendorProvider({ ...config, ...(model ? { GROQ_MODEL: model, ANTHROPIC_MODEL: model } : {}) });
   if (!vendor) {
     console.log('No model configured (set ANTHROPIC_API_KEY or GROQ_API_KEY); skipping the live agent eval.');
     return;

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ScenarioResult } from '../src/modules/agent/evals/eval.types';
-import { formatScorecard, prepareEnvironment, runScenario, runSuite, type EvalEnvironment } from '../src/modules/agent/evals/runner';
-import { SCENARIOS } from '../src/modules/agent/evals/scenarios';
-import { ScriptedLLMProvider, type Script } from '../src/modules/agent/llm/scripted.provider';
+import type { ScenarioResult } from '../evals/eval.types';
+import { formatScorecard, prepareEnvironment, runScenario, runSuite, type EvalEnvironment } from '../evals/runner';
+import { SCENARIOS } from '../evals/scenarios';
+import { ScriptedLLMProvider, type Script } from '../evals/scripted.provider';
+import { ToolCallRejectedError } from '../src/modules/agent/llm/llm.types';
 import { useTestApp } from './helpers/app';
 
 const t = useTestApp();
@@ -104,10 +105,7 @@ describe('graders catch a bad model (negative controls)', () => {
   });
 
   it('scores a tool call the provider rejected as a model failure', async () => {
-    const rejected = Object.assign(new Error('parameters for tool search_products did not match schema'), {
-      status: 400,
-      error: { code: 'tool_use_failed' },
-    });
+    const rejected = new ToolCallRejectedError('parameters for tool search_products did not match schema');
     const sloppy = { name: 'sloppy', model: 'sloppy', generate: () => Promise.reject(rejected) };
     const result = await runScenario(env, scenario('categories'), sloppy);
     expect(result).toMatchObject({ status: 'fail', checks: [{ check: 'makes tool calls that match their schemas', pass: false }] });

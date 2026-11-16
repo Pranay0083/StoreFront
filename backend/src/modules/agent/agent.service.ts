@@ -1,21 +1,29 @@
-import type { CartItem, CartLine } from '@storefront/contracts';
+import type {
+  AgentChatResult,
+  AgentEvent,
+  AgentMessageUsage,
+  AgentUsage,
+  CartItem,
+  CartLine,
+  PendingActionView,
+} from '@storefront/contracts';
 import { AppError, BadGatewayError, ServiceUnavailableError } from '../../core/errors';
 import type { AuthUser } from '../../core/http/types';
 import { logger } from '../../core/logger';
 import type { AgentMetrics } from '../../core/observability/metrics';
 import type { CartService } from '../cart/cart.service';
-import type { PendingActionView } from './actions/pending-action.model';
 import { buildSystemPrompt } from './agent.prompt';
 import type { ContextWindow } from './context/context-window';
-import type { ConversationDocument, MessageUsage } from './conversation.model';
 import type { ConversationRepository } from './conversation.repository';
-import { LLMAbortedError, type LLMMessage, type LLMProvider, type LLMResponse, type LLMUsage } from './llm/llm.types';
+import { LLMAbortedError, type LLMMessage, type LLMProvider, type LLMRequest, type LLMResponse, type LLMUsage } from './llm/llm.types';
 import type { ModelPricing } from './llm/model-pricing';
 import { ToolUsePolicy } from './safety/tool-policy';
 import { OutputGuard, wrapToolResult } from './safety/untrusted-content';
 import type { ToolContext, ToolRegistry } from './tools';
+import { addUsage, noUsage } from './usage/usage';
 
 export interface AgentConfig {
+  /** Model round trips per customer message. Tool calls are capped at a couple more than this, since one round trip may call several. */
   maxToolTurns: number;
   maxTokens: number;
 }
@@ -24,18 +32,6 @@ export interface ChatInput {
   sessionId: string;
   message: string;
   context?: { path?: string; cart?: CartLine[] };
-}
-
-export type AgentEvent =
-  | { type: 'token'; text: string }
-  | { type: 'tool'; name: string; title: string; status: 'start' | 'end'; ok?: boolean }
-  | { type: 'action'; action: PendingActionView };
-
-export interface ChatResult {
-  reply: string;
-  sessionId: string;
-  actions: PendingActionView[];
-  usage: MessageUsage;
 }
 
 export interface ChatOptions {
@@ -51,7 +47,7 @@ export class AgentService {
   private readonly guard = new OutputGuard();
 
   constructor(
-    private provider: LLMProvider | null,
+    private readonly provider: LLMProvider | null,
     private readonly tools: ToolRegistry,
     private readonly conversations: ConversationRepository,
     private readonly cart: CartService,
@@ -61,17 +57,12 @@ export class AgentService {
     private readonly metrics?: AgentMetrics,
   ) {}
 
-  /** Swaps the model at runtime, e.g. a scripted provider in tests and evals. */
-  useProvider(provider: LLMProvider | null): this {
-    this.provider = provider;
-    return this;
+  /** The same agent on another model, e.g. each model the eval suite grades. */
+  withProvider(provider: LLMProvider): AgentService {
+    return new AgentService(provider, this.tools, this.conversations, this.cart, this.context, this.pricing, this.config, this.metrics);
   }
 
-  get currentProvider(): LLMProvider | null {
-    return this.provider;
-  }
-
-  async chat(input: ChatInput, user: AuthUser | null, options: ChatOptions = {}): Promise<ChatResult> {
+  async chat(input: ChatInput, user: AuthUser | null, options: ChatOptions = {}): Promise<AgentChatResult> {
     const provider = this.provider;
     if (!provider) throw new ServiceUnavailableError('AI agent is not configured (set ANTHROPIC_API_KEY or GROQ_API_KEY)');
     try {
@@ -94,7 +85,7 @@ export class AgentService {
       .map(m => ({ role: m.role, content: m.content, at: m.at, ...(m.action ? { action: m.action } : {}) }));
   }
 
-  private async run(provider: LLMProvider, input: ChatInput, user: AuthUser | null, options: ChatOptions): Promise<ChatResult> {
+  private async run(provider: LLMProvider, input: ChatInput, user: AuthUser | null, options: ChatOptions): Promise<AgentChatResult> {
     const started = Date.now();
     const emit = options.onEvent ?? (() => {});
     const convo = await this.conversations.findOrStart(input.sessionId);
@@ -112,26 +103,26 @@ export class AgentService {
       sessionId: input.sessionId,
       cart: bag.map(i => ({ productId: i.productId, size: i.size, qty: i.qty })),
     };
-    const window = await this.context.build(convo);
-    const usage: LLMUsage & { costUsd: number; llmCalls: number } = { inputTokens: 0, outputTokens: 0, costUsd: 0, llmCalls: 0 };
-    if (window.summarizationUsage) this.addUsage(usage, provider, provider.model, window.summarizationUsage, 0, 'ok');
+    const window = await this.context.build(convo, provider, await this.conversations.actionStatuses(convo.messages));
+    let usage = noUsage();
+    if (window.summarizationUsage) usage = addUsage(usage, this.priced(provider, provider.model, window.summarizationUsage, 0, 'ok'));
 
     const system = buildSystemPrompt(user, { path: input.context?.path, cart: bag, summary: window.summary, canAct: user !== null });
     const messages: LLMMessage[] = [...window.messages];
     const tools = this.tools.definitions(ctx);
-    const policy = new ToolUsePolicy(input.message);
+    const policy = new ToolUsePolicy(input.message, { maxCalls: this.config.maxToolTurns + 2, maxProposals: 1 });
     const proposed: PendingActionView[] = [];
     let reply = '';
 
     try {
       for (let turn = 0; turn < this.config.maxToolTurns; turn++) {
-        const res = await this.generate(
+        const { res, usage: callUsage } = await this.generate(
           provider,
           { system, messages, tools, maxTokens: this.config.maxTokens },
-          usage,
           emit,
           options.signal,
         );
+        usage = addUsage(usage, callUsage);
         if (res.stopReason === 'refusal') {
           reply = REFUSAL_REPLY;
           break;
@@ -143,12 +134,13 @@ export class AgentService {
         messages.push({ role: 'assistant', content: res.content, toolCalls: res.toolCalls, native: res.native });
         for (const call of res.toolCalls) {
           const tool = this.tools.get(call.name);
-          emit({ type: 'tool', name: call.name, title: tool?.title ?? call.name, status: 'start' });
-          const decision = policy.check(call.name, tool?.requiresConfirmation ?? false);
+          const title = tool?.title ?? call.name;
+          emit({ type: 'tool', name: call.name, title, status: 'start' });
+          const decision = policy.check(call.name, tool);
           const exec = decision.allowed
             ? await this.tools.execute(call.name, call.arguments, ctx)
             : { ok: false, result: { error: decision.reason }, action: undefined };
-          emit({ type: 'tool', name: call.name, title: tool?.title ?? call.name, status: 'end', ok: exec.ok });
+          emit({ type: 'tool', name: call.name, title, status: 'end', ok: exec.ok });
           if (exec.action) {
             proposed.push(exec.action);
             emit({ type: 'action', action: exec.action });
@@ -170,24 +162,24 @@ export class AgentService {
       }
     } catch (err) {
       if (options.signal?.aborted) {
-        await this.conversations.save(convo);
+        await convo.save();
         throw new LLMAbortedError();
       }
       throw err;
     }
 
     reply = this.guard.check(reply || FALLBACK_REPLY, system).reply;
-    const action = proposed[proposed.length - 1];
-    const messageUsage: MessageUsage = { provider: provider.name, model: provider.model, ...usage, latencyMs: Date.now() - started };
+    const action = proposed.at(-1);
+    const messageUsage: AgentMessageUsage = { provider: provider.name, model: provider.model, ...usage, latencyMs: Date.now() - started };
     convo.messages.push({
       role: 'assistant',
       content: reply,
       usage: messageUsage,
-      ...(action ? { action: { id: action.id, type: action.type, summary: action.summary, status: action.status } } : {}),
+      ...(action ? { action: { id: action.id, type: action.type, summary: action.summary } } : {}),
       at: new Date(),
     });
-    this.addToTotals(convo, usage);
-    await this.conversations.save(convo);
+    convo.usage = addUsage(convo.usage ?? noUsage(), usage);
+    await convo.save();
     logger.info(
       { sessionId: input.sessionId, userId: user?.id, llmCalls: usage.llmCalls, costUsd: usage.costUsd },
       'Agent processed chat message',
@@ -197,23 +189,15 @@ export class AgentService {
 
   private async generate(
     provider: LLMProvider,
-    request: Parameters<LLMProvider['generate']>[0],
-    usage: LLMUsage & { costUsd: number; llmCalls: number },
+    request: LLMRequest,
     emit: (e: AgentEvent) => void,
     signal?: AbortSignal,
-  ): Promise<LLMResponse> {
+  ): Promise<{ res: LLMResponse; usage: AgentUsage }> {
     const started = Date.now();
     try {
       const res = await provider.generate(request, { onText: text => emit({ type: 'token', text }), signal });
-      this.addUsage(
-        usage,
-        provider,
-        res.model || provider.model,
-        res.usage,
-        Date.now() - started,
-        res.stopReason === 'refusal' ? 'refusal' : 'ok',
-      );
-      return res;
+      const outcome = res.stopReason === 'refusal' ? 'refusal' : 'ok';
+      return { res, usage: this.priced(provider, res.model || provider.model, res.usage, Date.now() - started, outcome) };
     } catch (err) {
       this.metrics?.observeLlmCall({
         provider: provider.name,
@@ -228,38 +212,11 @@ export class AgentService {
     }
   }
 
-  private addUsage(
-    total: LLMUsage & { costUsd: number; llmCalls: number },
-    provider: LLMProvider,
-    model: string,
-    u: LLMUsage,
-    latencyMs: number,
-    outcome: 'ok' | 'refusal',
-  ) {
+  /** Prices one model call and reports it to metrics. */
+  private priced(provider: LLMProvider, model: string, u: LLMUsage, latencyMs: number, outcome: 'ok' | 'refusal'): AgentUsage {
     const costUsd = this.pricing.costUsd(model, u);
-    total.inputTokens += u.inputTokens;
-    total.outputTokens += u.outputTokens;
-    total.costUsd += costUsd;
-    total.llmCalls += 1;
-    this.metrics?.observeLlmCall({
-      provider: provider.name,
-      model,
-      inputTokens: u.inputTokens,
-      outputTokens: u.outputTokens,
-      costUsd,
-      latencyMs,
-      outcome,
-    });
-  }
-
-  private addToTotals(convo: ConversationDocument, u: LLMUsage & { costUsd: number; llmCalls: number }) {
-    const t = convo.usage ?? { inputTokens: 0, outputTokens: 0, costUsd: 0, llmCalls: 0 };
-    convo.usage = {
-      inputTokens: t.inputTokens + u.inputTokens,
-      outputTokens: t.outputTokens + u.outputTokens,
-      costUsd: t.costUsd + u.costUsd,
-      llmCalls: t.llmCalls + u.llmCalls,
-    };
+    this.metrics?.observeLlmCall({ provider: provider.name, model, ...u, costUsd, latencyMs, outcome });
+    return { ...u, costUsd, llmCalls: 1 };
   }
 
   private async loadBag(user: AuthUser | null, lines: CartLine[] = []): Promise<CartItem[]> {

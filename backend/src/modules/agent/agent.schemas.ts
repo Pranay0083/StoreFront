@@ -32,3 +32,4 @@ export const UsageQuerySchema = z.object({
     .catch(14)
     .transform(n => Math.min(90, n)),
 });
+export type UsageQuery = z.infer<typeof UsageQuerySchema>;

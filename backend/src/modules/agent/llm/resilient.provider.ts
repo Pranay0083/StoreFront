@@ -14,7 +14,7 @@ const isAbort = (err: unknown) =>
   (err as { name?: string })?.name === 'AbortError' || (err as { name?: string })?.name === 'APIUserAbortError';
 
 /**
- * Decorator adding retry with backoff and a circuit breaker. A streamed call is only retried
+ * Retry with backoff and a circuit breaker around a vendor adapter. A streamed call is only retried
  * while no text has reached the caller, so a client never sees duplicated tokens.
  */
 export class ResilientLLMProvider implements LLMProvider {

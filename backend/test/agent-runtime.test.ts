@@ -3,25 +3,32 @@ import { PendingActionModel } from '../src/modules/agent/actions/pending-action.
 import { ContextWindow, estimateTokens } from '../src/modules/agent/context/context-window';
 import { ConversationModel } from '../src/modules/agent/conversation.model';
 import { LLMAbortedError, type LLMProvider } from '../src/modules/agent/llm/llm.types';
-import { currentToolResults, lastUserMessage, ScriptedLLMProvider, type Script } from '../src/modules/agent/llm/scripted.provider';
 import { OutputGuard } from '../src/modules/agent/safety/untrusted-content';
 import { CartModel } from '../src/modules/cart/cart.model';
 import { OrderModel } from '../src/modules/orders/order.model';
 import { ReviewModel } from '../src/modules/reviews/review.model';
+import { currentToolResults, lastUserMessage, ScriptedLLMProvider, type Script } from '../evals/scripted.provider';
 import { cookieFrom } from './helpers/cookies';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
 
-const t = useTestApp();
+/** The app's model; each test decides what it does. */
+let current: LLMProvider | undefined;
+const model: LLMProvider = {
+  name: 'scripted',
+  model: 'scripted-model',
+  generate: (request, options) => current!.generate(request, options),
+};
+const t = useTestApp({ llm: model, env: { AGENT_MODEL_PRICING: JSON.stringify({ 'scripted-model': { input: 1, output: 2 } }) } });
 
 function useModel(script: Script): ScriptedLLMProvider {
-  const model = new ScriptedLLMProvider(script);
-  t.container.services.agent.useProvider(model);
-  return model;
+  const scripted = new ScriptedLLMProvider(script);
+  current = scripted;
+  return scripted;
 }
 
 afterEach(() => {
-  t.container.services.agent.useProvider(null);
+  current = undefined;
 });
 
 const chat = (message: string, token?: string, sessionId = 'session-runtime-1') => {
@@ -109,22 +116,6 @@ describe('agent runtime', () => {
     expect(events.at(-1)).toMatchObject({ event: 'done', data: { reply: 'We carry Footwear right now.', sessionId: 'session-stream-1' } });
   });
 
-  it('reports a misconfigured model as an SSE error event', async () => {
-    const res = await t
-      .http()
-      .post(`${API}/agent/chat/stream`)
-      .send({ sessionId: 'session-stream-2', message: 'hi' })
-      .buffer(true)
-      .parse((r, cb) => {
-        let body = '';
-        r.on('data', (c: Buffer) => (body += c.toString()));
-        r.on('end', () => cb(null, body));
-      });
-    expect(parseSse(res.body as string)).toEqual([
-      { event: 'error', data: { error: expect.stringMatching(/not configured/), status: 503 } },
-    ]);
-  });
-
   it('stops when the client cancels', async () => {
     const hanging: LLMProvider = {
       name: 'hanging',
@@ -134,7 +125,7 @@ describe('agent runtime', () => {
           o?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))),
         ),
     };
-    t.container.services.agent.useProvider(hanging);
+    current = hanging;
     const abort = new AbortController();
     const pending = t.container.services.agent.chat({ sessionId: 'session-abort-1', message: 'hello' }, null, { signal: abort.signal });
     setTimeout(() => abort.abort(), 20);
@@ -281,9 +272,9 @@ describe('context window', () => {
     for (let i = 0; i < 30; i++)
       convo.messages.push({ role: i % 2 ? 'assistant' : 'user', content: `turn ${i} `.padEnd(400, 'x'), at: new Date() });
     const summarizer = new ScriptedLLMProvider(() => ({ text: 'Customer wants an oxford shirt in M under ₹3,000.' }));
-    const windowed = new ContextWindow(1000, () => summarizer);
+    const windowed = new ContextWindow(1000);
 
-    const built = await windowed.build(convo);
+    const built = await windowed.build(convo, summarizer, new Map());
     expect(built.summary).toBe('Customer wants an oxford shirt in M under ₹3,000.');
     expect(convo.summarizedThrough).toBeGreaterThan(0);
     expect(built.messages[0].role).toBe('user');
@@ -291,7 +282,7 @@ describe('context window', () => {
     expect(built.messages.at(-1)!.content).toMatch(/^turn 29/);
     expect(summarizer.requests[0].messages[0].content).toContain('turn 0');
 
-    await windowed.build(convo);
+    await windowed.build(convo, summarizer, new Map());
     expect(summarizer.requests).toHaveLength(1);
   });
 
@@ -299,7 +290,7 @@ describe('context window', () => {
     const convo = new ConversationModel({ sessionId: 'session-long-2', messages: [] });
     for (let i = 0; i < 20; i++) convo.messages.push({ role: i % 2 ? 'assistant' : 'user', content: 'y'.repeat(800), at: new Date() });
     const broken: LLMProvider = { name: 'broken', model: 'm', generate: async () => Promise.reject(new Error('down')) };
-    const built = await new ContextWindow(1000, () => broken).build(convo);
+    const built = await new ContextWindow(1000).build(convo, broken, new Map());
     expect(built.summary).toBeUndefined();
     expect(built.messages.length).toBeLessThan(20);
   });

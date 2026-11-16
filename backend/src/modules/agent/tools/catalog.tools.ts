@@ -1,4 +1,4 @@
-import { formatINR, PRODUCT_CATEGORIES, PRODUCT_SORTS, rupeesToPaise } from '@storefront/contracts';
+import { formatINR, PRODUCT_CATEGORIES, PRODUCT_SORTS, STORE_NAME, rupeesToPaise } from '@storefront/contracts';
 import { z } from 'zod';
 import type { CatalogService } from '../../catalog/catalog.service';
 import type { ProductRecord } from '../../catalog/product.model';
@@ -7,7 +7,7 @@ import { AgentTool, type ToolResult } from './agent-tool';
 
 const toPaise = (rupees?: number) => (rupees && rupees > 0 ? rupeesToPaise(rupees) : undefined);
 
-export const productSummary = (p: ProductRecord) => ({
+const productSummary = (p: ProductRecord) => ({
   title: p.title,
   slug: p.slug,
   url: `/products/${p.slug}`,
@@ -36,8 +36,7 @@ const SearchSchema = z.object({
 export class SearchProductsTool extends AgentTool<typeof SearchSchema> {
   readonly name = 'search_products';
   readonly title = 'Search products';
-  readonly description =
-    'Search the STOREFRONT catalog by text, category and price range (in rupees). Use for discovery, recommendations and availability.';
+  readonly description = `Search the ${STORE_NAME} catalog by text, category and price range (in rupees). Use for discovery, recommendations and availability.`;
   readonly schema = SearchSchema;
 
   constructor(private readonly catalog: CatalogService) {

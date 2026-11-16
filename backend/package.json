@@ -19,7 +19,7 @@
     "eval:agent": "LOG_LEVEL=warn tsx scripts/eval-agent.ts",
     "e2e:api": "tsx scripts/e2e-server.ts",
     "search:reindex": "tsx src/modules/search/reindex.cli.ts",
-    "lint": "eslint src test scripts vitest.config.ts",
+    "lint": "eslint src test scripts evals vitest.config.ts",
     "openapi:generate": "tsx scripts/openapi.ts",
     "openapi:check": "tsx scripts/openapi.ts --check"
   },

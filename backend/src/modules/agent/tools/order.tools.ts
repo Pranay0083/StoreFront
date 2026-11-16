@@ -5,7 +5,7 @@ import type { OrderRecord } from '../../orders/order.model';
 import type { OrderRepository } from '../../orders/order.repository';
 import { AgentTool, type ToolContext, type ToolResult } from './agent-tool';
 
-export const orderSummary = (o: OrderRecord) => ({
+const orderSummary = (o: OrderRecord) => ({
   orderNumber: o.orderNumber,
   status: o.status,
   total: formatINR(o.total),

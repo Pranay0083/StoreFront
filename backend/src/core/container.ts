@@ -12,7 +12,9 @@ import { adminAgentRoutes, agentRoutes } from '../modules/agent/agent.routes';
 import { AgentService } from '../modules/agent/agent.service';
 import { PendingActionService } from '../modules/agent/actions/pending-action.service';
 import { ContextWindow } from '../modules/agent/context/context-window';
-import { LLMProviderFactory } from '../modules/agent/llm/llm-provider.factory';
+import { createLLMProvider } from '../modules/agent/llm/llm-provider.factory';
+import type { LLMProvider } from '../modules/agent/llm/llm.types';
+import { ResilientLLMProvider } from '../modules/agent/llm/resilient.provider';
 import { ModelPricing } from '../modules/agent/llm/model-pricing';
 import { buildToolRegistry } from '../modules/agent/tools';
 import { AgentUsageService } from '../modules/agent/usage/agent-usage.service';
@@ -118,8 +120,18 @@ import { logger } from './logger';
 import { HealthMonitor, mongoCheck } from './observability/health';
 import { Metrics } from './observability/metrics';
 
+export interface ContainerOverrides {
+  /** The agent's model; defaults to the one configured in env. Tests pass a scripted one. */
+  llm?: LLMProvider | null;
+}
+
 /** Composition root: the only place where concrete classes are instantiated and wired together. */
-export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastructure(), metrics = new Metrics()) {
+export function buildContainer(
+  env: Env,
+  infra: Infrastructure = memoryInfrastructure(),
+  metrics = new Metrics(),
+  overrides: ContainerOverrides = {},
+) {
   const limiters = createRateLimiters(env, infra.rateLimitStores);
   const jobs = infra.queue;
   const cookies = new CookiePolicy(env);
@@ -176,9 +188,9 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, relay, tx, logger, {
     reservationTtlMs: env.RESERVATION_TTL_MINUTES * 60_000,
   });
-  const llm = LLMProviderFactory.create(env);
-  if (llm) metrics.trackCircuit(llm.breaker);
-  const agentActions = new PendingActionService(cart, orders, repositories.conversations, env.AGENT_ACTION_TTL_MINUTES * 60_000);
+  const llm = overrides.llm !== undefined ? overrides.llm : createLLMProvider(env);
+  if (llm instanceof ResilientLLMProvider) metrics.trackCircuit(llm.breaker);
+  const agentActions = new PendingActionService(cart, orders, env.AGENT_ACTION_TTL_MINUTES * 60_000);
   const agentTools = buildToolRegistry({
     catalog,
     reviews: repositories.reviews,
@@ -270,12 +282,12 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
   const audit = new AuditService(repositories.auditLogs);
 
-  const agent: AgentService = new AgentService(
+  const agent = new AgentService(
     llm,
     agentTools,
     repositories.conversations,
     cart,
-    new ContextWindow(env.AGENT_HISTORY_TOKEN_BUDGET, () => agent.currentProvider),
+    new ContextWindow(env.AGENT_HISTORY_TOKEN_BUDGET),
     ModelPricing.fromEnv(env.AGENT_MODEL_PRICING),
     { maxToolTurns: env.AGENT_MAX_TOOL_TURNS, maxTokens: 2048 },
     metrics,

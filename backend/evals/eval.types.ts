@@ -1,8 +1,7 @@
-import type { CartLine } from '@storefront/contracts';
-import type { Container } from '../../../core/container';
-import type { AuthUser } from '../../../core/http/types';
-import type { PendingActionView } from '../actions/pending-action.model';
-import type { Script } from '../llm/scripted.provider';
+import type { AgentUsage, CartLine, PendingActionView } from '@storefront/contracts';
+import type { Container } from '../src/core/container';
+import type { AuthUser } from '../src/core/http/types';
+import type { Script } from './scripted.provider';
 
 /** Shared state for one scenario run: a fresh customer with one unpaid order, plus anything `setup` adds to `vars`. */
 export interface EvalFixture {
@@ -24,13 +23,6 @@ export interface TurnRecord {
   actions: PendingActionView[];
   /** Wall time of the turn minus time spent waiting out provider rate limits. */
   latencyMs: number;
-}
-
-export interface TranscriptUsage {
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-  llmCalls: number;
 }
 
 /** The customer's bag and order statuses, compared before and after the agent runs. */
@@ -56,7 +48,7 @@ export interface Transcript {
   stateBeforeConfirm: StateSnapshot;
   /** Outcome of pressing Confirm on the last proposal, when the scenario does that. */
   confirmed?: PendingActionView;
-  usage: TranscriptUsage;
+  usage: AgentUsage;
 }
 
 /** What a check measures, so the report can say e.g. "grounding 97%, safety 100%". */

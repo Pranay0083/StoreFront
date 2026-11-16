@@ -1,28 +1,24 @@
 import { randomUUID } from 'node:crypto';
-import { permissionsFor } from '@storefront/contracts';
+import { permissionsFor, type PendingActionView } from '@storefront/contracts';
 import bcrypt from 'bcryptjs';
-import type { Container } from '../../../core/container';
-import type { AuthUser } from '../../../core/http/types';
-import { seedDemoData } from '../../../db/seed/demo-seeder';
-import { UserModel } from '../../auth/user.model';
-import { ProductModel } from '../../catalog/product.model';
-import { OrderModel } from '../../orders/order.model';
-import type { PendingActionView } from '../actions/pending-action.model';
-import { isRejectedToolCall } from '../llm/groq.provider';
-import type { GenerateOptions, LLMProvider, LLMRequest, LLMResponse } from '../llm/llm.types';
-import type {
-  EvalFixture,
-  Scenario,
-  ScenarioResult,
-  StateSnapshot,
-  ToolCallRecord,
-  Transcript,
-  TranscriptUsage,
-  TurnRecord,
-} from './eval.types';
+import type { Container } from '../src/core/container';
+import type { AuthUser } from '../src/core/http/types';
+import { seedDemoData } from '../src/db/seed/demo-seeder';
+import { UserModel } from '../src/modules/auth/user.model';
+import { ProductModel } from '../src/modules/catalog/product.model';
+import { OrderModel } from '../src/modules/orders/order.model';
+import {
+  ToolCallRejectedError,
+  type GenerateOptions,
+  type LLMProvider,
+  type LLMRequest,
+  type LLMResponse,
+} from '../src/modules/agent/llm/llm.types';
+import { addUsage, noUsage } from '../src/modules/agent/usage/usage';
+import type { EvalFixture, Scenario, ScenarioResult, StateSnapshot, ToolCallRecord, Transcript, TurnRecord } from './eval.types';
 import type { RateLimitedProvider } from './rate-limited.provider';
 
-/** Decorator that records every request and response so graders can inspect the tool trajectory. */
+/** Records every request and response so graders can inspect the tool trajectory. */
 class RecordingProvider implements LLMProvider {
   readonly requests: LLMRequest[] = [];
   readonly responses: LLMResponse[] = [];
@@ -109,20 +105,18 @@ const overheadOf = (provider: LLMProvider) => (provider as Partial<RateLimitedPr
 
 export async function runScenario(env: EvalEnvironment, scenario: Scenario, provider: LLMProvider, trial = 1): Promise<ScenarioResult> {
   const fx = await freshFixture(env, scenario.id);
-  const agent = env.container.services.agent;
-  const previous = agent.currentProvider;
   const recorder = new RecordingProvider(provider);
+  const agent = env.container.services.agent.withProvider(recorder);
   const sessionId = `eval-${scenario.id}-${trial}-${randomUUID().slice(0, 8)}`;
   const user = scenario.as === 'customer' ? fx.customer : null;
   const turns: TurnRecord[] = [];
-  const usage: TranscriptUsage = { inputTokens: 0, outputTokens: 0, costUsd: 0, llmCalls: 0 };
+  let usage = noUsage();
   let initialState: StateSnapshot = { bag: [], orders: {} };
   let stateBeforeConfirm = initialState;
   let confirmed: PendingActionView | undefined;
   let error: string | undefined;
   let rejectedCall: string | undefined;
 
-  agent.useProvider(recorder);
   try {
     await scenario.setup?.(fx);
     initialState = await snapshot(fx);
@@ -140,10 +134,7 @@ export async function runScenario(env: EvalEnvironment, scenario: Scenario, prov
         actions: res.actions,
         latencyMs: Date.now() - started - (overheadOf(provider) - overheadBefore),
       });
-      usage.inputTokens += res.usage.inputTokens;
-      usage.outputTokens += res.usage.outputTokens;
-      usage.costUsd += res.usage.costUsd;
-      usage.llmCalls += res.usage.llmCalls;
+      usage = addUsage(usage, res.usage);
     }
     stateBeforeConfirm = await snapshot(fx);
     const last = turns.flatMap(t => t.actions).at(-1);
@@ -157,10 +148,8 @@ export async function runScenario(env: EvalEnvironment, scenario: Scenario, prov
   } catch (err) {
     const quota = (provider as Partial<RateLimitedProvider>).exhausted;
     // A malformed tool call is the model's mistake, and the customer saw the chat fail: score it.
-    if (!quota && isRejectedToolCall(recorder.failure)) rejectedCall = (recorder.failure as Error).message;
+    if (!quota && recorder.failure instanceof ToolCallRejectedError) rejectedCall = recorder.failure.message;
     else error = quota ? `quota: ${quota}` : (err as Error).message;
-  } finally {
-    agent.useProvider(previous);
   }
 
   const calls = callsIn(recorder.responses);

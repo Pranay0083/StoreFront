@@ -1,10 +1,11 @@
+import {
+  AGENT_ACTION_STATUSES,
+  AGENT_ACTION_TYPES,
+  type AgentActionStatus,
+  type AgentActionType,
+  type PendingActionView,
+} from '@storefront/contracts';
 import mongoose, { Schema, type Types } from 'mongoose';
-
-export const ACTION_TYPES = ['add_to_cart', 'cancel_order', 'request_refund'] as const;
-export type ActionType = (typeof ACTION_TYPES)[number];
-
-export const ACTION_STATUSES = ['pending', 'executing', 'completed', 'declined', 'failed', 'expired'] as const;
-export type ActionStatus = (typeof ACTION_STATUSES)[number];
 
 export interface AddToCartPayload {
   productId: string;
@@ -21,16 +22,20 @@ export interface OrderActionPayload {
   lines?: Array<{ productId: string; size: string; qty: number }>;
 }
 
-export type ActionPayload = AddToCartPayload | OrderActionPayload;
+export interface ActionPayloads {
+  add_to_cart: AddToCartPayload;
+  cancel_order: OrderActionPayload;
+  request_refund: OrderActionPayload;
+}
 
 export interface PendingActionRecord {
   _id: Types.ObjectId;
-  type: ActionType;
+  type: AgentActionType;
   userId: Types.ObjectId;
   sessionId?: string;
   summary: string;
-  payload: ActionPayload;
-  status: ActionStatus;
+  payload: ActionPayloads[AgentActionType];
+  status: AgentActionStatus;
   result?: Record<string, unknown>;
   error?: string;
   expiresAt: Date;
@@ -41,35 +46,29 @@ export interface PendingActionRecord {
   updatedAt: Date;
 }
 
-/** What the model and the widget see: never the raw payload ids beyond what is needed to render. */
-export interface PendingActionView {
-  id: string;
-  type: ActionType;
-  summary: string;
-  status: ActionStatus;
-  expiresAt: string;
-  result?: Record<string, unknown>;
-  error?: string;
-}
+/** A pending record past its expiry reads as expired; nothing rewrites it when the clock runs out. */
+export const currentStatus = (a: Pick<PendingActionRecord, 'status' | 'expiresAt'>): AgentActionStatus =>
+  a.status === 'pending' && a.expiresAt.getTime() <= Date.now() ? 'expired' : a.status;
 
-export const toView = (a: PendingActionRecord): PendingActionView => ({
-  id: String(a._id),
-  type: a.type,
-  summary: a.summary,
-  status: a.status === 'pending' && a.expiresAt.getTime() <= Date.now() ? 'expired' : a.status,
-  expiresAt: a.expiresAt.toISOString(),
-  ...(a.result ? { result: a.result } : {}),
-  ...(a.error ? { error: a.error } : {}),
-});
+export const toView = (a: PendingActionRecord): PendingActionView =>
+  ({
+    id: String(a._id),
+    type: a.type,
+    summary: a.summary,
+    status: currentStatus(a),
+    expiresAt: a.expiresAt.toISOString(),
+    ...(a.result ? { result: a.result } : {}),
+    ...(a.error ? { error: a.error } : {}),
+  }) as PendingActionView;
 
 const pendingActionSchema = new Schema<PendingActionRecord>(
   {
-    type: { type: String, enum: ACTION_TYPES, required: true },
+    type: { type: String, enum: AGENT_ACTION_TYPES, required: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     sessionId: String,
     summary: { type: String, required: true },
     payload: { type: Schema.Types.Mixed, required: true },
-    status: { type: String, enum: ACTION_STATUSES, default: 'pending' },
+    status: { type: String, enum: AGENT_ACTION_STATUSES, default: 'pending' },
     result: Schema.Types.Mixed,
     error: String,
     expiresAt: { type: Date, required: true },
@@ -83,3 +82,10 @@ pendingActionSchema.index({ userId: 1, status: 1, createdAt: -1 });
 pendingActionSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
 
 export const PendingActionModel = mongoose.model<PendingActionRecord>('AgentPendingAction', pendingActionSchema, 'agent_pending_actions');
+
+/** Current status of each action, by id; ids whose record was purged are missing. */
+export async function actionStatuses(ids: string[]): Promise<Map<string, AgentActionStatus>> {
+  if (!ids.length) return new Map();
+  const rows = await PendingActionModel.find({ _id: { $in: ids } }, { status: 1, expiresAt: 1 }).lean<PendingActionRecord[]>();
+  return new Map(rows.map(r => [String(r._id), currentStatus(r)]));
+}
