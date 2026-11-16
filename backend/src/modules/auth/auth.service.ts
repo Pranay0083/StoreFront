@@ -144,8 +144,7 @@ export class AuthService {
     const payload = this.tokens.verifyAccess(accessToken);
     const user = await this.users.findById(payload.sub);
     if (!user) throw new UnauthorizedError('User not found');
-    const issuedAt = payload.iatMs ?? payload.iat * 1000;
-    if (user.sessionsValidAfter && issuedAt < user.sessionsValidAfter.getTime()) {
+    if (user.sessionsValidAfter && payload.iatMs < user.sessionsValidAfter.getTime()) {
       throw new UnauthorizedError('Session has been revoked');
     }
     return toPublicUser(user);
