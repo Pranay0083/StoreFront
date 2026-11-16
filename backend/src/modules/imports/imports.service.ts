@@ -1,6 +1,14 @@
+import {
+  ACTIVE_IMPORT_STATUSES,
+  IMPORT_COLUMNS,
+  isObjectId,
+  IMPORT_STATUSES,
+  type ImportRowError,
+  type ImportStatus,
+} from '@storefront/contracts';
 import busboy from 'busboy';
 import { parse } from 'csv-parse';
-import mongoose, { Schema, Types } from 'mongoose';
+import mongoose, { Schema, type Types } from 'mongoose';
 import { createHash } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Logger } from 'pino';
@@ -10,25 +18,14 @@ import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
 import { slugify } from '../../core/text';
 import type { CatalogService } from '../catalog/catalog.service';
-import { IMPORT_COLUMNS, parseRow, REQUIRED_COLUMNS } from './import-row';
+import { parseRow, REQUIRED_COLUMNS } from './import-row';
 
 const PROCESS_IMPORT_JOB = 'catalog.import';
 const BUCKET = 'imports';
 const MAX_STORED_ERRORS = 1_000;
 const PROGRESS_EVERY_ROWS = 25;
 
-const IMPORT_STATUSES = ['queued', 'processing', 'completed', 'completed_with_errors', 'failed'] as const;
-type ImportStatus = (typeof IMPORT_STATUSES)[number];
-/** An import in one of these states may (still) be processed; the rest are final. */
-const PENDING_STATUSES: readonly ImportStatus[] = ['queued', 'processing'];
-
-export interface ImportRowError {
-  row: number;
-  slug?: string;
-  messages: string[];
-}
-
-export interface ImportRecord {
+interface ImportRecord {
   _id: Types.ObjectId;
   fileId: Types.ObjectId;
   filename: string;
@@ -75,7 +72,7 @@ importSchema.index({ sha256: 1 }, { unique: true });
 importSchema.index({ createdAt: -1 });
 const ProductImportModel = mongoose.model<ImportRecord>('ProductImport', importSchema, 'product_imports');
 
-export interface ImportView extends Omit<ImportRecord, '_id' | 'fileId' | 'rowErrors'> {
+interface ImportView extends Omit<ImportRecord, '_id' | 'fileId' | 'rowErrors'> {
   id: string;
   progress: number;
   errorCount: number;
@@ -83,7 +80,7 @@ export interface ImportView extends Omit<ImportRecord, '_id' | 'fileId' | 'rowEr
 
 const view = (r: ImportRecord): ImportView => {
   const { _id, fileId: _fileId, rowErrors, ...rest } = r;
-  const done = !PENDING_STATUSES.includes(r.status);
+  const done = !ACTIVE_IMPORT_STATUSES.includes(r.status);
   return {
     ...rest,
     id: String(_id),
@@ -197,7 +194,7 @@ export class ImportsService {
   /** Validates and upserts rows by slug, so a retried job converges on the same catalog state. */
   async process(importId: string): Promise<ImportView> {
     const record = await ProductImportModel.findOneAndUpdate(
-      { _id: importId, status: { $in: PENDING_STATUSES } },
+      { _id: importId, status: { $in: ACTIVE_IMPORT_STATUSES } },
       { $set: { status: 'processing', startedAt: new Date(), bytesRead: 0, rows: 0, created: 0, updated: 0, failed: 0, rowErrors: [] } },
       { new: true },
     ).lean<ImportRecord>();
@@ -218,7 +215,7 @@ export class ImportsService {
             const columns = header.map(h => h.trim().toLowerCase().replace(/\s+/g, '_'));
             const missing = REQUIRED_COLUMNS.filter(c => !columns.includes(c));
             if (missing.length) throw new Error(`Missing required columns: ${missing.join(', ')}`);
-            return columns.map(c => (IMPORT_COLUMNS.includes(c) ? c : false));
+            return columns.map(c => ((IMPORT_COLUMNS as readonly string[]).includes(c) ? c : false));
           },
           bom: true,
           skip_empty_lines: true,
@@ -303,7 +300,7 @@ export class ImportsService {
   }
 
   private async require(id: string): Promise<ImportRecord> {
-    const record = Types.ObjectId.isValid(id) ? await ProductImportModel.findById(id).lean<ImportRecord>() : null;
+    const record = isObjectId(id) ? await ProductImportModel.findById(id).lean<ImportRecord>() : null;
     if (!record) throw new NotFoundError('Import not found');
     return record;
   }

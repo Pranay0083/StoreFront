@@ -62,7 +62,7 @@ experimentSchema.index({ status: 1 });
 export const ExperimentModel = mongoose.model<ExperimentRecord>('Experiment', experimentSchema, 'experiments');
 
 /** Sticky assignment of one subject to one variant; `exposures` counts renders the client reported. */
-export interface AssignmentRecord {
+interface AssignmentRecord {
   experimentKey: string;
   subjectId: string;
   userId?: string;
@@ -95,7 +95,7 @@ export const ExperimentAssignmentModel = mongoose.model<AssignmentRecord>(
   'experiment_assignments',
 );
 
-export interface ConversionRecord {
+interface ConversionRecord {
   experimentKey: string;
   variant: string;
   subjectId: string;

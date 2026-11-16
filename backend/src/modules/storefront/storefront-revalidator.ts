@@ -13,24 +13,24 @@ const COALESCE_MS = 5_000;
 /** Fire a moment after the boundary so the API's clock has certainly passed it when the page refetches. */
 const BOUNDARY_GRACE_MS = 1_000;
 
-export interface StorefrontRevalidatorConfig {
+interface StorefrontRevalidatorConfig {
   url: string;
   secret: string;
 }
 
-export interface RevalidateJob {
+interface RevalidateJob {
   productIds?: string[];
   tags?: string[];
 }
 
-export interface OfferBoundaryJob {
+interface OfferBoundaryJob {
   /** False for a horizon checkpoint that only looks for the next change again. */
   revalidate: boolean;
 }
 
 type Logger = Pick<typeof appLogger, 'debug' | 'warn'>;
 
-export interface StorefrontRevalidatorDeps {
+interface StorefrontRevalidatorDeps {
   products: Pick<ProductRepository, 'findById'>;
   jobs: JobQueue;
   promotions: LivePromotions;

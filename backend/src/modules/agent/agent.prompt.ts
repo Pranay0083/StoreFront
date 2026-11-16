@@ -2,7 +2,7 @@ import { formatINR, PRODUCT_CATEGORIES, STORE_NAME, type CartItem } from '@store
 import type { AuthUser } from '../../core/http/types';
 import { wrapCustomerContent } from './safety/untrusted-content';
 
-export interface PromptContext {
+interface PromptContext {
   path?: string;
   cart: CartItem[];
   summary?: string;

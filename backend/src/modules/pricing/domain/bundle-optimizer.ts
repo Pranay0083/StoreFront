@@ -8,7 +8,7 @@ export interface BundleCandidate<P> {
   action: ConsumingAction;
 }
 
-export interface LineUnits {
+interface LineUnits {
   lineIndex: number;
   units: number;
 }

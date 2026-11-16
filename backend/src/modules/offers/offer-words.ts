@@ -3,6 +3,7 @@ import {
   formatINR,
   PAYMENT_METHOD_LABELS,
   STORE_TIME_ZONE,
+  STORE_TIME_ZONE_LABEL,
   type ActionSpec,
   type ConditionSpec,
   type CustomerSegment,
@@ -46,7 +47,7 @@ function term(spec: ConditionSpec): string[] {
     case 'dateWindow': {
       const out: string[] = [];
       if (spec.daysOfWeek) out.push(`Every ${joinWords(spec.daysOfWeek.map(d => DAYS[d]))}`);
-      if (spec.hours) out.push(`From ${hour(spec.hours.start)} to ${hour(spec.hours.end)} IST`);
+      if (spec.hours) out.push(`From ${hour(spec.hours.start)} to ${hour(spec.hours.end)} ${STORE_TIME_ZONE_LABEL}`);
       if (spec.from) out.push(`From ${storeDate.format(new Date(spec.from))}`);
       if (spec.to) out.push(`Until ${storeDate.format(new Date(spec.to))}`);
       return out;

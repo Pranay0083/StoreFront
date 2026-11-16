@@ -1,7 +1,7 @@
 import type { Session } from '../../core/persistence/transaction';
 import { ReviewModel, type ReviewRecord } from './review.model';
 
-export interface ReviewWrite {
+interface ReviewWrite {
   rating: number;
   comment: string;
   userName: string;

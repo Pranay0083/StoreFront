@@ -4,14 +4,14 @@ import type { EffectiveLine } from './pricing-line';
 import type { CompiledPromotion } from './promotion';
 import { matchesSelector } from './selector';
 
-export interface LineState {
+interface LineState {
   line: EffectiveLine;
   /** Still payable on this line after the discounts applied so far. */
   amount: Paise;
   discounts: Map<string, Paise>;
 }
 
-export interface Scope {
+interface Scope {
   indexes: number[];
   amount: Paise;
   subtotal: Paise;

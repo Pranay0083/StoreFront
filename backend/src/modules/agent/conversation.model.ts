@@ -1,7 +1,7 @@
 import { AGENT_ACTION_TYPES, type AgentActionType, type AgentMessageUsage, type AgentUsage } from '@storefront/contracts';
 import mongoose, { Schema, type HydratedDocument, type Types } from 'mongoose';
 
-export type MessageRole = 'user' | 'assistant' | 'tool';
+type MessageRole = 'user' | 'assistant' | 'tool';
 
 /** The proposal an assistant message made. Its status lives on the pending action, not here. */
 export interface MessageAction {

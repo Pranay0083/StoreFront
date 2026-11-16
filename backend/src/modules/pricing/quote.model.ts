@@ -16,7 +16,7 @@ const quoteSchema = new Schema(
 // TTL clean-up lags by up to a minute, so reads still check expiresAt themselves.
 quoteSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-export interface QuoteRecord {
+interface QuoteRecord {
   _id: string;
   userId: string | null;
   cartHash: string;

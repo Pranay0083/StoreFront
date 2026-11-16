@@ -1,4 +1,4 @@
-import type { ProductSort } from '@storefront/contracts';
+import { isObjectId, type ProductSort } from '@storefront/contracts';
 import { Types, type FilterQuery } from 'mongoose';
 import { BadRequestError } from '../../core/errors';
 import type { ProductRecord } from './product.model';
@@ -31,7 +31,7 @@ export function decodeCursor(cursor: string, sort: ProductSort): CursorPayload {
   } catch {
     throw new BadRequestError('Invalid cursor');
   }
-  if (payload?.s !== sort || !Types.ObjectId.isValid(payload.id) || (typeof payload.v !== 'number' && typeof payload.v !== 'string')) {
+  if (payload?.s !== sort || !isObjectId(payload.id) || (typeof payload.v !== 'number' && typeof payload.v !== 'string')) {
     throw new BadRequestError('Invalid cursor for this sort order');
   }
   return payload;

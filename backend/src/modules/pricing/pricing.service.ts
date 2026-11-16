@@ -25,23 +25,23 @@ export interface PricingMetrics {
   observeQuote(report: { strategy: string; nodesExplored: number }, durationMs: number): void;
 }
 
-export interface PricingCart {
+interface PricingCart {
   items: readonly PricingItem[];
   codes?: readonly string[];
   paymentMethod?: PaymentMethod;
 }
 
-export interface PricingCaller {
+interface PricingCaller {
   userId?: string;
 }
 
-export interface RedemptionOwner {
+interface RedemptionOwner {
   orderId: string;
   userId: string;
 }
 
 /** Prices a cart as someone else would see it, e.g. an admin simulation or a storefront worked example. */
-export interface PriceOverrides {
+interface PriceOverrides {
   /** Price for this kind of customer instead of the caller. */
   segment?: CustomerSegment;
   now?: Date;
@@ -62,25 +62,25 @@ export interface PricingEngine {
   release(orderId: string, session: Session): Promise<boolean>;
 }
 
-export class QuoteExpiredError extends AppError {
+class QuoteExpiredError extends AppError {
   constructor() {
     super(410, 'This price quote has expired. Please review your cart again.', undefined, ERROR_CODES.QUOTE_EXPIRED);
   }
 }
 
-export class PriceChangedError extends AppError {
+class PriceChangedError extends AppError {
   constructor() {
     super(409, 'Prices or offers changed since you were quoted. Please review your cart.', undefined, ERROR_CODES.PRICE_CHANGED);
   }
 }
 
-export class QuoteMismatchError extends AppError {
+class QuoteMismatchError extends AppError {
   constructor() {
     super(409, 'Your cart changed since this price was quoted', undefined, ERROR_CODES.QUOTE_CART_MISMATCH);
   }
 }
 
-export class PromotionExhaustedError extends AppError {
+class PromotionExhaustedError extends AppError {
   constructor(name: string) {
     super(409, `"${name}" has just been fully redeemed. Please review your cart.`, undefined, ERROR_CODES.PROMOTION_EXHAUSTED);
   }

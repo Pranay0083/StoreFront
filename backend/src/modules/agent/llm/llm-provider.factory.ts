@@ -4,7 +4,7 @@ import { GroqProvider } from './groq.provider';
 import type { LLMProvider } from './llm.types';
 import { ResilientLLMProvider } from './resilient.provider';
 
-export type LLMProviderConfig = Pick<Env, 'LLM_PROVIDER' | 'ANTHROPIC_API_KEY' | 'ANTHROPIC_MODEL' | 'GROQ_API_KEY' | 'GROQ_MODEL'>;
+type LLMProviderConfig = Pick<Env, 'LLM_PROVIDER' | 'ANTHROPIC_API_KEY' | 'ANTHROPIC_MODEL' | 'GROQ_API_KEY' | 'GROQ_MODEL'>;
 
 /**
  * The bare adapter for the configured vendor; `auto` prefers Claude when its key is present. Null

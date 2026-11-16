@@ -5,7 +5,7 @@ import type { Channel } from './channels';
 const NOTIFICATION_STATUSES = ['sending', 'sent', 'failed'] as const;
 type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number];
 
-export interface NotificationLogRecord {
+interface NotificationLogRecord {
   /** `<idempotency key>:<channel>` */
   _id: string;
   key: string;

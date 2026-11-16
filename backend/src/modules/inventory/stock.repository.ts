@@ -8,7 +8,7 @@ import type { Session } from '../../core/persistence/transaction';
  */
 export const PRODUCTS_COLLECTION = 'products';
 
-export interface StockLevels {
+interface StockLevels {
   _id: mongo.ObjectId;
   title: string;
   sizes: Array<{ size: string; stock: number }>;

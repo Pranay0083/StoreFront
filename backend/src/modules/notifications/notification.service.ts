@@ -7,7 +7,7 @@ import { render, type RenderedMessage, type TemplateData, type TemplateName } fr
 
 const SEND_NOTIFICATION_JOB = 'notifications.send';
 
-export interface NotificationRequest<K extends TemplateName = TemplateName> {
+interface NotificationRequest<K extends TemplateName = TemplateName> {
   /** Stable idempotency key for the business fact, e.g. `order-shipped:<orderId>`. */
   key: string;
   template: K;

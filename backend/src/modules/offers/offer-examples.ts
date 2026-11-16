@@ -6,7 +6,7 @@ import type { CatalogProduct } from '../pricing/pricing.ports';
  * Candidate bags for an offer's worked example. These only choose *which* pieces to show; every
  * price, saving and total shown is then computed by the pricing engine on the chosen bag.
  */
-export interface ExampleLine {
+interface ExampleLine {
   product: CatalogProduct;
   size: string;
   stock: number;

@@ -8,7 +8,7 @@ import { PendingActionModel, toView, type ActionPayloads, type PendingActionReco
 
 const PURGE_AFTER_MS = 30 * 24 * 3600_000;
 
-export interface ProposeInput<K extends AgentActionType = AgentActionType> {
+interface ProposeInput<K extends AgentActionType = AgentActionType> {
   type: K;
   user: AuthUser;
   sessionId?: string;

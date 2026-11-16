@@ -33,19 +33,19 @@ export interface AgentMetrics {
   }): void;
 }
 
-export interface AgentConfig {
+interface AgentConfig {
   /** Model round trips per customer message. Tool calls are capped at a couple more than this, since one round trip may call several. */
   maxToolTurns: number;
   maxTokens: number;
 }
 
-export interface ChatInput {
+interface ChatInput {
   sessionId: string;
   message: string;
   context?: { path?: string; cart?: CartLine[] };
 }
 
-export interface ChatOptions {
+interface ChatOptions {
   onEvent?: (event: AgentEvent) => void;
   signal?: AbortSignal;
 }

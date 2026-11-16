@@ -14,7 +14,7 @@ interface RealtimeMessage {
   data: unknown;
 }
 
-export interface RealtimeClient {
+interface RealtimeClient {
   write(chunk: string): void;
   end(): void;
 }

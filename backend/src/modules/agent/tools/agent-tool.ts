@@ -2,10 +2,10 @@ import type { CartLine, PendingActionView } from '@storefront/contracts';
 import type { z } from 'zod';
 import type { AuthUser } from '../../../core/http/types';
 
-export type ToolChannel = 'widget' | 'mcp';
+type ToolChannel = 'widget' | 'mcp';
 
 /** `customer` tools need a signed-in user; `public` tools also work for guests and MCP clients. */
-export type ToolAccess = 'public' | 'customer';
+type ToolAccess = 'public' | 'customer';
 
 export interface ToolContext {
   user: AuthUser | null;

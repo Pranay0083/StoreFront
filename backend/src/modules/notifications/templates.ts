@@ -1,6 +1,6 @@
 import { formatINR, REFUND_WINDOW_DAYS, type Paise } from '@storefront/contracts';
 
-export interface LineSummary {
+interface LineSummary {
   title: string;
   qty: number;
   size?: string;
@@ -43,7 +43,7 @@ function layout(heading: string, paragraphs: string[], cta?: { label: string; ur
 type Renderers = { [K in TemplateName]: (data: TemplateData[K]) => RenderedMessage };
 
 /** Typed template registry: adding a template without its data shape (or vice versa) fails to compile. */
-export const TEMPLATES: Renderers = {
+const TEMPLATES: Renderers = {
   orderConfirmation: d => ({
     subject: `Order ${d.orderNumber} confirmed`,
     text: [

@@ -12,7 +12,7 @@ import { GetBestPriceTool, SuggestBundlesTool } from './pricing.tools';
 import { GetStoreInfoTool } from './store.tools';
 import { ToolRegistry } from './tool-registry';
 
-export interface ToolDependencies {
+interface ToolDependencies {
   catalog: CatalogService;
   reviews: Pick<ReviewsService, 'listForProduct'>;
   orders: Pick<OrdersService, 'findForCustomer' | 'listForUser'>;

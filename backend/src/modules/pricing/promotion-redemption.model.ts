@@ -1,7 +1,7 @@
 import mongoose, { Schema, type Types } from 'mongoose';
 import type { Session } from '../../core/persistence/transaction';
 
-export interface RedeemedPromotion {
+interface RedeemedPromotion {
   promotionId: Types.ObjectId;
   version: number;
   name: string;
@@ -9,7 +9,7 @@ export interface RedeemedPromotion {
   amount: number;
 }
 
-export interface PromotionRedemptionRecord {
+interface PromotionRedemptionRecord {
   _id: Types.ObjectId;
   orderId: Types.ObjectId;
   userId: Types.ObjectId;

@@ -19,14 +19,14 @@ const BESTSELLER_POOL = 2 * MAX_RECOMMENDATIONS;
 /** How many best sellers overall are considered when ranking a category. */
 const BESTSELLER_SCAN = 200;
 
-export interface RebuildStats {
+interface RebuildStats {
   orders: number;
   products: number;
   rules: number;
   durationMs: number;
 }
 
-export interface RecommendationSources {
+interface RecommendationSources {
   products: Pick<ProductRepository, 'findById' | 'findManyByIds' | 'find'>;
   orders: Pick<OrderQueries, 'paidBaskets' | 'bestSellingProductIds'>;
   recommendations: RecommendationRepository;

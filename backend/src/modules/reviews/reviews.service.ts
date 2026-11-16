@@ -8,7 +8,7 @@ import type { PurchaseVerifier } from './purchase-verifier';
 import type { ReviewRecord } from './review.model';
 import type { ReviewRepository } from './review.repository';
 
-export interface ReviewResult {
+interface ReviewResult {
   rating: number;
   numReviews: number;
   verifiedPurchase: true;
