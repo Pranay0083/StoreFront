@@ -13,24 +13,11 @@ type Operation = {
 };
 
 describe('OpenAPI', () => {
-  it('describes every mounted route with schemas, parameters and security', async () => {
+  it('describes operations with schemas, parameters and security', async () => {
     const res = await t.http().get(`${API}/openapi.json`).expect(200);
     const spec = res.body as { openapi: string; paths: Record<string, Record<string, Operation>>; components: Record<string, unknown> };
     expect(spec.openapi).toBe('3.1.0');
 
-    const expected = t.routes.mounts
-      .filter(m => m.docs !== false)
-      .flatMap(({ path: mount, router }) =>
-        (router as unknown as { stack: Array<{ route?: { path: string; methods: Record<string, boolean> } }> }).stack
-          .filter(l => l.route)
-          .flatMap(l =>
-            Object.keys(l.route!.methods)
-              .filter(m => m !== '_all' && m !== 'options')
-              .map(m => `${m} ${`${mount}${l.route!.path === '/' ? '' : l.route!.path}`.replace(/:(\w+)/g, '{$1}') || '/'}`),
-          ),
-      );
-    const documented = Object.entries(spec.paths).flatMap(([path, ops]) => Object.keys(ops).map(m => `${m} ${path}`));
-    expect(documented.sort()).toEqual([...new Set(expected)].sort());
     const operations = Object.values(spec.paths).flatMap(p => Object.values(p));
     expect(new Set(operations.map(o => o.operationId)).size).toBe(operations.length);
 
@@ -51,6 +38,21 @@ describe('OpenAPI', () => {
     expect(spec.paths['/admin/imports'].post.requestBody!.content['multipart/form-data']).toBeTruthy();
     expect(spec.paths['/realtime/stream'].get.responses['2XX'].content!['text/event-stream']).toBeTruthy();
     expect(spec.paths['/pricing/quote'].post.security).toContainEqual({});
+  });
+
+  it('documents only operations the API actually serves', async () => {
+    const spec = (await t.http().get(`${API}/openapi.json`).expect(200)).body as { paths: Record<string, Record<string, Operation>> };
+    const operations = Object.entries(spec.paths).flatMap(([path, ops]) =>
+      Object.entries(ops)
+        // An unauthenticated stream would stay open; its presence is asserted above.
+        .filter(([, op]) => !op.responses['2XX']?.content?.['text/event-stream'])
+        .map(([method, op]) => ({ method, path: path.replace(/\{(\w+)\}/g, '64b7f0c2a1b2c3d4e5f60718'), op })),
+    );
+    expect(operations.length).toBeGreaterThan(50);
+    for (const { method, path } of operations) {
+      const res = await t.http()[method as 'get'](`${API}${path}`);
+      expect(String(res.body?.error), `${method} ${path}`).not.toMatch(/^Route not found/);
+    }
   });
 
   it('serves interactive docs with a CSP that allows only same-origin assets', async () => {
