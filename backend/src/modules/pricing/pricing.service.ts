@@ -11,6 +11,7 @@ import {
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError, BadRequestError, ForbiddenError } from '../../core/errors';
 import type { Session } from '../../core/persistence/transaction';
+import { firstSizeInStock } from '../inventory/stock';
 import { type CustomerProfile, GUEST, type PricingLine, SEGMENT_PROFILES } from './domain/pricing-line';
 import { CompiledPromotion } from './domain/promotion';
 import { PromotionEngine } from './domain/promotion-engine';
@@ -279,7 +280,7 @@ export class PricingService implements PricingEngine {
     return products
       .filter(p => !lines.some(l => l.productId === p.id))
       .flatMap(p => {
-        const size = p.sizes.find(s => s.stock > 0);
+        const size = firstSizeInStock(p);
         return size ? [toLine(p, size, 1)] : [];
       });
   }

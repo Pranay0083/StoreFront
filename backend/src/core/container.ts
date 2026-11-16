@@ -82,6 +82,7 @@ import { registerInventoryHandlers } from '../modules/inventory/inventory.handle
 import { InventoryController } from '../modules/inventory/inventory.controller';
 import { InventoryMovementRepository, StockReservationRepository } from '../modules/inventory/inventory.repository';
 import { inventoryRoutes } from '../modules/inventory/inventory.routes';
+import { StockRepository } from '../modules/inventory/stock.repository';
 import { InventoryService } from '../modules/inventory/inventory.service';
 import { createPaymentGateway } from '../modules/payments/gateways/payment-gateway.factory';
 import { gatewayBreaker, ResilientPaymentGateway } from '../modules/payments/gateways/resilient.gateway';
@@ -94,7 +95,7 @@ import { ReviewsController } from '../modules/reviews/reviews.controller';
 import { reviewsRoutes } from '../modules/reviews/reviews.routes';
 import { ReviewsService } from '../modules/reviews/reviews.service';
 import { PricingController, PromotionsController } from '../modules/pricing/pricing.controller';
-import { MongoPricingCatalog } from '../modules/pricing/pricing.ports';
+import { CatalogPricingSource } from '../modules/pricing/pricing.ports';
 import { registerPricingHandlers } from '../modules/pricing/pricing.handlers';
 import { adminPromotionsRoutes, pricingRoutes } from '../modules/pricing/pricing.routes';
 import { PromotionRedemptionRepository } from '../modules/pricing/promotion-redemption.model';
@@ -139,6 +140,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     webhookEvents: new WebhookEventRepository(),
     conversations: new ConversationRepository(),
     inventoryMovements: new InventoryMovementRepository(),
+    stock: new StockRepository(),
     stockReservations: new StockReservationRepository(),
     auditLogs: new AuditLogRepository(),
     promotions: new PromotionRepository(),
@@ -159,14 +161,14 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const businessMetrics = new BusinessMetrics(metrics.registry);
 
   const tokens = new TokenService({ access: env.JWT_ACCESS_SECRET, refresh: env.JWT_REFRESH_SECRET });
-  const inventory = new InventoryService(repositories.products, repositories.inventoryMovements, repositories.stockReservations, outbox);
+  const inventory = new InventoryService(repositories.stock, repositories.inventoryMovements, repositories.stockReservations, outbox);
   const search = createSearch(env, repositories.products);
   const catalog = new CatalogService(repositories.products, inventory, tx, outbox, search.engine);
   const cachedCatalog = new CachingCatalog(catalog, infra.cache, env.CATALOG_CACHE_TTL_SECONDS, metrics.cacheObserver());
   const cart = new CartService(repositories.carts, repositories.products);
   const promotionCache = new PromotionCache(repositories.promotions, infra.pubsub, logger);
   const orderQueries = new OrderQueries();
-  const pricingCatalog = new MongoPricingCatalog();
+  const pricingCatalog = new CatalogPricingSource(repositories.products);
   const pricing = new PricingService(
     pricingCatalog,
     orderQueries,
@@ -247,8 +249,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     cachedCatalog,
     offers,
     businessMetrics,
-    ({ bus }) =>
-      registerInventoryHandlers(bus, { products: repositories.products, outbox, logger, lowStockThreshold: env.LOW_STOCK_THRESHOLD }),
+    ({ bus }) => registerInventoryHandlers(bus, { stock: repositories.stock, outbox, logger, lowStockThreshold: env.LOW_STOCK_THRESHOLD }),
     ({ bus }) => registerPricingHandlers(bus, { pricing, tx }),
     refunds,
     payments,
@@ -304,14 +305,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     agentActions,
     agentUsage: new AgentUsageService(repositories.conversations),
     agent,
-    admin: new AdminService(
-      orderQueries,
-      orders,
-      repositories.users,
-      repositories.carts,
-      repositories.products,
-      repositories.conversations,
-    ),
+    admin: new AdminService(orderQueries, orders, repositories.users, repositories.carts, repositories.stock, repositories.conversations),
     promotionCache,
     pricing,
     promotions: new PromotionsService(repositories.promotions, promotionCache, pricing, tx, outbox, logger),

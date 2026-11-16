@@ -1,19 +1,18 @@
-import type { Category, FacetCount, ProductInput, ProductSuggestion } from '@storefront/contracts';
+import {
+  isObjectId,
+  type Category,
+  type FacetCount,
+  type ProductInput,
+  type ProductSelector,
+  type ProductSuggestion,
+} from '@storefront/contracts';
 import type { FilterQuery } from 'mongoose';
 import type { Session } from '../../core/persistence/transaction';
 import { escapeRegex } from '../../core/text';
+import { inStockFilter, SIZE_IN_STOCK } from '../inventory/stock';
 import { ProductModel, type ProductRecord } from './product.model';
 import { ProductQueryBuilder, type ProductQuery } from './product-query.builder';
 import type { ProductSearchResults, ProductTextQuery } from './product-search';
-
-export interface LowStockRow {
-  _id: string;
-  title: string;
-  slug: string;
-  image?: string;
-  size: string;
-  stock: number;
-}
 
 interface FacetedRow {
   items: ProductRecord[];
@@ -39,12 +38,32 @@ export class ProductRepository {
       .lean<ProductRecord>();
   }
 
-  findManyByIds(ids: string[]): Promise<ProductRecord[]> {
+  findManyByIds(ids: readonly string[]): Promise<ProductRecord[]> {
     return ProductModel.find({ _id: { $in: ids } }).lean<ProductRecord[]>();
   }
 
   findBySlug(slug: string): Promise<ProductRecord | null> {
     return ProductModel.findOne({ slug }).lean<ProductRecord>();
+  }
+
+  /** Cheapest products with a size holding at least `minStock` units that match any selector; no selectors match every product. */
+  findCheapestInStock(
+    selectors: readonly ProductSelector[],
+    options: { limit: number; minStock?: number; createdBefore?: Date },
+  ): Promise<ProductRecord[]> {
+    const anyOf = selectors.flatMap(s => [
+      ...(s.productIds?.length ? [{ _id: { $in: s.productIds.filter(isObjectId) } }] : []),
+      ...(s.slugs?.length ? [{ slug: { $in: s.slugs } }] : []),
+      ...(s.categories?.length ? [{ category: { $in: s.categories } }] : []),
+    ]);
+    return ProductModel.find({
+      ...(anyOf.length && { $or: anyOf }),
+      ...inStockFilter({ minStock: options.minStock }),
+      ...(options.createdBefore && { createdAt: { $lte: options.createdBefore } }),
+    })
+      .sort({ price: 1, _id: 1 })
+      .limit(options.limit)
+      .lean<ProductRecord[]>();
   }
 
   async existsBySlug(slug: string): Promise<boolean> {
@@ -58,32 +77,6 @@ export class ProductRepository {
 
   update(id: string, patch: Partial<ProductInput>, session?: Session): Promise<ProductRecord | null> {
     return ProductModel.findByIdAndUpdate(id, patch, { new: true, runValidators: true, session }).lean<ProductRecord>();
-  }
-
-  findStockLevels(id: string, session?: Session): Promise<Pick<ProductRecord, '_id' | 'title' | 'sizes'> | null> {
-    return ProductModel.findById(id, { title: 1, sizes: 1 })
-      .session(session ?? null)
-      .lean<Pick<ProductRecord, '_id' | 'title' | 'sizes'>>();
-  }
-
-  allStockLevels(): Promise<Array<Pick<ProductRecord, '_id' | 'title' | 'sizes'>>> {
-    return ProductModel.find({}, { title: 1, sizes: 1 }).lean<Array<Pick<ProductRecord, '_id' | 'title' | 'sizes'>>>();
-  }
-
-  /** Atomically takes `qty` units only if at least that many are in stock; returns false otherwise. */
-  async tryDecrementStock(productId: string, size: string, qty: number, session: Session): Promise<boolean> {
-    const res = await ProductModel.updateOne(
-      { _id: productId, sizes: { $elemMatch: { size, stock: { $gte: qty } } } },
-      { $inc: { 'sizes.$.stock': -qty } },
-      { session },
-    );
-    return res.modifiedCount === 1;
-  }
-
-  /** Returns false when the product or size no longer exists. */
-  async incrementStock(productId: string, size: string, qty: number, session: Session): Promise<boolean> {
-    const res = await ProductModel.updateOne({ _id: productId, 'sizes.size': size }, { $inc: { 'sizes.$.stock': qty } }, { session });
-    return res.matchedCount === 1;
   }
 
   async delete(id: string, session?: Session): Promise<boolean> {
@@ -117,7 +110,7 @@ export class ProductRepository {
           categories: [{ $group: { _id: '$category', count: { $sum: 1 } } }, { $sort: { count: -1, _id: 1 } }],
           sizes: [
             { $unwind: '$sizes' },
-            { $match: { 'sizes.stock': { $gt: 0 } } },
+            { $match: SIZE_IN_STOCK },
             { $group: { _id: '$sizes.size', count: { $sum: 1 } } },
             { $sort: { _id: 1 } },
           ],
@@ -144,16 +137,6 @@ export class ProductRepository {
       { $sort: { _id: 1 } },
     ]);
     return rows.map(r => ({ name: r._id, count: r.count }));
-  }
-
-  lowStock(threshold: number, limit = 12): Promise<LowStockRow[]> {
-    return ProductModel.aggregate<LowStockRow>([
-      { $unwind: '$sizes' },
-      { $match: { 'sizes.stock': { $lt: threshold } } },
-      { $project: { title: 1, slug: 1, image: { $arrayElemAt: ['$images', 0] }, size: '$sizes.size', stock: '$sizes.stock' } },
-      { $sort: { stock: 1 } },
-      { $limit: limit },
-    ]);
   }
 
   /**

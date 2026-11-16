@@ -7,6 +7,7 @@ import type { JobQueue } from '../../core/queue/job-queue';
 import type { ProductRecord } from '../catalog/product.model';
 import { ProductQueryBuilder } from '../catalog/product-query.builder';
 import type { ProductRepository } from '../catalog/product.repository';
+import { isInStock } from '../inventory/stock';
 import type { OrderQueries } from '../orders/order-queries';
 import { DEFAULT_THRESHOLDS, mineAssociations } from './association';
 import type { RecommendationRepository } from './recommendation.model';
@@ -30,8 +31,6 @@ export interface RecommendationSources {
   orders: Pick<OrderQueries, 'paidBaskets' | 'bestSellingProductIds'>;
   recommendations: RecommendationRepository;
 }
-
-const inStock = (p: Pick<ProductRecord, 'sizes'>) => (p.sizes ?? []).some(s => s.stock > 0);
 
 const summary = (p: ProductRecord): RecommendedProduct => ({
   _id: String(p._id),
@@ -110,7 +109,7 @@ export class RecommendationsService {
     const associations = await this.sources.recommendations.associationsFor(productId);
     if (associations.length) {
       const products = await this.sources.products.findManyByIds(associations.map(a => a.productId));
-      const byId = new Map(products.filter(inStock).map(p => [String(p._id), p]));
+      const byId = new Map(products.filter(isInStock).map(p => [String(p._id), p]));
       const items = associations.flatMap(a => {
         const p = byId.get(a.productId);
         return p ? [{ ...summary(p), score: { confidence: a.confidence, lift: a.lift, pairCount: a.pairCount } }] : [];
@@ -138,7 +137,7 @@ export class RecommendationsService {
     ]);
     const candidates = new Map([...bestSellers.filter(p => p.category === category), ...topRated].map(p => [String(p._id), p]));
     return [...candidates.values()]
-      .filter(inStock)
+      .filter(isInStock)
       .sort((a, b) => (rank.get(String(a._id)) ?? Infinity) - (rank.get(String(b._id)) ?? Infinity) || b.rating - a.rating)
       .slice(0, BESTSELLER_POOL)
       .map(summary);

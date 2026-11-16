@@ -9,8 +9,8 @@ import { AppError, NotFoundError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import type { UserDirectory } from '../auth/user.repository';
 import type { CartRepository } from '../cart/cart.repository';
-import type { ProductRepository } from '../catalog/product.repository';
 import type { ConversationRepository } from '../agent/conversation.repository';
+import type { StockRepository } from '../inventory/stock.repository';
 import type { OrderQueries } from '../orders/order-queries';
 import type { OrdersService } from '../orders/orders.service';
 
@@ -26,7 +26,7 @@ export class AdminService {
     private readonly ordersService: OrdersService,
     private readonly users: Pick<UserDirectory, 'countByRole'>,
     private readonly carts: Pick<CartRepository, 'countNonEmpty'>,
-    private readonly products: Pick<ProductRepository, 'lowStock'>,
+    private readonly stock: Pick<StockRepository, 'lowStock'>,
     private readonly conversations: Pick<ConversationRepository, 'recentTranscripts'>,
   ) {}
 
@@ -66,7 +66,7 @@ export class AdminService {
   }
 
   lowStock(threshold: number) {
-    return this.products.lowStock(threshold);
+    return this.stock.lowStock(threshold);
   }
 
   async listOrders(status: OrderStatus | undefined, page: number) {

@@ -1,21 +1,17 @@
-import { lineKey } from '@storefront/contracts';
-import { isValidObjectId } from 'mongoose';
+import { isObjectId, lineKey } from '@storefront/contracts';
 import { ConflictError, NotFoundError } from '../../core/errors';
 import { domainEvent, type StockLine } from '../../core/events/domain-events';
 import { KeyedMutex } from '../../core/persistence/keyed-mutex';
 import type { Session } from '../../core/persistence/transaction';
 import type { OutboxStore } from '../../core/events/outbox.store';
-import type { ProductRepository } from '../catalog/product.repository';
 import type { InventoryMovementRepository, NewMovement, StockReservationRepository } from './inventory.repository';
 import { openingBalance } from './opening-balances';
+import { stockOf } from './stock';
+import type { StockRepository } from './stock.repository';
 
 interface ReservableLine extends StockLine {
   title: string;
 }
-
-/** Units in stock for one size of a product; undefined when the product or the size does not exist. */
-export const stockOf = (product: { sizes: ReadonlyArray<{ size: string; stock: number }> } | null | undefined, size: string) =>
-  product?.sizes.find(s => s.size === size)?.stock;
 
 export class InsufficientStockError extends ConflictError {
   constructor(
@@ -48,7 +44,7 @@ const EXPIRED_BATCH = 100;
 /** Owns every change to sellable stock and records each one in the append-only ledger. */
 export class InventoryService {
   constructor(
-    private readonly products: ProductRepository,
+    private readonly stock: StockRepository,
     private readonly movements: InventoryMovementRepository,
     private readonly reservations: StockReservationRepository,
     private readonly outbox: OutboxStore,
@@ -71,8 +67,8 @@ export class InventoryService {
   /** Unknown products and sizes are let through: pricing rejects them with a clearer message. */
   private async assertAvailable(lines: readonly StockLine[]): Promise<void> {
     for (const line of lines) {
-      if (!isValidObjectId(line.productId)) continue;
-      const product = await this.products.findStockLevels(line.productId);
+      if (!isObjectId(line.productId)) continue;
+      const product = await this.stock.findStockLevels(line.productId);
       const stock = stockOf(product, line.size);
       if (product && stock !== undefined && stock < line.qty) {
         throw new InsufficientStockError(line.productId, line.size, stock, product.title);
@@ -83,8 +79,8 @@ export class InventoryService {
   /** Takes stock for an order (all-or-nothing within the caller's transaction) and holds it until `expiresAt`. */
   async reserve(orderId: string, lines: readonly ReservableLine[], expiresAt: Date, actor: string, session: Session): Promise<void> {
     for (const line of lines) {
-      if (!(await this.products.tryDecrementStock(line.productId, line.size, line.qty, session))) {
-        const available = stockOf(await this.products.findStockLevels(line.productId, session), line.size) ?? 0;
+      if (!(await this.stock.tryDecrement(line.productId, line.size, line.qty, session))) {
+        const available = stockOf(await this.stock.findStockLevels(line.productId, session), line.size) ?? 0;
         throw new InsufficientStockError(line.productId, line.size, available, line.title);
       }
     }
@@ -181,7 +177,7 @@ export class InventoryService {
    * Must run in a transaction so a concurrent checkout either commits first or retries after this one.
    */
   async setStockLevels(productId: string, sizes: Array<{ size: string; stock: number }>, actor: string, session: Session): Promise<void> {
-    const current = await this.products.findStockLevels(productId, session);
+    const current = await this.stock.findStockLevels(productId, session);
     if (!current) throw new NotFoundError('Product not found');
     const before = new Map(current.sizes.map(s => [s.size, s.stock]));
     const after = new Map(sizes.map(s => [s.size, s.stock]));
@@ -197,7 +193,7 @@ export class InventoryService {
 
   /** Proves the ledger and the stock counters agree: for every variant, sum(delta) must equal stock. */
   async reconcile(): Promise<ReconciliationReport> {
-    const [balances, products] = await Promise.all([this.movements.balances(), this.products.allStockLevels()]);
+    const [balances, products] = await Promise.all([this.movements.balances(), this.stock.allStockLevels()]);
     const ledger = new Map(balances.map(b => [lineKey(b), b.balance]));
     const mismatches: ReconciliationMismatch[] = [];
     let variantsChecked = 0;
@@ -216,7 +212,7 @@ export class InventoryService {
     const movements: NewMovement[] = [];
     for (const item of items) {
       // A variant deleted since the sale cannot take stock back; nothing is recorded for it.
-      if (await this.products.incrementStock(item.productId, item.size, item.qty, session)) {
+      if (await this.stock.increment(item.productId, item.size, item.qty, session)) {
         movements.push(this.movement(item, type, item.qty, orderId, actor, note));
       }
     }

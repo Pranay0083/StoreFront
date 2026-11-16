@@ -1,4 +1,5 @@
 import { MAX_LINE_QTY, type OfferProduct, type Paise, type PricingItem } from '@storefront/contracts';
+import { firstSizeInStock } from '../inventory/stock';
 import type { CatalogProduct } from '../pricing/pricing.ports';
 
 /**
@@ -13,11 +14,6 @@ export interface ExampleLine {
 }
 export type ExampleCart = ExampleLine[];
 
-/** The first size with at least `minStock` units. */
-function firstSize(product: CatalogProduct, minStock = 1): { size: string; stock: number } | undefined {
-  return product.sizes.find(s => s.stock >= Math.max(1, minStock));
-}
-
 export const toPiece = (p: CatalogProduct, size: { size: string; stock: number }): OfferProduct => ({
   productId: p.id,
   slug: p.slug,
@@ -31,7 +27,7 @@ export const toPiece = (p: CatalogProduct, size: { size: string; stock: number }
 
 /** The piece in its first size with at least `minStock` units, if it has one. */
 export function inStockPiece(p: CatalogProduct, minStock = 1): OfferProduct | undefined {
-  const size = firstSize(p, minStock);
+  const size = firstSizeInStock(p, minStock);
   return size && toPiece(p, size);
 }
 
@@ -43,7 +39,7 @@ const key = (cart: ExampleCart) =>
     .join('|');
 
 function line(product: CatalogProduct, qty: number, minStock = 1): ExampleLine | undefined {
-  const size = firstSize(product, Math.max(minStock, qty));
+  const size = firstSizeInStock(product, Math.max(minStock, qty));
   return size && { product, size: size.size, stock: size.stock, qty };
 }
 
@@ -107,7 +103,7 @@ export function multiUnitCarts(products: readonly CatalogProduct[], units: numbe
     const cart: ExampleCart = [];
     let left = units;
     for (const p of ordered) {
-      const size = firstSize(p);
+      const size = firstSizeInStock(p);
       if (!size || left === 0) continue;
       const qty = Math.min(left, size.stock, MAX_LINE_QTY);
       cart.push({ product: p, size: size.size, stock: size.stock, qty });
@@ -137,6 +133,6 @@ export function singleCarts(
 
 /** `units` of one piece in its first size in stock, as a product page prices a multi-buy on that piece. */
 export function repeatCart(product: CatalogProduct, units: number): ExampleCart[] {
-  const size = firstSize(product);
+  const size = firstSizeInStock(product);
   return size ? [[{ product, size: size.size, stock: size.stock, qty: Math.min(units, MAX_LINE_QTY) }]] : [];
 }

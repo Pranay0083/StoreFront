@@ -1,6 +1,7 @@
 import type { ProductListQuery, ProductSort } from '@storefront/contracts';
 import type { FilterQuery } from 'mongoose';
 import { escapeRegex } from '../../core/text';
+import { inStockFilter } from '../inventory/stock';
 import { decodeCursor, keysetFilter, SORT_FIELDS } from './product-cursor';
 import type { ProductRecord } from './product.model';
 
@@ -51,7 +52,7 @@ export class ProductQueryBuilder {
   }
 
   withSizeInStock(size?: string): this {
-    if (size) this.filter.sizes = { $elemMatch: { size, stock: { $gt: 0 } } };
+    if (size) Object.assign(this.filter, inStockFilter({ size }));
     return this;
   }
 
