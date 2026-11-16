@@ -3,41 +3,44 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
+  formatINR,
   lineKey,
+  MAX_PROMO_CODES,
   NEAR_MISS_EXPERIMENT_KEY,
   type AppliedPromotion,
+  type OptimizerReport,
   type PriceBreakdown as Breakdown,
   type PricedLine,
-  type PricingStageName,
   type PricingSuggestion,
   type Product,
 } from '@storefront/contracts';
 import { useCart } from '@/components/providers';
+import { discountGroups, ReceiptLine, shippingCharged, type ReceiptFigures } from '@/components/receipt';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { api, errorMessage, fmtINR } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { useExperiment } from '@/lib/experiments';
 import { cn } from '@/lib/utils';
 
 /*
- * The receipt: the shop's paper. Every price the optimizer computes is set here as till lines in the
- * one sans face, in proportional figures on a single right edge, the offers it chose grouped and named,
- * the total as the largest figure, and the money saved struck once with the brass highlighter.
+ * The bag's receipt: every price the optimizer computes set as till lines in the one sans face, in
+ * proportional figures on a single right edge, the offers it chose grouped and named, the total as the
+ * largest figure, and the money saved struck once with the brass highlighter.
  */
 
-/** Discount stages in the order the engine applies them, as the receipt names them. */
-const STAGES: Array<{ stage: PricingStageName; label: string; amount: (b: Breakdown) => number }> = [
-  { stage: 'markdown', label: 'Sale prices', amount: b => b.markdownTotal },
-  { stage: 'bundle', label: 'Bundle offers', amount: b => b.bundleDiscount },
-  { stage: 'cart', label: 'Order offers', amount: b => b.cartDiscount },
-  { stage: 'code', label: 'Promo codes', amount: b => b.codeDiscount },
-];
+/** What the receipt prints: a live quote's breakdown, or a placed order's (`orderReceipt`). */
+export type ReceiptData = ReceiptFigures & {
+  lines: Array<Pick<PricedLine, 'productId' | 'size' | 'title' | 'qty' | 'unitPrice'>>;
+  explanations: string[];
+  suggestions?: PricingSuggestion[];
+  optimizer?: Pick<OptimizerReport, 'nodesExplored'>;
+};
 
 /** Lines print in one after another, 30ms apart, and only lines whose figure changed print again. */
 const printDelay = (index: number) => ({ animationDelay: `${Math.min(index, 8) * 30}ms` });
 
-export interface SummaryTestIds {
+interface SummaryTestIds {
   root?: string;
   subtotal?: string;
   total?: string;
@@ -63,24 +66,17 @@ function Row({
   value,
   testId,
   index,
-  className,
   children,
 }: {
   label: ReactNode;
   value: ReactNode;
   testId?: string;
   index: number;
-  className?: string;
   children?: ReactNode;
 }) {
   return (
-    <div className={cn('animate-print', className)} style={printDelay(index)}>
-      <div className="flex items-baseline justify-between gap-6">
-        <span>{label}</span>
-        <span className="shrink-0" data-testid={testId}>
-          {value}
-        </span>
-      </div>
+    <div className="animate-print" style={printDelay(index)}>
+      <ReceiptLine label={label} value={value} testId={testId} />
       {children}
     </div>
   );
@@ -107,11 +103,8 @@ function SummarySkeleton({ compact }: { compact?: boolean }) {
   );
 }
 
-/**
- * The receipt's figures: subtotal, each discount stage with the offers that make it up, shipping, the
- * total and the saving. Works on its own (the back office's simulator) or inside `PriceBreakdown`.
- */
-export function PriceSummary({
+/** The receipt's figures: subtotal, each discount stage with the offers that make it up, shipping, the total and the saving. */
+function PriceSummary({
   breakdown,
   loading,
   error,
@@ -120,7 +113,7 @@ export function PriceSummary({
   testIds,
   children,
 }: {
-  breakdown: Breakdown | null;
+  breakdown: ReceiptFigures | null;
   loading?: boolean;
   /** Why the last quote failed. */
   error?: string | null;
@@ -151,12 +144,8 @@ export function PriceSummary({
     return <p className="text-[15px] text-muted-foreground">Add a piece to see your total.</p>;
   }
 
-  const groups = STAGES.map(s => ({
-    ...s,
-    total: s.amount(breakdown),
-    promos: breakdown.applied.filter(a => a.stage === s.stage),
-  })).filter(g => g.total > 0);
-  const shippingCharged = breakdown.shipping - breakdown.shippingDiscount;
+  const groups = discountGroups(breakdown);
+  const shipping = shippingCharged(breakdown);
   const shippingOffers = breakdown.applied.filter(a => a.stage === 'shipping');
   let index = 0;
 
@@ -168,7 +157,7 @@ export function PriceSummary({
             key={`subtotal:${breakdown.listSubtotal}`}
             index={index++}
             label="Subtotal"
-            value={fmtINR(breakdown.listSubtotal)}
+            value={formatINR(breakdown.listSubtotal)}
             testId={ids.subtotal}
           />
         </div>
@@ -180,7 +169,7 @@ export function PriceSummary({
                   key={`${g.stage}:${g.total}:${g.promos.map(p => p.promotionId).join(',')}`}
                   index={index++}
                   label={g.label}
-                  value={`−${fmtINR(g.total)}`}
+                  value={`−${formatINR(g.total)}`}
                   testId={g.stage === 'code' ? ids.codeDiscount : undefined}
                 >
                   {g.promos.length > 0 && <OfferLines promos={g.promos} compact={compact} />}
@@ -190,12 +179,7 @@ export function PriceSummary({
           </div>
         )}
         <div>
-          <Row
-            key={`shipping:${shippingCharged}`}
-            index={index++}
-            label="Shipping"
-            value={shippingCharged === 0 ? 'Free' : fmtINR(shippingCharged)}
-          >
+          <Row key={`shipping:${shipping}`} index={index++} label="Shipping" value={shipping === 0 ? 'Free' : formatINR(shipping)}>
             {shippingOffers.length > 0 && <OfferLines promos={shippingOffers} compact={compact} />}
           </Row>
         </div>
@@ -211,7 +195,7 @@ export function PriceSummary({
           data-testid={ids.total}
           className={cn('font-extrabold leading-none tracking-[-0.04em]', compact ? 'text-[1.75rem]' : 'text-[2.5rem] sm:text-[2.75rem]')}
         >
-          {fmtINR(breakdown.total)}
+          {formatINR(breakdown.total)}
         </span>
       </div>
       {breakdown.totalSavings > 0 && (
@@ -221,7 +205,7 @@ export function PriceSummary({
           className="mt-3 animate-print text-right"
           style={printDelay(index++)}
         >
-          <span className="highlight px-1.5 py-0.5 font-semibold text-brass-foreground">You save {fmtINR(breakdown.totalSavings)}</span>
+          <span className="highlight px-1.5 py-0.5 font-semibold text-brass-foreground">You save {formatINR(breakdown.totalSavings)}</span>
         </p>
       )}
       {children}
@@ -240,7 +224,7 @@ function OfferLines({ promos, compact }: { promos: AppliedPromotion[]; compact?:
               {a.code && a.code !== a.name && <span className="font-normal text-muted-foreground"> with {a.code}</span>}
               {a.times > 1 && <span className="font-normal text-muted-foreground"> × {a.times}</span>}
             </span>
-            {promos.length > 1 && <span className="shrink-0 text-muted-foreground">−{fmtINR(a.amount)}</span>}
+            {promos.length > 1 && <span className="shrink-0 text-muted-foreground">−{formatINR(a.amount)}</span>}
           </div>
           {!compact && a.description && <p className="mt-0.5 text-sm text-muted-foreground">{a.description}</p>}
         </li>
@@ -250,34 +234,29 @@ function OfferLines({ promos, compact }: { promos: AppliedPromotion[]; compact?:
 }
 
 /** The pieces, at list price, so the column adds up to the subtotal beneath it. */
-function ItemLines({ lines }: { lines: PricedLine[] }) {
+function ItemLines({ lines }: { lines: ReceiptData['lines'] }) {
   return (
     <ul className="space-y-3 text-[15px]">
       {lines.map((l, i) => (
-        <li key={`${lineKey(l)}:${l.qty}`} className="flex animate-print items-baseline justify-between gap-6" style={printDelay(i)}>
-          <span className="min-w-0">
-            <span className="block font-medium leading-snug">{l.title}</span>
-            <span className="block text-sm text-muted-foreground">
-              Size {l.size}, qty {l.qty}
-            </span>
-          </span>
-          <span className="shrink-0">{fmtINR(l.unitPrice * l.qty)}</span>
+        <li key={`${lineKey(l)}:${l.qty}`} className="animate-print" style={printDelay(i)}>
+          <ReceiptLine
+            label={<span className="block font-medium leading-snug">{l.title}</span>}
+            note={`Size ${l.size}, qty ${l.qty}`}
+            value={formatINR(l.unitPrice * l.qty)}
+          />
         </li>
       ))}
     </ul>
   );
 }
 
-/**
- * The receipt's footer notes: why the optimizer chose this price, and offers the customer is one
- * piece away from. (Named for what it showed before the receipt; it now carries the notes only, and
- * the applied offers are set as lines in `PriceSummary`.)
- */
-export function AppliedOffers({ breakdown }: { breakdown: Breakdown }) {
+/** The receipt's footer notes: why the optimizer chose this price, and offers the customer is one piece away from. */
+function ReceiptNotes({ breakdown }: { breakdown: ReceiptData }) {
   const explored = breakdown.optimizer?.nodesExplored ?? 0;
+  const suggestions = breakdown.suggestions ?? [];
   // An explanation that only restates an offer line ("Weekend Uniform: … saves ₹1,099") is already printed above.
   const explanations = breakdown.explanations.filter(e => !breakdown.applied.some(a => e.startsWith(`${a.name}:`)));
-  const hasNotes = explanations.length > 0 || breakdown.suggestions.length > 0 || explored > 1;
+  const hasNotes = explanations.length > 0 || suggestions.length > 0 || explored > 1;
   if (!hasNotes) return null;
   return (
     <div data-testid="applied-offers" className="space-y-3 text-sm leading-relaxed">
@@ -291,7 +270,7 @@ export function AppliedOffers({ breakdown }: { breakdown: Breakdown }) {
           The optimizer compared {explored.toLocaleString('en-IN')} combinations of offers to reach this total.
         </p>
       )}
-      {breakdown.suggestions.length > 0 && <NearMisses suggestions={breakdown.suggestions} />}
+      {suggestions.length > 0 && <NearMisses suggestions={suggestions} />}
     </div>
   );
 }
@@ -364,12 +343,12 @@ export function PromoCodes({
   const [input, setInput] = useState('');
   const rejected = new Map((breakdown?.rejectedCodes ?? []).map(r => [r.code, r.reason]));
   const applied = new Set((breakdown?.applied ?? []).map(a => a.code).filter(Boolean));
-  const full = codes.length >= 3;
+  const full = codes.length >= MAX_PROMO_CODES;
 
   const add = () => {
     const code = input.trim().toUpperCase();
     if (!code) return;
-    if (!codes.includes(code)) onChange([...codes, code].slice(-3));
+    if (!codes.includes(code)) onChange([...codes, code].slice(-MAX_PROMO_CODES));
     setInput('');
   };
 
@@ -379,7 +358,7 @@ export function PromoCodes({
         <Label htmlFor="promo-code">Promo code</Label>
         {full && (
           <span id="promo-code-hint" className="text-sm text-muted-foreground">
-            Up to 3 per order
+            Up to {MAX_PROMO_CODES} per order
           </span>
         )}
       </div>
@@ -458,13 +437,13 @@ export function LinePrice({
 }: {
   listTotal: number;
   line?: PricedLine;
-  breakdown?: Breakdown | null;
+  breakdown?: Pick<Breakdown, 'applied'> | null;
   testId?: string;
 }) {
   if (!line || line.lineTotal === listTotal) {
     return (
       <p className="text-right text-[15px] font-semibold" data-testid={testId}>
-        {fmtINR(listTotal)}
+        {formatINR(listTotal)}
       </p>
     );
   }
@@ -473,14 +452,14 @@ export function LinePrice({
     <div className="text-right text-[15px]" data-testid={testId}>
       <p className="text-sm text-muted-foreground line-through">
         <span className="sr-only">Was </span>
-        {fmtINR(listTotal)}
+        {formatINR(listTotal)}
       </p>
-      <p className="font-semibold">{fmtINR(line.lineTotal)}</p>
+      <p className="font-semibold">{formatINR(line.lineTotal)}</p>
       {line.discounts.length > 0 && (
         <ul className="mt-0.5 text-sm text-muted-foreground">
           {line.discounts.map(d => (
             <li key={d.promotionId}>
-              {names.get(d.promotionId) ?? 'Offer'} <span className="whitespace-nowrap">−{fmtINR(d.amount)}</span>
+              {names.get(d.promotionId) ?? 'Offer'} <span className="whitespace-nowrap">−{formatINR(d.amount)}</span>
             </li>
           ))}
         </ul>
@@ -489,8 +468,8 @@ export function LinePrice({
   );
 }
 
-export interface PriceBreakdownProps {
-  breakdown: Breakdown | null;
+interface PriceBreakdownProps {
+  breakdown: ReceiptData | null;
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
@@ -566,7 +545,7 @@ export function PriceBreakdown({
       </div>
       {notes && breakdown && (
         <div className={compact ? 'mt-5' : 'mt-9'}>
-          <AppliedOffers breakdown={breakdown} />
+          <ReceiptNotes breakdown={breakdown} />
         </div>
       )}
     </section>

@@ -8,10 +8,11 @@ import { toast } from 'sonner';
 import { useAuth } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { api, fmtDate } from '@/lib/api';
+import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import type { Review } from '@storefront/contracts';
+import { fmtDate } from '@/lib/format';
 
 function Stars({ rating, className }: { rating: number; className?: string }) {
   return (
@@ -84,7 +85,7 @@ export function ReviewsSection({
           </div>
         )}
 
-        {user && typeof user === 'object' ? (
+        {user ? (
           <form
             className="mt-8 bg-card p-6"
             onSubmit={e => {

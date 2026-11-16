@@ -2,8 +2,7 @@
 
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { paiseToRupees } from '@storefront/contracts';
-
-import { fmtCount, fmtRupees } from './ledger';
+import { fmtCount, fmtDay, fmtRupees } from '@/lib/format';
 
 /**
  * Charts drawn to app-screens §6, not to recharts' defaults: one series, 3-5 faint horizontal
@@ -13,7 +12,7 @@ import { fmtCount, fmtRupees } from './ledger';
  */
 
 /** Round ticks (steps of 1, 2, 2.5 or 5 x 10^n) whose top sits above the largest value. */
-export function niceTicks(max: number, count = 4): number[] {
+function niceTicks(max: number, count = 4): number[] {
   if (max <= 0) return [0, 1, 2, 3, 4].map(v => v * 1000_00);
   const raw = max / count;
   const mag = 10 ** Math.floor(Math.log10(raw));
@@ -38,8 +37,6 @@ function tickMoney(topPaise: number) {
   };
 }
 
-const dayLabel = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-
 export interface DayRevenue {
   date: string;
   revenue: number;
@@ -63,7 +60,7 @@ function DayTooltip({ active, payload }: { active?: boolean; payload?: Array<{ p
   const d = payload[0].payload;
   return (
     <div className="border border-border bg-card px-2.5 py-1.5 text-xs shadow-sm">
-      <span className="text-muted-foreground">{dayLabel(d.date)}</span> <span className="font-medium">{fmtRupees(d.revenue)}</span>{' '}
+      <span className="text-muted-foreground">{fmtDay(d.date)}</span> <span className="font-medium">{fmtRupees(d.revenue)}</span>{' '}
       <span className="text-muted-foreground">· {d.orders === 1 ? '1 order' : `${fmtCount(d.orders)} orders`}</span>
     </div>
   );
@@ -92,7 +89,7 @@ export function RevenueBars({ data, height = 220 }: { data: DayRevenue[]; height
             dataKey="date"
             ticks={xTicks}
             interval={0}
-            tickFormatter={dayLabel}
+            tickFormatter={fmtDay}
             tickLine={false}
             axisLine={{ stroke: 'hsl(var(--foreground))', strokeOpacity: 0.5 }}
             tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}

@@ -6,14 +6,39 @@ import { toast } from 'sonner';
 import { refreshExperiments } from '@/lib/experiments';
 import { ApiError, api, loadSession } from '@/lib/api';
 import { makeQueryClient, queryKeys } from '@/lib/query';
-import { lineKey, MAX_LINE_QTY, toCartLine, type CartItem, type CartLine, type CartResponse, type User } from '@storefront/contracts';
+import { local } from '@/lib/storage';
+import {
+  hasPermission,
+  lineKey,
+  MAX_LINE_QTY,
+  toCartLine,
+  type CartItem,
+  type CartLine,
+  type CartResponse,
+  type Permission,
+  type User,
+} from '@storefront/contracts';
 
-interface AuthCtx {
-  user: User | null | false;
+/**
+ * Who is signed in. `unavailable` is a session check that failed (network or server), which is not
+ * the same as a guest: nothing redirects to sign-in on it.
+ */
+export type AuthState =
+  | { status: 'loading'; user: null }
+  | { status: 'guest'; user: null }
+  | { status: 'unavailable'; user: null }
+  | { status: 'signedIn'; user: User };
+
+const LOADING: AuthState = { status: 'loading', user: null };
+const GUEST: AuthState = { status: 'guest', user: null };
+
+type AuthCtx = AuthState & {
+  /** Whether the signed-in user's role grants `permission`; false for everyone else. */
+  can: (permission: Permission) => boolean;
   login: (email: string, password: string) => Promise<User>;
   register: (name: string, email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
-}
+};
 
 interface CartCtx {
   items: CartItem[];
@@ -50,36 +75,34 @@ function mergeCarts(server: CartItem[], local: CartItem[]): CartItem[] {
 
 function SessionProviders({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
-  const [user, setUser] = useState<User | null | false>(null);
+  const [auth, setAuth] = useState<AuthState>(LOADING);
+  const user = auth.user;
   const [items, setItems] = useState<CartItem[]>([]);
   const [open, setOpen] = useState(false);
   const hydrated = useRef(false);
   const syncTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** The user whose server cart has been merged into the local one; syncing waits for that merge. */
   const mergedFor = useRef<string | null>(null);
-  const signedIn = Boolean(user && typeof user === 'object');
+  const signedIn = auth.status === 'signedIn';
 
   useEffect(() => {
-    let saved: CartItem[] = [];
-    try {
-      saved = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || '[]');
-    } catch {}
+    const saved = local.getJson<CartItem[]>(CART_STORAGE_KEY, []);
     setItems(saved);
     hydrated.current = true;
-    loadSession<User>()
-      .then(u => {
-        if (!u) throw new Error('guest');
-        setUser(u);
-      })
-      .catch(() => {
-        setUser(false);
+    loadSession<User>().then(
+      u => {
+        if (u) return setAuth({ status: 'signedIn', user: u });
+        setAuth(GUEST);
         // Guests keep the cart locally, but titles, prices and stock are refreshed from the server.
+        // A failed refresh keeps the saved lines; the quote and the server's cart checks still apply.
         if (saved.length) {
           api<CartResponse>('/cart/hydrate', { method: 'POST', body: JSON.stringify({ items: linesOf(saved) }) })
             .then(d => setItems(d.items))
             .catch(() => {});
         }
-      });
+      },
+      () => setAuth({ status: 'unavailable', user: null }),
+    );
   }, []);
 
   const serverCart = useQuery({
@@ -90,18 +113,18 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => {
-    if (!signedIn || !serverCart.data || typeof user !== 'object' || !user) return;
+    if (!user || !serverCart.data) return;
     if (mergedFor.current === user.id) return;
     mergedFor.current = user.id;
-    setItems(local => mergeCarts(serverCart.data.items, local));
-  }, [signedIn, serverCart.data, user]);
+    setItems(current => mergeCarts(serverCart.data.items, current));
+  }, [serverCart.data, user]);
 
-  const sync = useMutation({
+  const { mutate: syncCart, isPending: syncing } = useMutation({
     mutationFn: (lines: CartLine[]) => api<CartResponse>('/cart', { method: 'PUT', body: JSON.stringify({ items: lines }) }),
     onSuccess: (data, sent) => {
       queryClient.setQueryData(queryKeys.cart, data);
       // Edits made while the request was in flight win; they will be synced next.
-      setItems(current => (JSON.stringify(linesOf(current)) === JSON.stringify(sent) ? data.items : current));
+      setItems(current => (signature(current) === JSON.stringify(sent) ? data.items : current));
     },
     onError: error => {
       // The server refused this cart (e.g. a line is no longer sellable): roll back to what it last accepted.
@@ -115,24 +138,20 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!hydrated.current) return;
-    try {
-      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
-    } catch {}
-    if (!signedIn || typeof user !== 'object' || !user || mergedFor.current !== user.id) return;
+    local.setJson(CART_STORAGE_KEY, items);
+    if (!user || mergedFor.current !== user.id) return;
     const confirmed = queryClient.getQueryData<CartResponse>(queryKeys.cart);
     if (confirmed && signature(confirmed.items) === signature(items)) return;
     clearTimeout(syncTimer.current);
-    syncTimer.current = setTimeout(() => sync.mutate(linesOf(items)), SYNC_DEBOUNCE_MS);
-    // `sync` is stable for our purposes; depending on it would re-run on every mutation state change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, signedIn, user, queryClient]);
+    syncTimer.current = setTimeout(() => syncCart(linesOf(items)), SYNC_DEBOUNCE_MS);
+  }, [items, user, queryClient, syncCart]);
 
   const onSignedIn = useCallback(
     (next: User) => {
       refreshExperiments();
       mergedFor.current = null;
       queryClient.invalidateQueries();
-      setUser(next);
+      setAuth({ status: 'signedIn', user: next });
       return next;
     },
     [queryClient],
@@ -155,11 +174,12 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    // Signing out always ends the session here; a failed call leaves only a cookie the server expires.
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
     refreshExperiments();
     mergedFor.current = null;
     queryClient.clear();
-    setUser(false);
+    setAuth(GUEST);
   }, [queryClient]);
 
   const addItem = useCallback((item: CartItem) => {
@@ -188,14 +208,14 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
 
   const clear = useCallback(() => setItems([]), []);
 
+  const can = useCallback((permission: Permission) => !!user && hasPermission(user.role, permission), [user]);
+
   const count = items.reduce((s, i) => s + i.qty, 0);
   const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout }}>
-      <CartContext.Provider
-        value={{ items, count, subtotal, open, syncing: sync.isPending, setOpen, addItem, updateQty, removeItem, clear }}
-      >
+    <AuthContext.Provider value={{ ...auth, can, login, register, logout }}>
+      <CartContext.Provider value={{ items, count, subtotal, open, syncing, setOpen, addItem, updateQty, removeItem, clear }}>
         {children}
       </CartContext.Provider>
     </AuthContext.Provider>

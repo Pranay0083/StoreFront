@@ -1,13 +1,16 @@
 'use client';
 
 import { Plus, Trash2 } from 'lucide-react';
+import { FieldLabel } from '@/components/admin/ledger';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   CUSTOMER_SEGMENTS,
   HOURS_PER_DAY,
   MAX_CONDITION_QTY,
+  paiseToRupees,
   PAYMENT_METHODS,
+  rupeesToPaise,
   type ActionSpec,
   type ActionType,
   type ConditionSpec,
@@ -57,34 +60,24 @@ export function StorefrontToggle({
   );
 }
 
-export function Field({ label, children, className = '' }: { label: string; children: React.ReactNode; className?: string }) {
-  return (
-    <label className={`block min-w-0 text-[13px] font-medium text-foreground [&_input]:mt-1.5 ${className}`}>
-      {label}
-      {children}
-    </label>
-  );
-}
-
-/** Edits an integer paise amount in rupees. */
-export function RupeeInput({ value, onChange }: { value: number | undefined; onChange: (paise: number | undefined) => void }) {
+function RupeeInput({ value, onChange }: { value: number | undefined; onChange: (paise: number | undefined) => void }) {
   return (
     <Input
       type="number"
       min={0}
       step="0.01"
-      value={value === undefined ? '' : value / 100}
-      onChange={e => onChange(e.target.value === '' ? undefined : Math.round(Number(e.target.value) * 100))}
-      className="mt-1 h-9"
+      value={value === undefined ? '' : paiseToRupees(value)}
+      onChange={e => onChange(e.target.value === '' ? undefined : rupeesToPaise(Number(e.target.value)))}
+      className="h-9"
     />
   );
 }
 
 function NumberInput({ value, onChange, min = 0, max }: { value: number; onChange: (n: number) => void; min?: number; max?: number }) {
-  return <Input type="number" min={min} max={max} value={value} onChange={e => onChange(Number(e.target.value))} className="mt-1 h-9" />;
+  return <Input type="number" min={min} max={max} value={value} onChange={e => onChange(Number(e.target.value))} className="h-9" />;
 }
 
-export function SelectorEditor({ value, onChange }: { value: ProductSelector | undefined; onChange: (s: ProductSelector) => void }) {
+function SelectorEditor({ value, onChange }: { value: ProductSelector | undefined; onChange: (s: ProductSelector) => void }) {
   const set = (key: keyof ProductSelector, raw: string) => {
     const next: Record<string, string[]> = { ...(value ?? {}) };
     const items = list(raw);
@@ -94,15 +87,15 @@ export function SelectorEditor({ value, onChange }: { value: ProductSelector | u
   };
   return (
     <div className="grid gap-3 sm:grid-cols-3">
-      <Field label="Categories (comma-separated)">
-        <Input defaultValue={value?.categories?.join(', ')} onBlur={e => set('categories', e.target.value)} className="mt-1 h-9" />
-      </Field>
-      <Field label="Product slugs">
-        <Input defaultValue={value?.slugs?.join(', ')} onBlur={e => set('slugs', e.target.value)} className="mt-1 h-9" />
-      </Field>
-      <Field label="Product ids">
-        <Input defaultValue={value?.productIds?.join(', ')} onBlur={e => set('productIds', e.target.value)} className="mt-1 h-9" />
-      </Field>
+      <FieldLabel label="Categories (comma-separated)">
+        <Input defaultValue={value?.categories?.join(', ')} onBlur={e => set('categories', e.target.value)} className="h-9" />
+      </FieldLabel>
+      <FieldLabel label="Product slugs">
+        <Input defaultValue={value?.slugs?.join(', ')} onBlur={e => set('slugs', e.target.value)} className="h-9" />
+      </FieldLabel>
+      <FieldLabel label="Product ids">
+        <Input defaultValue={value?.productIds?.join(', ')} onBlur={e => set('productIds', e.target.value)} className="h-9" />
+      </FieldLabel>
     </div>
   );
 }
@@ -206,15 +199,15 @@ export function ConditionEditor({
         {value.type === 'cartContains' && (
           <div className="space-y-2">
             <SelectorEditor value={value.selector} onChange={selector => onChange({ ...value, selector })} />
-            <Field label="At least this many units" className="w-48">
+            <FieldLabel label="At least this many units" className="w-48">
               <NumberInput value={value.minQty} min={1} max={MAX_CONDITION_QTY} onChange={minQty => onChange({ ...value, minQty })} />
-            </Field>
+            </FieldLabel>
           </div>
         )}
         {value.type === 'minSubtotal' && (
-          <Field label="Subtotal of at least (₹)" className="w-48">
+          <FieldLabel label="Subtotal of at least (₹)" className="w-48">
             <RupeeInput value={value.amount} onChange={amount => onChange({ ...value, amount: amount ?? 0 })} />
-          </Field>
+          </FieldLabel>
         )}
         {value.type === 'customerSegment' && (
           <select
@@ -249,21 +242,21 @@ export function ConditionEditor({
               ))}
             </div>
             <div className="grid gap-3 sm:grid-cols-4">
-              <Field label="From hour">
+              <FieldLabel label="From hour">
                 <NumberInput
                   value={value.hours?.start ?? 0}
                   max={HOURS_PER_DAY - 1}
                   onChange={start => onChange({ ...value, hours: { start, end: value.hours?.end ?? HOURS_PER_DAY } })}
                 />
-              </Field>
-              <Field label="To hour">
+              </FieldLabel>
+              <FieldLabel label="To hour">
                 <NumberInput
                   value={value.hours?.end ?? HOURS_PER_DAY}
                   min={1}
                   max={HOURS_PER_DAY}
                   onChange={end => onChange({ ...value, hours: { start: value.hours?.start ?? 0, end } })}
                 />
-              </Field>
+              </FieldLabel>
             </div>
           </div>
         )}
@@ -307,7 +300,7 @@ export const ACTION_LABELS: Record<ActionType, string> = {
 export function defaultAction(type: ActionType): ActionSpec {
   switch (type) {
     case 'fixedBundle':
-      return { type, components: [{ selector: { slugs: [] as string[] } as ProductSelector, qty: 1 }], price: 199_900 };
+      return { type, components: [{ selector: { slugs: [] }, qty: 1 }], price: 199_900 };
     case 'mixAndMatch':
       return { type, selector: { categories: ['Men'] }, quantity: 3, price: 149_900 };
     case 'buyXGetY':
@@ -327,7 +320,7 @@ export function defaultAction(type: ActionType): ActionSpec {
   }
 }
 
-/** Strategy-specific fields for each discount action. */
+/** The fields each discount action takes. */
 export function ActionEditor({ value, onChange }: { value: ActionSpec; onChange: (a: ActionSpec) => void }) {
   return (
     <div className="space-y-3" data-testid="action-editor">
@@ -368,14 +361,14 @@ export function ActionEditor({ value, onChange }: { value: ActionSpec; onChange:
                     onChange({ ...value, components: value.components.map((x, j) => (j === i ? { ...x, selector } : x)) })
                   }
                 />
-                <Field label="Quantity" className="mt-2 w-32">
+                <FieldLabel label="Quantity" className="mt-2 w-32">
                   <NumberInput
                     value={c.qty}
                     min={1}
                     max={4}
                     onChange={qty => onChange({ ...value, components: value.components.map((x, j) => (j === i ? { ...x, qty } : x)) })}
                   />
-                </Field>
+                </FieldLabel>
               </div>
             ))}
             <div className="flex items-end gap-3">
@@ -389,9 +382,9 @@ export function ActionEditor({ value, onChange }: { value: ActionSpec; onChange:
                   <Plus className="mr-1 h-4 w-4" /> Component
                 </Button>
               )}
-              <Field label="Bundle price (₹)" className="w-48">
+              <FieldLabel label="Bundle price (₹)" className="w-48">
                 <RupeeInput value={value.price} onChange={price => onChange({ ...value, price: price ?? 0 })} />
-              </Field>
+              </FieldLabel>
             </div>
           </div>
         )}
@@ -399,12 +392,12 @@ export function ActionEditor({ value, onChange }: { value: ActionSpec; onChange:
           <div className="space-y-2">
             <SelectorEditor value={value.selector} onChange={selector => onChange({ ...value, selector })} />
             <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Any N items">
+              <FieldLabel label="Any N items">
                 <NumberInput value={value.quantity} min={2} max={6} onChange={quantity => onChange({ ...value, quantity })} />
-              </Field>
-              <Field label="For (₹)">
+              </FieldLabel>
+              <FieldLabel label="For (₹)">
                 <RupeeInput value={value.price} onChange={price => onChange({ ...value, price: price ?? 0 })} />
-              </Field>
+              </FieldLabel>
             </div>
           </div>
         )}
@@ -412,15 +405,15 @@ export function ActionEditor({ value, onChange }: { value: ActionSpec; onChange:
           <div className="space-y-2">
             <SelectorEditor value={value.selector} onChange={selector => onChange({ ...value, selector })} />
             <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Buy">
+              <FieldLabel label="Buy">
                 <NumberInput value={value.buyQty} min={1} max={4} onChange={buyQty => onChange({ ...value, buyQty })} />
-              </Field>
-              <Field label="Get (cheapest)">
+              </FieldLabel>
+              <FieldLabel label="Get (cheapest)">
                 <NumberInput value={value.getQty} min={1} max={2} onChange={getQty => onChange({ ...value, getQty })} />
-              </Field>
-              <Field label="% off those">
+              </FieldLabel>
+              <FieldLabel label="% off those">
                 <NumberInput value={value.percentOff} min={1} max={100} onChange={percentOff => onChange({ ...value, percentOff })} />
-              </Field>
+              </FieldLabel>
             </div>
           </div>
         )}
@@ -428,15 +421,15 @@ export function ActionEditor({ value, onChange }: { value: ActionSpec; onChange:
           <div className="space-y-2">
             {value.tiers.map((t, i) => (
               <div key={i} className="flex items-end gap-2">
-                <Field label="Spend at least (₹)">
+                <FieldLabel label="Spend at least (₹)">
                   <RupeeInput
                     value={t.minSubtotal}
                     onChange={minSubtotal =>
                       onChange({ ...value, tiers: value.tiers.map((x, j) => (j === i ? { ...x, minSubtotal: minSubtotal ?? 0 } : x)) })
                     }
                   />
-                </Field>
-                <Field label="% off">
+                </FieldLabel>
+                <FieldLabel label="% off">
                   <NumberInput
                     value={t.percentOff ?? 0}
                     min={1}
@@ -445,7 +438,7 @@ export function ActionEditor({ value, onChange }: { value: ActionSpec; onChange:
                       onChange({ ...value, tiers: value.tiers.map((x, j) => (j === i ? { minSubtotal: x.minSubtotal, percentOff } : x)) })
                     }
                   />
-                </Field>
+                </FieldLabel>
                 {value.tiers.length > 1 && (
                   <Button
                     type="button"
@@ -483,34 +476,34 @@ export function ActionEditor({ value, onChange }: { value: ActionSpec; onChange:
         )}
         {value.type === 'percentOff' && (
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Percent off">
+            <FieldLabel label="Percent off">
               <NumberInput value={value.percent} min={1} max={100} onChange={percent => onChange({ ...value, percent })} />
-            </Field>
-            <Field label="Capped at (₹, optional)">
+            </FieldLabel>
+            <FieldLabel label="Capped at (₹, optional)">
               <RupeeInput value={value.maxDiscount} onChange={maxDiscount => onChange({ ...value, maxDiscount })} />
-            </Field>
+            </FieldLabel>
           </div>
         )}
         {value.type === 'flatOff' && (
-          <Field label="Amount off (₹)" className="w-48">
+          <FieldLabel label="Amount off (₹)" className="w-48">
             <RupeeInput value={value.amount} onChange={amount => onChange({ ...value, amount: amount ?? 0 })} />
-          </Field>
+          </FieldLabel>
         )}
         {(value.type === 'markdown' || value.type === 'clearance') && (
           <div className="space-y-2">
             <SelectorEditor value={value.selector} onChange={selector => onChange({ ...value, selector })} />
             <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Percent off">
+              <FieldLabel label="Percent off">
                 <NumberInput value={value.percentOff} min={1} max={100} onChange={percentOff => onChange({ ...value, percentOff })} />
-              </Field>
+              </FieldLabel>
               {value.type === 'clearance' && (
                 <>
-                  <Field label="Only sizes with stock ≥">
+                  <FieldLabel label="Only sizes with stock ≥">
                     <NumberInput value={value.minStock} min={1} onChange={minStock => onChange({ ...value, minStock })} />
-                  </Field>
-                  <Field label="Listed for at least (days)">
+                  </FieldLabel>
+                  <FieldLabel label="Listed for at least (days)">
                     <NumberInput value={value.minAgeDays} onChange={minAgeDays => onChange({ ...value, minAgeDays })} />
-                  </Field>
+                  </FieldLabel>
                 </>
               )}
             </div>

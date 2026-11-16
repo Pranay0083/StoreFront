@@ -5,17 +5,18 @@ import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { CUSTOMER_CANCELLABLE_STATUSES, isWithinRefundWindow, PARTIAL_REFUND_STATUSES, type Order } from '@storefront/contracts';
+import { CUSTOMER_CANCELLABLE_STATUSES, formatINR, isWithinRefundWindow, PARTIAL_REFUND_STATUSES, type Order } from '@storefront/contracts';
 import { toast } from 'sonner';
-import { orderBreakdown } from '@/components/checkout/order-breakdown';
+import { orderReceipt } from '@/components/checkout/order-receipt';
 import { OrderTimeline } from '@/components/order-timeline';
 import { PriceBreakdown } from '@/components/price-breakdown';
 import { RefundDialog } from '@/components/refund-dialog';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
-import { ApiError, api, errorMessage, fmtDate, fmtDateTime, fmtINR } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import { useLiveEvents } from '@/lib/live';
 import { queryKeys } from '@/lib/query';
+import { fmtDate, fmtDateTime } from '@/lib/format';
 
 const REFUND_LABELS: Record<Order['refunds'][number]['status'], string> = {
   requested: 'Requested',
@@ -62,7 +63,7 @@ function OrderDetailContent() {
     refetchInterval: q => (q.state.data?.status === 'refund_requested' ? 3_000 : false),
   });
   const order = orderQuery.data;
-  const breakdown = useMemo(() => (order ? orderBreakdown(order) : null), [order]);
+  const breakdown = useMemo(() => (order ? orderReceipt(order) : null), [order]);
   const setOrder = (next: Order) => {
     queryClient.setQueryData(queryKeys.order(id), next);
     queryClient.invalidateQueries({ queryKey: queryKeys.orders, exact: true });
@@ -72,8 +73,8 @@ function OrderDetailContent() {
     if (search.get('paid')) toast.success('Payment received. Your order is confirmed.', { id: `paid-${id}` });
   }, [search, id]);
 
-  const live = useLiveEvents(['orders'], e => {
-    if ((e.data as { orderId?: string }).orderId !== id) return;
+  const live = useLiveEvents<{ orderId?: string }>(['orders'], e => {
+    if (e.data.orderId !== id) return;
     queryClient.invalidateQueries({ queryKey: queryKeys.order(id) });
     queryClient.invalidateQueries({ queryKey: queryKeys.orders, exact: true });
   });
@@ -139,9 +140,9 @@ function OrderDetailContent() {
         </div>
         <div className="sm:text-right">
           <p className="text-[15px] text-muted-foreground">
-            {order.refundedAmount > 0 ? `Paid, ${fmtINR(order.refundedAmount)} refunded` : paidAlready ? 'Total paid' : 'Total due'}
+            {order.refundedAmount > 0 ? `Paid, ${formatINR(order.refundedAmount)} refunded` : paidAlready ? 'Total paid' : 'Total due'}
           </p>
-          <p className="mt-1 text-display-md font-extrabold">{fmtINR(order.total)}</p>
+          <p className="mt-1 text-display-md font-extrabold">{formatINR(order.total)}</p>
         </div>
       </header>
 
@@ -241,7 +242,7 @@ function OrderDetailContent() {
                     data-testid={`order-refund-${r.id}`}
                     className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1 px-5 py-4"
                   >
-                    <p className="font-semibold">{fmtINR(r.amount)}</p>
+                    <p className="font-semibold">{formatINR(r.amount)}</p>
                     <p className="text-right text-[15px]">{REFUND_LABELS[r.status]}</p>
                     <p className="col-span-2 text-sm text-muted-foreground">
                       {r.kind === 'full' ? 'Whole order' : `${r.lines.reduce((s, l) => s + l.qty, 0)} of ${pieces} pieces`}, requested{' '}
@@ -275,7 +276,7 @@ function OrderDetailContent() {
               <div className="mt-5 flex items-baseline justify-between gap-6 text-[15px]">
                 <span>Refunded</span>
                 <span data-testid="order-detail-refunded" className="font-semibold">
-                  −{fmtINR(order.refundedAmount)}
+                  −{formatINR(order.refundedAmount)}
                 </span>
               </div>
             )}

@@ -8,10 +8,12 @@ import { useEffect } from 'react';
 import { useAuth } from '@/components/providers';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
-import { api, fmtDate, fmtINR } from '@/lib/api';
+import { api } from '@/lib/api';
 import { useLiveEvents } from '@/lib/live';
 import { queryKeys } from '@/lib/query';
 import type { Order } from '@storefront/contracts';
+import { fmtDate } from '@/lib/format';
+import { formatINR } from '@storefront/contracts';
 
 const ROW =
   'grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-5 sm:grid-cols-[116px_minmax(0,1fr)_auto] sm:gap-x-6 sm:px-6';
@@ -40,9 +42,9 @@ function Thumbs({ order }: { order: Order }) {
 }
 
 export default function OrdersPage() {
-  const { user } = useAuth();
+  const { status } = useAuth();
   const router = useRouter();
-  const signedIn = Boolean(user && typeof user === 'object');
+  const signedIn = status === 'signedIn';
   const { data, isError, isFetching, refetch } = useQuery({
     queryKey: queryKeys.orders,
     queryFn: () => api<Order[]>('/orders'),
@@ -50,8 +52,8 @@ export default function OrdersPage() {
   });
 
   useEffect(() => {
-    if (user === false) router.replace('/login?next=/orders');
-  }, [user, router]);
+    if (status === 'guest') router.replace('/login?next=/orders');
+  }, [status, router]);
 
   useLiveEvents(['orders'], () => void refetch(), signedIn);
 
@@ -115,7 +117,7 @@ export default function OrdersPage() {
                 </span>
                 <span className="flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-10">
                   <StatusBadge status={order.status} testId={`order-status-${order.orderNumber}`} className="sm:w-40" />
-                  <span className="text-lg font-bold tracking-[-0.02em] sm:w-28 sm:text-right sm:text-xl">{fmtINR(order.total)}</span>
+                  <span className="text-lg font-bold tracking-[-0.02em] sm:w-28 sm:text-right sm:text-xl">{formatINR(order.total)}</span>
                 </span>
               </Link>
             </li>

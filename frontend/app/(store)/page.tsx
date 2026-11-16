@@ -10,12 +10,12 @@ import { JsonLd } from '@/components/json-ld';
 import { Reveal } from '@/components/reveal';
 import { ProductRowSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
-import { fmtINR } from '@/lib/api';
 import { serverApi } from '@/lib/server-api';
 import { SITE_NAME, SITE_URL, absoluteUrl } from '@/lib/site';
 import { inWords } from '@/lib/words';
 import {
   capitalise,
+  formatINR,
   FREE_SHIPPING_THRESHOLD,
   offerBadges,
   PRODUCT_CATEGORIES,
@@ -155,7 +155,7 @@ export default async function HomePage() {
         <div className="grid gap-10 pt-8 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-12 lg:gap-8 lg:pb-8 lg:pt-6">
           <div className="flex min-w-0 flex-col justify-between gap-8 lg:col-span-6 lg:pb-2 lg:pt-4">
             <p className="hidden max-w-[36ch] animate-rise text-base lg:block">
-              Free delivery on orders over {fmtINR(FREE_SHIPPING_THRESHOLD)}, and you can cancel any order until the moment it ships.
+              Free delivery on orders over {formatINR(FREE_SHIPPING_THRESHOLD)}, and you can cancel any order until the moment it ships.
             </p>
             <div>
               <h1 className="max-w-[12ch] animate-rise text-balance text-[clamp(2.75rem,7vw,8.5rem)] font-extrabold leading-[0.88] tracking-[-0.055em]">

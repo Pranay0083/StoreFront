@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { lineKey, PARTIAL_REFUND_STATUSES, REFUND_WINDOW_DAYS, refundableAmount, type Order } from '@storefront/contracts';
+import { formatINR, lineKey, PARTIAL_REFUND_STATUSES, REFUND_WINDOW_DAYS, refundableAmount, type Order } from '@storefront/contracts';
 import { Field } from '@/components/checkout/field';
 import { QtyStepper } from '@/components/checkout/qty-stepper';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { api, errorMessage, fmtINR } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 
 /**
  * Lets the customer (or an operator) choose which units to refund and previews the exact amount:
@@ -64,7 +64,7 @@ export function RefundDialog({
       });
       onRefunded(updated);
       onOpenChange(false);
-      toast.success(`Refund of ${fmtINR(amount)} requested.`);
+      toast.success(`Refund of ${formatINR(amount)} requested.`);
     } catch (e) {
       toast.error(errorMessage(e, 'We couldn’t request the refund. Try again in a moment.'));
     } finally {
@@ -92,7 +92,7 @@ export function RefundDialog({
                 <div className="min-w-0 text-[15px]">
                   <p className="font-medium">{i.title}</p>
                   <p className="text-sm text-muted-foreground">
-                    Size {i.size}, {i.left} returnable, paid {fmtINR(i.lineTotal)} for {i.qty}
+                    Size {i.size}, {i.left} returnable, paid {formatINR(i.lineTotal)} for {i.qty}
                   </p>
                 </div>
                 <QtyStepper
@@ -115,7 +115,7 @@ export function RefundDialog({
             {everything && order.shipping > 0 && <span className="font-normal text-muted-foreground">, shipping included</span>}
           </span>
           <span data-testid="refund-preview-amount" className="text-2xl font-extrabold tracking-[-0.03em]">
-            {fmtINR(amount)}
+            {formatINR(amount)}
           </span>
         </div>
         <Field id="refund-reason" label="What went wrong?" hint="A few words is enough" className="mt-6">
@@ -136,7 +136,7 @@ export function RefundDialog({
           onClick={submit}
           disabled={submitting || units === 0 || reasonShort}
         >
-          {submitting ? 'Requesting…' : units === 0 ? 'Choose what to return' : `Request a ${fmtINR(amount)} refund`}
+          {submitting ? 'Requesting…' : units === 0 ? 'Choose what to return' : `Request a ${formatINR(amount)} refund`}
         </Button>
       </DialogContent>
     </Dialog>

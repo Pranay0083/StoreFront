@@ -14,29 +14,18 @@
  */
 
 import { RefreshCw } from 'lucide-react';
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Fragment, useState } from 'react';
 import { toast } from 'sonner';
-import {
-  BlockError,
-  Dash,
-  Empty,
-  fmtCount,
-  fmtWhen,
-  LiveDot,
-  LoadingRows,
-  PageHeader,
-  Panel,
-  Pill,
-  plural,
-  ShortId,
-  Tabs,
-} from '@/components/admin/ledger';
+import { BlockError, Dash, Empty, LiveDot, LoadingRows, PageHeader, Panel, Pill, ShortId, Tabs } from '@/components/admin/ledger';
 import { useAuth } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { useLiveEvents } from '@/lib/live';
+import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
+import { fmtCount, fmtTime, fmtWhen, plural } from '@/lib/format';
 
 interface QueueCounts {
   queue: string;
@@ -82,38 +71,19 @@ interface StockAlert {
 const CAP = 8;
 const humanQueue = (q: string) => q.replace(/[-_.]/g, ' ').replace(/^\w/, c => c.toUpperCase());
 
-function useJobs() {
-  const [overview, setOverview] = useState<JobsOverview | null>(null);
-  const [failed, setFailed] = useState(false);
-  const load = useCallback(() => {
-    api<JobsOverview>('/admin/jobs')
-      .then(o => {
-        setOverview(o);
-        setFailed(false);
-      })
-      .catch(() => setFailed(true));
-  }, []);
-  useEffect(load, [load]);
-  return { overview, failed, load };
-}
-
-function DeadLetters({ onChange }: { onChange: () => void }) {
-  const [items, setItems] = useState<DeadLetter[] | null>(null);
-  const [failed, setFailed] = useState(false);
+function DeadLetters() {
+  const queryClient = useQueryClient();
   const [source, setSource] = useState<'all' | 'job' | 'event'>('all');
   const [inspect, setInspect] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
 
-  const load = useCallback(() => {
-    const qs = source === 'all' ? '' : `?source=${source}`;
-    api<{ items: DeadLetter[] }>(`/admin/jobs/dead-letters${qs}`)
-      .then(d => {
-        setItems(d.items);
-        setFailed(false);
-      })
-      .catch(() => setFailed(true));
-  }, [source]);
-  useEffect(load, [load]);
+  const query = useQuery({
+    queryKey: queryKeys.admin.deadLetters(source),
+    queryFn: () => api<{ items: DeadLetter[] }>(`/admin/jobs/dead-letters${source === 'all' ? '' : `?source=${source}`}`),
+  });
+  const items = query.data?.items ?? null;
+  const failed = query.isError;
+  const load = () => void query.refetch();
 
   const act = async (d: DeadLetter, action: 'retry' | 'discard') => {
     try {
@@ -121,10 +91,10 @@ function DeadLetters({ onChange }: { onChange: () => void }) {
         method: action === 'retry' ? 'POST' : 'DELETE',
       });
       toast.success(action === 'retry' ? `Re-queued ${d.name}` : `Discarded ${d.name}`);
-      load();
-      onChange();
+      // Also refreshes the queue counts and the finding, which count the dead letters.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.admin.jobs });
     } catch (e) {
-      toast.error((e as Error).message);
+      toast.error(errorMessage(e));
     }
   };
 
@@ -305,31 +275,20 @@ function Queues({ overview, failed, onRetry }: { overview: JobsOverview | null; 
 }
 
 function Inventory() {
-  const [report, setReport] = useState<Reconciliation | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [running, setRunning] = useState(false);
-  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
+  const reconcile = useQuery({
+    queryKey: queryKeys.admin.reconcile,
+    queryFn: () => api<Reconciliation>('/admin/inventory/reconcile'),
+    staleTime: 0,
+  });
+  const report = reconcile.data ?? null;
+  const failed = reconcile.isError;
+  const running = reconcile.isFetching;
+  const checkedAt = reconcile.dataUpdatedAt ? new Date(reconcile.dataUpdatedAt) : null;
+  const run = () => void reconcile.refetch();
   const [alerts, setAlerts] = useState<StockAlert[]>([]);
 
-  const run = useCallback(async () => {
-    setRunning(true);
-    try {
-      setReport(await api<Reconciliation>('/admin/inventory/reconcile'));
-      setCheckedAt(new Date());
-      setFailed(false);
-    } catch (e) {
-      setFailed(true);
-      toast.error((e as Error).message);
-    } finally {
-      setRunning(false);
-    }
-  }, []);
-  useEffect(() => {
-    run();
-  }, [run]);
-
-  const live = useLiveEvents(['stock'], e => {
-    const alert = { ...(e.data as unknown as StockAlert), at: new Date().toISOString() };
+  const live = useLiveEvents<Omit<StockAlert, 'at'>>(['stock'], e => {
+    const alert = { ...e.data, at: new Date().toISOString() };
     setAlerts(prev => [alert, ...prev].slice(0, 20));
     toast.warning(`Low stock: size ${alert.size} has ${alert.stock} left`);
   });
@@ -338,7 +297,7 @@ function Inventory() {
     <div className="space-y-4" data-testid="ops-inventory">
       <Panel
         title="Inventory ledger"
-        meta={checkedAt ? `Checked ${checkedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}` : null}
+        meta={checkedAt ? `Checked ${fmtTime(checkedAt)}` : null}
         action={
           <Button size="sm" variant="outline" className="h-8 px-3" onClick={run} disabled={running}>
             {running ? 'Reconciling…' : 'Reconcile now'}
@@ -348,7 +307,7 @@ function Inventory() {
         <p className="text-[13px] text-muted-foreground">
           Replays the append-only stock ledger and compares it with every size&apos;s stock.
         </p>
-        {failed && !report ? (
+        {failed ? (
           <BlockError what="the reconciliation" onRetry={run} className="mt-2" />
         ) : !report ? (
           <LoadingRows rows={1} />
@@ -410,9 +369,10 @@ function Inventory() {
 }
 
 export default function AdminOperationsPage() {
-  const { user } = useAuth();
-  const canSeeInventory = !!user && typeof user === 'object' && user.permissions.includes('catalog:write');
-  const jobs = useJobs();
+  const { can } = useAuth();
+  const canSeeInventory = can('catalog:write');
+  const jobsQuery = useQuery({ queryKey: queryKeys.admin.jobs, queryFn: () => api<JobsOverview>('/admin/jobs') });
+  const jobs = { overview: jobsQuery.data ?? null, failed: jobsQuery.isError, load: () => void jobsQuery.refetch() };
   const dead = jobs.overview ? jobs.overview.deadLetters.jobs + jobs.overview.deadLetters.events : null;
   const failing = jobs.overview?.queues.reduce((s, q) => s + q.failed, 0) ?? 0;
 
@@ -437,7 +397,7 @@ export default function AdminOperationsPage() {
     <div data-testid="admin-operations-page">
       <PageHeader title="Operations" finding={finding} />
       <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <DeadLetters onChange={jobs.load} />
+        <DeadLetters />
         <div className="min-w-0 space-y-4">
           <Queues overview={jobs.overview} failed={jobs.failed} onRetry={jobs.load} />
           {canSeeInventory && <Inventory />}

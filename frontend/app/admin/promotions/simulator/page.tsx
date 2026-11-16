@@ -17,12 +17,13 @@ import { Minus, Plus, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Empty, FieldLabel, fmtMoney, PageHeader, Pill, plural, selectClass, Thumb } from '@/components/admin/ledger';
+import { Empty, FieldLabel, PageHeader, Pill, selectClass, Thumb } from '@/components/admin/ledger';
 import { Mark } from '@/components/admin/shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { api } from '@/lib/api';
+import { ReceiptLine, discountGroups, shippingCharged } from '@/components/receipt';
+import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { inWords } from '@/lib/words';
 import {
@@ -33,14 +34,16 @@ import {
   MAX_PROMO_CODES,
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
+  toCartLine,
   type CustomerSegment,
   type PaymentMethod,
   type PriceBreakdown,
   type PricingStageName,
   type Product,
 } from '@storefront/contracts';
+import { fmtDateTime, fmtMoney, fromDateTimeInput, plural } from '@/lib/format';
 
-interface CartLine {
+interface SimulatedLine {
   productId: string;
   title: string;
   slug: string;
@@ -52,6 +55,7 @@ interface CartLine {
 
 const segmentLabel = (s: CustomerSegment) => capitalise(CUSTOMER_SEGMENT_LABELS[s]);
 const paymentLabel = (m: PaymentMethod) => capitalise(PAYMENT_METHOD_LABELS[m]);
+/** The engine's stage names, for staff reading which stage an offer applied in (the receipt uses the customer's). */
 const STAGE_LABEL: Record<PricingStageName, string> = {
   markdown: 'Markdown',
   bundle: 'Bundle',
@@ -60,24 +64,8 @@ const STAGE_LABEL: Record<PricingStageName, string> = {
   shipping: 'Shipping',
 };
 
-function ReceiptRow({
-  label,
-  value,
-  strong,
-  muted,
-}: {
-  label: React.ReactNode;
-  value: React.ReactNode;
-  strong?: boolean;
-  muted?: boolean;
-}) {
-  return (
-    <div className={cn('flex items-baseline justify-between gap-4', strong && 'text-base font-bold', muted && 'text-muted-foreground')}>
-      <span className="min-w-0">{label}</span>
-      <span className="flex-none tabular-nums">{value}</span>
-    </div>
-  );
-}
+/** The simulator's receipt prints in columns: tabular figures, a tighter gutter. */
+const ROW = 'gap-4 tabular-nums';
 
 /** The optimizer's receipt: the shop's paper, perforated top and bottom, the saving struck in brass. */
 function Receipt({ breakdown, running, context }: { breakdown: PriceBreakdown | null; running: boolean; context: string }) {
@@ -97,15 +85,7 @@ function Receipt({ breakdown, running, context }: { breakdown: PriceBreakdown | 
       </div>
     );
   }
-  const shippingCharged = breakdown.shipping - breakdown.shippingDiscount;
-  const stages: Array<[string, number]> = (
-    [
-      ['Markdowns', breakdown.markdownTotal],
-      ['Bundle offers', breakdown.bundleDiscount],
-      ['Cart offers', breakdown.cartDiscount],
-      ['Promo codes', breakdown.codeDiscount],
-    ] as Array<[string, number]>
-  ).filter(([, v]) => v > 0);
+  const shipping = shippingCharged(breakdown);
 
   return (
     <div
@@ -125,7 +105,8 @@ function Receipt({ breakdown, running, context }: { breakdown: PriceBreakdown | 
       <ul className="mt-5 space-y-3 border-t border-dashed border-foreground/25 pt-4">
         {breakdown.lines.map((l, i) => (
           <li key={`${l.productId}:${l.size}:${i}`}>
-            <ReceiptRow
+            <ReceiptLine
+              className={ROW}
               label={
                 <>
                   {l.title}{' '}
@@ -143,23 +124,28 @@ function Receipt({ breakdown, running, context }: { breakdown: PriceBreakdown | 
               }
             />
             {l.lineTotal !== l.lineSubtotal && (
-              <ReceiptRow label={<span className="text-muted-foreground">after offers</span>} value={fmtMoney(l.lineTotal)} />
+              <ReceiptLine
+                className={ROW}
+                label={<span className="text-muted-foreground">after offers</span>}
+                value={fmtMoney(l.lineTotal)}
+              />
             )}
           </li>
         ))}
       </ul>
 
       <div className="mt-4 space-y-1.5 border-t border-dashed border-foreground/25 pt-4">
-        <ReceiptRow label="List subtotal" value={fmtMoney(breakdown.listSubtotal)} />
-        {stages.map(([label, v]) => (
-          <ReceiptRow key={label} label={label} value={`−${fmtMoney(v)}`} />
+        <ReceiptLine className={ROW} label="List subtotal" value={fmtMoney(breakdown.listSubtotal)} />
+        {discountGroups(breakdown).map(g => (
+          <ReceiptLine className={ROW} key={g.stage} label={g.label} value={`−${fmtMoney(g.total)}`} />
         ))}
-        <ReceiptRow label="Shipping" value={shippingCharged === 0 ? 'Free' : fmtMoney(shippingCharged)} />
+        <ReceiptLine className={ROW} label="Shipping" value={shipping === 0 ? 'Free' : fmtMoney(shipping)} />
       </div>
       <div className="mt-4 space-y-2 border-t border-dashed border-foreground/25 pt-4">
-        <ReceiptRow label="Total" value={fmtMoney(breakdown.total)} strong />
+        <ReceiptLine className={cn(ROW, 'text-base font-bold')} label="Total" value={fmtMoney(breakdown.total)} />
         {breakdown.totalSavings > 0 && (
-          <ReceiptRow
+          <ReceiptLine
+            className={ROW}
             label={<span className="highlight font-semibold">You save</span>}
             value={<span className="highlight font-semibold">{fmtMoney(breakdown.totalSavings)}</span>}
           />
@@ -173,7 +159,7 @@ export default function PromotionSimulatorPage() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Product[] | null>(null);
   const [searching, setSearching] = useState(false);
-  const [lines, setLines] = useState<CartLine[]>([]);
+  const [lines, setLines] = useState<SimulatedLine[]>([]);
   const [codes, setCodes] = useState('');
   const [segment, setSegment] = useState<CustomerSegment>('signedIn');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('');
@@ -189,7 +175,7 @@ export default function PromotionSimulatorPage() {
       const res = await api<{ items: Product[] }>(`/products?limit=8${query ? `&q=${encodeURIComponent(query)}` : ''}`);
       setResults(res.items);
     } catch (err) {
-      toast.error((err as Error).message);
+      toast.error(errorMessage(err));
     } finally {
       setSearching(false);
     }
@@ -206,14 +192,14 @@ export default function PromotionSimulatorPage() {
       ];
     });
 
-  const update = (i: number, patch: Partial<CartLine>) => setLines(prev => prev.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const update = (i: number, patch: Partial<SimulatedLine>) => setLines(prev => prev.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
   const simulate = async () => {
     if (!lines.length) return toast.error('Add at least one product');
     setRunning(true);
     try {
       const body = {
-        items: lines.map(l => ({ productId: l.productId, size: l.size, qty: l.qty })),
+        items: lines.map(toCartLine),
         codes: codes
           .split(',')
           .map(c => c.trim())
@@ -221,11 +207,11 @@ export default function PromotionSimulatorPage() {
         segment,
         includeDrafts,
         ...(paymentMethod && { paymentMethod }),
-        ...(at && { at: new Date(at).toISOString() }),
+        ...(at && { at: fromDateTimeInput(at) }),
       };
       setBreakdown(await api<PriceBreakdown>('/admin/promotions/simulate', { method: 'POST', body: JSON.stringify(body) }));
     } catch (e) {
-      toast.error((e as Error).message);
+      toast.error(errorMessage(e));
     } finally {
       setRunning(false);
     }
@@ -235,7 +221,7 @@ export default function PromotionSimulatorPage() {
   const context = [
     segmentLabel(segment),
     paymentMethod ? paymentLabel(paymentMethod) : 'any payment',
-    at ? new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'now',
+    at ? fmtDateTime(new Date(at)) : 'now',
     includeDrafts ? 'drafts included' : 'live offers only',
   ].join(' · ');
 

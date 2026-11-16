@@ -10,10 +10,10 @@ import { ProductGallery } from '@/components/product/product-gallery';
 import { PurchasePanel } from '@/components/product/purchase-panel';
 import { ReviewsSection } from '@/components/product/reviews-section';
 import { Reveal } from '@/components/reveal';
-import { fmtINR } from '@/lib/api';
+import { fmtDecimal } from '@/lib/format';
 import { serverApi, type Recommendation } from '@/lib/server-api';
 import { SITE_NAME, absoluteUrl } from '@/lib/site';
-import { offerBadges, type BundleOffer, type Product, type Review } from '@storefront/contracts';
+import { formatINR, offerBadges, type BundleOffer, type Product, type Review } from '@storefront/contracts';
 import { PolicyHighlights } from '../../policies/_components/policy-highlights';
 
 export const revalidate = 300;
@@ -25,8 +25,6 @@ export function generateStaticParams() {
 }
 
 type Props = { params: Promise<{ slug: string }> };
-
-const paiseToDecimal = (paise: number) => (paise / 100).toFixed(2);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
@@ -67,7 +65,7 @@ function productJsonLd(product: Product, reviews: Review[]) {
         '@type': 'Offer',
         url,
         priceCurrency: 'INR',
-        price: paiseToDecimal(product.price),
+        price: fmtDecimal(product.price),
         availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
         itemCondition: 'https://schema.org/NewCondition',
       },
@@ -162,16 +160,16 @@ export default async function ProductDetailPage({ params }: Props) {
             </h1>
             <div className="mt-5 flex flex-wrap items-baseline gap-x-4 gap-y-2">
               <p data-testid="product-price" className="text-3xl font-bold tracking-[-0.02em]">
-                {fmtINR(product.price)}
+                {formatINR(product.price)}
               </p>
               {saving > 0 && (
                 <>
                   <p className="text-lg text-muted-foreground line-through">
                     <span className="sr-only">Was </span>
-                    {fmtINR(product.compareAtPrice!)}
+                    {formatINR(product.compareAtPrice!)}
                   </p>
                   <p className="text-lg font-semibold">
-                    You save <span className="highlight px-1">{fmtINR(saving)}</span>
+                    You save <span className="highlight px-1">{formatINR(saving)}</span>
                   </p>
                 </>
               )}
@@ -266,7 +264,7 @@ function Recommendations({ heading, items, wide = false }: { heading: string; it
               </span>
               <span>
                 <span className="block text-base font-semibold underline-offset-4 group-hover:underline">{p.title}</span>
-                <span className="block text-base text-muted-foreground">{fmtINR(p.price)}</span>
+                <span className="block text-base text-muted-foreground">{formatINR(p.price)}</span>
               </span>
             </Link>
           </li>

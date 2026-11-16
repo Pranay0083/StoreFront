@@ -10,7 +10,7 @@ import { useAuth } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
-import { isStaff } from '@storefront/contracts';
+import { DEMO_CUSTOMER, isStaff } from '@storefront/contracts';
 
 function LoginContent() {
   const { user, login } = useAuth();
@@ -26,7 +26,7 @@ function LoginContent() {
   const next = raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : null;
 
   useEffect(() => {
-    if (user && typeof user === 'object') {
+    if (user) {
       router.replace(next || (isStaff(user.role) ? '/admin' : '/'));
     }
   }, [user, router, next]);
@@ -118,8 +118,8 @@ function LoginContent() {
             type="button"
             data-testid="login-fill-customer"
             onClick={() => {
-              setEmail('customer@storefront.dev');
-              setPassword('Customer@123');
+              setEmail(DEMO_CUSTOMER.email);
+              setPassword(DEMO_CUSTOMER.password);
               setError(null);
             }}
             className="font-medium text-foreground underline underline-offset-4"

@@ -16,29 +16,16 @@
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { RevenueBars, fillDays, type DayRevenue } from '@/components/admin/charts';
-import {
-  BlockError,
-  Empty,
-  fmtAge,
-  fmtCount,
-  fmtRupees,
-  KpiStrip,
-  LiveDot,
-  LoadingBar,
-  LoadingRows,
-  PageHeader,
-  Panel,
-  Pill,
-  plural,
-  Thumb,
-} from '@/components/admin/ledger';
+import { BlockError, Empty, KpiStrip, LiveDot, LoadingBar, LoadingRows, PageHeader, Panel, Pill, Thumb } from '@/components/admin/ledger';
 import { useAuth } from '@/components/providers';
 import { Button } from '@/components/ui/button';
-import { api, fmtINR } from '@/lib/api';
+import { useOrderQueue } from '@/lib/admin-orders';
+import { api } from '@/lib/api';
 import { useLiveEvents } from '@/lib/live';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
-import { capitalise, type Order } from '@storefront/contracts';
+import { capitalise, formatINR } from '@storefront/contracts';
+import { fmtAge, fmtCount, fmtDay, fmtRupees, plural } from '@/lib/format';
 
 interface Stats {
   revenue: number;
@@ -82,26 +69,20 @@ const STAGE_LABEL: Record<string, string> = {
 
 /** A dashboard block's rows, with its own loading and error state so one failure never blanks the screen. */
 function useAdminList<T>(path: string, enabled = true) {
-  return useQuery({ queryKey: [...queryKeys.adminStats, path], queryFn: () => api<T[]>(path), enabled });
+  return useQuery({ queryKey: queryKeys.admin.statsList(path), queryFn: () => api<T[]>(path), enabled });
 }
 
 export default function AdminOverview() {
-  const { user } = useAuth();
-  const can = (p: string) => !!user && typeof user === 'object' && (user.permissions as string[]).includes(p);
+  const { can } = useAuth();
   const canOrders = can('orders:read');
 
-  const statsQuery = useQuery({ queryKey: queryKeys.adminStats, queryFn: () => api<Stats>('/admin/stats') });
+  const statsQuery = useQuery({ queryKey: queryKeys.admin.stats, queryFn: () => api<Stats>('/admin/stats') });
   const stats = statsQuery.data ?? null;
   const revenue = useAdminList<DayRevenue>(`/admin/revenue-by-day?days=${DAYS}`);
   const funnel = useAdminList<FunnelStage>('/admin/funnel');
   const top = useAdminList<TopProduct>('/admin/top-products');
   const lowStock = useAdminList<LowStockRow>('/admin/low-stock');
-  const packParams = { page: '1', status: 'paid' };
-  const packQuery = useQuery({
-    queryKey: queryKeys.adminOrders(packParams),
-    queryFn: () => api<{ orders: Order[]; total: number }>(`/admin/orders?${new URLSearchParams(packParams)}`),
-    enabled: canOrders,
-  });
+  const packQuery = useOrderQueue('paid', canOrders);
 
   const live = useLiveEvents(['admin-orders'], () => {
     void statsQuery.refetch();
@@ -194,8 +175,7 @@ export default function AdminOverview() {
                   {best && best.revenue > 0 && (
                     <>
                       {' '}
-                      · best day {new Date(`${best.date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })},{' '}
-                      {fmtRupees(best.revenue)}
+                      · best day {fmtDay(best.date)}, {fmtRupees(best.revenue)}
                     </>
                   )}
                 </p>
@@ -239,7 +219,7 @@ export default function AdminOverview() {
                         </p>
                       </div>
                       <div className="flex-none text-right leading-tight">
-                        <p className="text-sm font-semibold tabular-nums">{fmtINR(o.total)}</p>
+                        <p className="text-sm font-semibold tabular-nums">{formatINR(o.total)}</p>
                         <p className="mt-0.5 text-xs text-muted-foreground">{fmtAge(o.paidAt ?? o.createdAt)}</p>
                       </div>
                     </li>

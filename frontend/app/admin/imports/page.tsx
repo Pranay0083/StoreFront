@@ -14,52 +14,28 @@
  */
 
 import { Download, Upload } from 'lucide-react';
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Fragment, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import {
-  BlockError,
-  Empty,
-  fmtCount,
-  fmtWhen,
-  LoadingRows,
-  PageHeader,
-  Panel,
-  Pill,
-  plural,
-  type PillTone,
-} from '@/components/admin/ledger';
+import { BlockError, Empty, LoadingRows, PageHeader, Panel, Pill, type PillTone } from '@/components/admin/ledger';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { api, apiUpload, apiUrl } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
+import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
-import { PRODUCT_CATEGORIES } from '@storefront/contracts';
+import {
+  ACTIVE_IMPORT_STATUSES,
+  IMPORT_COLUMNS,
+  PRODUCT_CATEGORIES,
+  type ImportColumn,
+  type ImportRowError,
+  type ImportStatus,
+  type ProductImport,
+} from '@storefront/contracts';
+import { fmtCount, fmtWhen, plural } from '@/lib/format';
 
-type ImportStatus = 'queued' | 'processing' | 'completed' | 'completed_with_errors' | 'failed';
-
-interface ImportRowError {
-  row: number;
-  slug?: string;
-  messages: string[];
-}
-
-interface ProductImport {
-  id: string;
-  filename: string;
-  size: number;
-  status: ImportStatus;
-  rows: number;
-  created: number;
-  updated: number;
-  failed: number;
-  progress: number;
-  errorCount: number;
-  errorsTruncated: boolean;
-  failure?: string;
-  createdAt: string;
-  finishedAt?: string;
-}
-
-const ACTIVE: ImportStatus[] = ['queued', 'processing'];
+const POLL_MS = 1_500;
+const isActive = (imp: ProductImport) => ACTIVE_IMPORT_STATUSES.includes(imp.status);
 const STATUS: Record<ImportStatus, { label: string; tone: PillTone }> = {
   queued: { label: 'Queued', tone: 'neutral' },
   processing: { label: 'Importing', tone: 'chart' },
@@ -68,20 +44,31 @@ const STATUS: Record<ImportStatus, { label: string; tone: PillTone }> = {
   failed: { label: 'Failed', tone: 'negative' },
 };
 
-const COLUMNS = [
-  ['title', 'The piece’s name'],
-  ['slug', 'Its URL key; an existing slug updates that piece'],
-  ['category', `${PRODUCT_CATEGORIES.slice(0, -1).join(', ')} or ${PRODUCT_CATEGORIES.at(-1)}`],
-  ['price, compare_at_price', 'In rupees'],
-  ['images', 'URLs separated by |'],
-  ['sizes', 'SIZE:QTY separated by |, e.g. S:5|M:12'],
-  ['featured', 'true or false'],
-] as const;
+/** What goes in each column, in the file's own order. */
+const COLUMN_HELP: Partial<Record<ImportColumn, string>> = {
+  title: 'The piece’s name',
+  slug: 'Its URL key; an existing slug updates that piece',
+  category: `${PRODUCT_CATEGORIES.slice(0, -1).join(', ')} or ${PRODUCT_CATEGORIES.at(-1)}`,
+  price: 'In rupees',
+  compare_at_price: 'In rupees',
+  images: 'URLs separated by |',
+  sizes: 'SIZE:QTY separated by |, e.g. S:5|M:12',
+  featured: 'true or false',
+};
 
-const TEMPLATE = [
-  'title,slug,category,description,price,compare_at_price,images,sizes,featured',
-  'Linen Camp Shirt,linen-camp-shirt,Men,"Breathable, relaxed fit",2499,2999,https://images.unsplash.com/photo-1596755094514-f87e34085b2c,S:5|M:12|L:8,true',
-].join('\n');
+const EXAMPLE_ROW: Record<ImportColumn, string> = {
+  title: 'Linen Camp Shirt',
+  slug: 'linen-camp-shirt',
+  category: 'Men',
+  description: '"Breathable, relaxed fit"',
+  price: '2499',
+  compare_at_price: '2999',
+  images: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c',
+  sizes: 'S:5|M:12|L:8',
+  featured: 'true',
+};
+
+const TEMPLATE = [IMPORT_COLUMNS.join(','), IMPORT_COLUMNS.map(c => EXAMPLE_ROW[c]).join(',')].join('\n');
 
 function downloadText(filename: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
@@ -93,29 +80,21 @@ function downloadText(filename: string, text: string) {
 const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
 
 export default function AdminImportsPage() {
-  const [imports, setImports] = useState<ProductImport[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const queryClient = useQueryClient();
   const [errors, setErrors] = useState<Record<string, ImportRowError[]>>({});
   const [uploading, setUploading] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(() => {
-    api<ProductImport[]>('/admin/imports')
-      .then(list => {
-        setImports(list);
-        setFailed(false);
-      })
-      .catch(() => setFailed(true));
-  }, []);
-  useEffect(load, [load]);
-
-  const active = imports?.some(i => ACTIVE.includes(i.status));
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(load, 1_500);
-    return () => clearInterval(timer);
-  }, [active, load]);
+  const importsQuery = useQuery({
+    queryKey: queryKeys.admin.imports,
+    queryFn: () => api<ProductImport[]>('/admin/imports'),
+    // Polled while an upload is still being processed.
+    refetchInterval: q => (q.state.data?.some(isActive) ? POLL_MS : false),
+  });
+  const imports = importsQuery.data ?? null;
+  const failed = importsQuery.isError;
+  const load = () => void queryClient.invalidateQueries({ queryKey: queryKeys.admin.imports });
 
   const upload = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -125,7 +104,7 @@ export default function AdminImportsPage() {
     form.append('file', file);
     setUploading(true);
     try {
-      const res = await apiUpload<{ duplicate: boolean; import: ProductImport }>('/admin/imports', form);
+      const res = await api<{ duplicate: boolean; import: ProductImport }>('/admin/imports', { method: 'POST', body: form });
       toast[res.duplicate ? 'info' : 'success'](
         res.duplicate ? `This exact file was already imported (${res.import.filename})` : 'Import queued',
       );
@@ -133,7 +112,7 @@ export default function AdminImportsPage() {
       setChosen(null);
       load();
     } catch (err) {
-      toast.error((err as Error).message);
+      toast.error(errorMessage(err));
     } finally {
       setUploading(false);
     }
@@ -142,17 +121,23 @@ export default function AdminImportsPage() {
   const showErrors = async (id: string) => {
     if (errors[id]) return setErrors(({ [id]: _, ...rest }) => rest);
     try {
-      const detail = await api<{ errors: ImportRowError[] }>(`/admin/imports/${id}`);
+      const detail = await queryClient.fetchQuery({
+        queryKey: queryKeys.admin.importErrors(id),
+        queryFn: () => api<{ errors: ImportRowError[] }>(`/admin/imports/${id}`),
+      });
       setErrors(prev => ({ ...prev, [id]: detail.errors }));
     } catch (err) {
-      toast.error((err as Error).message);
+      toast.error(errorMessage(err));
     }
   };
 
   const downloadReport = async (imp: ProductImport) => {
-    const res = await fetch(apiUrl(`/admin/imports/${imp.id}/errors.csv`), { credentials: 'include' });
-    if (!res.ok) return toast.error('Could not download the error report');
-    downloadText(`${imp.filename.replace(/\.csv$/i, '')}-errors.csv`, await res.text());
+    try {
+      const csv = await api<string>(`/admin/imports/${imp.id}/errors.csv`, { as: 'text' });
+      downloadText(`${imp.filename.replace(/\.csv$/i, '')}-errors.csv`, csv);
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not download the error report'));
+    }
   };
 
   const latest = imports?.[0];
@@ -160,7 +145,7 @@ export default function AdminImportsPage() {
     ? null
     : !latest
       ? 'Nothing has been imported yet.'
-      : ACTIVE.includes(latest.status)
+      : isActive(latest)
         ? `${latest.filename} is importing: ${Math.round(latest.progress * 100)}% of ${plural(latest.rows, 'row')}.`
         : latest.status === 'failed'
           ? `${latest.filename} failed${latest.failure ? `: ${latest.failure}` : ''}.`
@@ -227,7 +212,7 @@ export default function AdminImportsPage() {
                 </TableHeader>
                 <TableBody>
                   {imports.map(imp => {
-                    const running = ACTIVE.includes(imp.status);
+                    const running = isActive(imp);
                     return (
                       <Fragment key={imp.id}>
                         <TableRow data-testid={`import-${imp.id}`}>
@@ -307,10 +292,10 @@ export default function AdminImportsPage() {
           }
         >
           <dl className="space-y-1.5 text-[13px]">
-            {COLUMNS.map(([k, v]) => (
-              <div key={k} className="grid grid-cols-[120px_minmax(0,1fr)] gap-3">
-                <dt className="font-medium">{k}</dt>
-                <dd className="text-muted-foreground">{v}</dd>
+            {IMPORT_COLUMNS.filter(c => COLUMN_HELP[c]).map(c => (
+              <div key={c} className="grid grid-cols-[120px_minmax(0,1fr)] gap-3">
+                <dt className="font-medium">{c}</dt>
+                <dd className="text-muted-foreground">{COLUMN_HELP[c]}</dd>
               </div>
             ))}
           </dl>

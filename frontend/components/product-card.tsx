@@ -1,8 +1,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { fmtINR } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { OfferBadge, Product } from '@storefront/contracts';
+import { formatINR } from '@storefront/contracts';
 
 export type CardProduct = Pick<Product, '_id' | 'title' | 'slug' | 'price' | 'compareAtPrice' | 'images' | 'category'> &
   Partial<Pick<Product, 'sizes'>>;
@@ -17,7 +17,7 @@ export function OfferLine({ badge, className }: { badge: OfferBadge; className?:
           {badge.saving ? (
             <>
               {' '}
-              — save <span className="highlight px-0.5">{fmtINR(badge.saving)}</span>
+              — save <span className="highlight px-0.5">{formatINR(badge.saving)}</span>
             </>
           ) : null}
         </>
@@ -63,12 +63,12 @@ export function ProductCard({
         <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-base">
           <span className="font-semibold">
             {product.compareAtPrice ? <span className="sr-only">Now </span> : null}
-            {fmtINR(product.price)}
+            {formatINR(product.price)}
           </span>
           {product.compareAtPrice ? (
             <span className="text-muted-foreground line-through">
               <span className="sr-only">Was </span>
-              {fmtINR(product.compareAtPrice)}
+              {formatINR(product.compareAtPrice)}
             </span>
           ) : null}
           {fewLeft && <span className="text-sm text-muted-foreground">Only {totalStock} left</span>}

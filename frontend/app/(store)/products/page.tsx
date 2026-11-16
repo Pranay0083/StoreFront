@@ -12,13 +12,12 @@ import { absoluteUrl } from '@/lib/site';
 import { cn } from '@/lib/utils';
 import { formatINR, FREE_SHIPPING_THRESHOLD, offerBadges, SIZE_RANGES, type FacetCount } from '@storefront/contracts';
 
-const APPAREL_ORDER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
 /** Plain listings carry no facets (only search does), so offer the size guide's full run. */
 const STANDARD_SIZES = [...SIZE_RANGES.apparel, ...SIZE_RANGES.footwear, 'One Size'];
 
 /** Apparel smallest to largest, then shoe sizes by number, then anything else (One Size) last. */
 function sizeRank(size: string): number {
-  const apparel = APPAREL_ORDER.indexOf(size);
+  const apparel = SIZE_RANGES.apparel.indexOf(size);
   if (apparel >= 0) return apparel;
   const shoe = /^UK (\d+(?:\.5)?)$/.exec(size);
   return shoe ? 100 + Number(shoe[1]) : 1000;

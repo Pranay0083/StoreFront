@@ -1,6 +1,6 @@
-import { OPEN_REFUND_STATES, ORDER_STATUS_LABELS, type Order, type OrderStatus, type StatusEvent } from '@storefront/contracts';
-import { fmtDateTime, fmtINR } from '@/lib/api';
+import { formatINR, OPEN_REFUND_STATES, ORDER_STATUS_LABELS, type Order, type OrderStatus, type StatusEvent } from '@storefront/contracts';
 import { cn } from '@/lib/utils';
+import { fmtDateTime } from '@/lib/format';
 
 const LABEL: Record<OrderStatus, string> = { ...ORDER_STATUS_LABELS, created: 'Order placed', partially_refunded: 'Partly refunded' };
 const FLOW: OrderStatus[] = ['created', 'paid', 'packed', 'shipped', 'delivered'];
@@ -97,14 +97,14 @@ export function OrderTimeline({ order }: { order: Order }) {
       {order.status === 'refund_requested' && (
         <p data-testid="order-refund-banner" className="mt-6 bg-secondary px-5 py-4 text-[15px] leading-relaxed">
           {openRefund?.kind === 'partial'
-            ? `A refund of ${fmtINR(openRefund.amount)} for the returned pieces is on its way to your original payment method.`
+            ? `A refund of ${formatINR(openRefund.amount)} for the returned pieces is on its way to your original payment method.`
             : 'A refund of the full amount is on its way to your original payment method.'}
         </p>
       )}
 
       {order.status === 'partially_refunded' && (
         <p data-testid="order-partial-refund-banner" className="mt-6 bg-secondary px-5 py-4 text-[15px] leading-relaxed">
-          {fmtINR(order.refundedAmount)} has been refunded for the pieces you returned.
+          {formatINR(order.refundedAmount)} has been refunded for the pieces you returned.
         </p>
       )}
 

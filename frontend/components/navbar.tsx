@@ -74,7 +74,7 @@ export function Navbar() {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {user && typeof user === 'object' ? (
+              {user ? (
                 <>
                   <DropdownMenuLabel data-testid="nav-account-name">{user.name}</DropdownMenuLabel>
                   <DropdownMenuItem data-testid="nav-orders-link" onClick={() => router.push('/orders')}>

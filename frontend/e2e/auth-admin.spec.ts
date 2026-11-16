@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { DEMO_CUSTOMER } from '@storefront/contracts';
 import { ADMIN, API, CUSTOMER, signIn } from './helpers';
 
 test('login and logout, with cookie-authenticated writes requiring the CSRF token', async ({ page }) => {
   await signIn(page, CUSTOMER);
   await page.getByTestId('nav-account-button').click();
-  await expect(page.getByTestId('nav-account-name')).toContainText('Demo Customer');
+  await expect(page.getByTestId('nav-account-name')).toContainText(DEMO_CUSTOMER.name);
 
   const withoutToken = await page.evaluate(async api => {
     const res = await fetch(`${api}/api/v1/cart`, {
@@ -43,9 +44,4 @@ test('admin simulates a cart and sees which promotions win', async ({ page }) =>
   }
   await page.getByTestId('simulate-run').click();
   await expect(page.getByTestId('simulator-applied')).toContainText('Weekend Uniform');
-});
-
-test.skip('agent widget streams a reply and asks before adding to the bag', () => {
-  // The API has no scripted LLM provider wired to env yet (the eval suite injects one in-process),
-  // so a browser test would need a real Groq/Anthropic key.
 });
