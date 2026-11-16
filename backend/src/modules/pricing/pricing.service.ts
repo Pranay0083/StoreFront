@@ -8,11 +8,11 @@ import {
   type PriceBreakdown,
   type PriceQuote,
   type PricingItem,
+  firstSizeInStock,
 } from '@storefront/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError, BadRequestError, ForbiddenError } from '../../core/errors';
 import type { Session } from '../../core/persistence/transaction';
-import { firstSizeInStock } from '../inventory/stock';
 import { type CustomerProfile, GUEST, type PricingLine, SEGMENT_PROFILES } from './domain/pricing-line';
 import { CompiledPromotion } from './domain/promotion';
 import { PromotionEngine } from './domain/promotion-engine';

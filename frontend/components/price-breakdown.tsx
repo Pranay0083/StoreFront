@@ -3,10 +3,12 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
+  cartItemFor,
   formatINR,
   lineKey,
   MAX_PROMO_CODES,
   NEAR_MISS_EXPERIMENT_KEY,
+  shippingCharged,
   type AppliedPromotion,
   type OptimizerReport,
   type PriceBreakdown as Breakdown,
@@ -15,7 +17,7 @@ import {
   type Product,
 } from '@storefront/contracts';
 import { useCart } from '@/components/providers';
-import { discountGroups, ReceiptLine, shippingCharged, type ReceiptFigures } from '@/components/receipt';
+import { discountGroups, ReceiptLine, type ReceiptFigures } from '@/components/receipt';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -287,16 +289,7 @@ function NearMisses({ suggestions: all }: { suggestions: PricingSuggestion[] }) 
     setAdding(s.message);
     try {
       const product = await api<Product>(`/products/${s.slug}`);
-      addItem({
-        productId: product._id,
-        size: s.size,
-        qty: s.qty ?? 1,
-        title: product.title,
-        image: product.images[0],
-        price: product.price,
-        slug: product.slug,
-        stock: product.sizes.find(v => v.size === s.size)?.stock,
-      });
+      addItem(cartItemFor(product, s.size, s.qty ?? 1));
     } catch (e) {
       toast.error(errorMessage(e, 'We couldn’t add that piece.'));
     } finally {

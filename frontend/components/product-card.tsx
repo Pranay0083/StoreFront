@@ -1,8 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
-import type { OfferBadge, Product } from '@storefront/contracts';
-import { formatINR } from '@storefront/contracts';
+import { formatINR, isLowStock, type OfferBadge, type Product } from '@storefront/contracts';
 
 export type CardProduct = Pick<Product, '_id' | 'title' | 'slug' | 'price' | 'compareAtPrice' | 'images' | 'category'> &
   Partial<Pick<Product, 'sizes'>>;
@@ -42,7 +41,7 @@ export function ProductCard({
   className?: string;
 }) {
   const totalStock = product.sizes?.reduce((s, v) => s + v.stock, 0) ?? Infinity;
-  const fewLeft = totalStock <= 5 && totalStock > 0;
+  const fewLeft = totalStock > 0 && isLowStock(totalStock);
   return (
     <Link
       href={`/products/${product.slug}`}

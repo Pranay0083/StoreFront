@@ -4,7 +4,7 @@
  * Overview.
  * Data: all-time stats (revenue, paid orders, AOV, customers, orders awaiting fulfilment), revenue per
  * day (30 days, paise), the funnel (carts → placed → paid → delivered), top products by revenue, sizes
- * under 5 in stock, and the paid orders waiting to be packed. Opened by every staff role, a glance a few
+ * under LOW_STOCK_THRESHOLD in stock, and the paid orders waiting to be packed. Opened by every staff role, a glance a few
  * times a day, mostly at a desk. Jobs from here: pack the paid orders (most frequent), restock a size.
  *
  * Question: are orders coming in, and are they going out?
@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import {
   capitalise,
   formatINR,
+  LOW_STOCK_THRESHOLD,
   type DashboardStats,
   type DayRevenue,
   type FunnelStage,
@@ -293,7 +294,7 @@ export default function AdminOverview() {
 
         <Panel
           title="Running out"
-          meta={lowStock.data ? `${plural(lowStock.data.length, 'size')} under 5` : null}
+          meta={lowStock.data ? `${plural(lowStock.data.length, 'size')} under ${LOW_STOCK_THRESHOLD}` : null}
           action={
             can('catalog:write') ? (
               <Link href="/admin/products" className="font-medium text-foreground underline-offset-4 hover:underline">

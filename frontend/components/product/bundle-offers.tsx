@@ -7,35 +7,20 @@ import { toast } from 'sonner';
 import { useCart } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { BundleOffer, Product } from '@storefront/contracts';
-import { formatINR } from '@storefront/contracts';
-
-const firstInStock = (p?: Product) => p?.sizes.find(s => s.stock > 0)?.size ?? '';
+import { cartItemFor, firstSizeInStock, formatINR, type BundleOffer, type Product } from '@storefront/contracts';
 
 /** One offer, set as a receipt: the pieces it takes, the bundle total over the struck list total, and the saving in brass. */
 function BundleCard({ offer, products }: { offer: BundleOffer; products: Record<string, Product> }) {
   const { addItem } = useCart();
   const components = offer.components ?? [];
   const [sizes, setSizes] = useState<Record<string, string>>(() =>
-    Object.fromEntries(components.map(c => [c.productId, firstInStock(products[c.slug])])),
+    Object.fromEntries(components.map(c => [c.productId, firstSizeInStock(products[c.slug] ?? {})?.size ?? ''])),
   );
   const purchasable = components.length > 0 && components.every(c => products[c.slug] && sizes[c.productId]);
 
   const addSet = () => {
     for (const c of components) {
-      const product = products[c.slug];
-      const size = sizes[c.productId];
-      const variant = product.sizes.find(s => s.size === size);
-      addItem({
-        productId: c.productId,
-        title: product.title,
-        image: product.images[0],
-        price: product.price,
-        size,
-        qty: 1,
-        slug: product.slug,
-        stock: variant?.stock,
-      });
+      addItem(cartItemFor(products[c.slug], sizes[c.productId]));
     }
     toast.success(`${offer.name} added. The bundle price applies in your bag.`);
   };

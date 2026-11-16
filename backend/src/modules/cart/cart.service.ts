@@ -1,6 +1,5 @@
-import { lineKey, MAX_CART_LINES, MAX_LINE_QTY, toCartLine, type CartItem, type CartLine } from '@storefront/contracts';
+import { lineKey, MAX_CART_LINES, MAX_LINE_QTY, toCartLine, type CartItem, type CartLine, stockOf } from '@storefront/contracts';
 import type { ProductRepository } from '../catalog/product.repository';
-import { stockOf } from '../inventory/stock';
 import type { CartRepository } from './cart.repository';
 
 export class CartService {

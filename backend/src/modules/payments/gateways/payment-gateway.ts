@@ -1,6 +1,6 @@
-import type { Currency, Paise } from '@storefront/contracts';
+import type { Currency, Paise, PaymentMode, PaymentsConfig } from '@storefront/contracts';
 
-type GatewayName = 'razorpay' | 'demo';
+type GatewayName = PaymentMode;
 
 /**
  * `hosted`: the shopper pays in the provider's checkout and the store verifies the provider's signature.
@@ -49,7 +49,7 @@ export class PermanentGatewayError extends Error {}
 export interface PaymentGateway {
   readonly name: GatewayName;
   readonly mode: GatewayMode;
-  publicConfig(): { mode: GatewayName; keyId: string | null };
+  publicConfig(): PaymentsConfig;
   createPayment(request: PaymentSessionRequest): Promise<PaymentSession>;
   verifyPayment(input: PaymentVerification): boolean;
   refund(request: RefundRequest): Promise<RefundResult>;

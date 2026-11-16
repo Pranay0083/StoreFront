@@ -1,5 +1,4 @@
-import { MAX_LINE_QTY, type OfferProduct, type Paise, type PricingItem } from '@storefront/contracts';
-import { firstSizeInStock } from '../inventory/stock';
+import { MAX_LINE_QTY, type OfferProduct, type Paise, type PricingItem, firstSizeInStock } from '@storefront/contracts';
 import type { CatalogProduct } from '../pricing/pricing.ports';
 
 /**

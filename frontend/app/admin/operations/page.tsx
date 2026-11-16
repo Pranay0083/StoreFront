@@ -247,7 +247,7 @@ function Inventory() {
   const run = () => void reconcile.refetch();
   const [alerts, setAlerts] = useState<Array<StockAlert & { at: string }>>([]);
 
-  const live = useLiveEvents<StockAlert>(['stock'], e => {
+  const live = useLiveEvents(['stock'], e => {
     const alert = { ...e.data, at: new Date().toISOString() };
     setAlerts(prev => [alert, ...prev].slice(0, 20));
     toast.warning(`Low stock: size ${alert.size} has ${alert.stock} left`);

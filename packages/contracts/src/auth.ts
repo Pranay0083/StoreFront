@@ -6,6 +6,9 @@ export const MIN_PASSWORD_LENGTH = 6;
 /** The shopper the demo seed creates; the sign-in page offers to fill it in and the browser tests sign in as it. */
 export const DEMO_CUSTOMER = { email: 'customer@storefront.dev', name: 'Demo Customer', password: 'Customer@123' } as const;
 
+/** The admin the browser-test API server seeds (`backend/scripts/e2e-server.ts`); never a real account. */
+export const E2E_ADMIN = { email: 'admin@storefront.dev', password: 'Admin@12345' } as const;
+
 export const RegisterSchema = z
   .object({
     name: z

@@ -1,4 +1,5 @@
-import type { CartItem } from './cart';
+import { z } from 'zod';
+import { CartLineSchema, MAX_CART_LINES, type CartItem } from './cart';
 import type { OrderStatus } from './orders';
 
 /** Changes the shopping assistant may propose; each needs the customer's Confirm before it runs. */
@@ -58,6 +59,28 @@ export interface AgentChatResult {
   usage: AgentMessageUsage;
 }
 
+/** `POST /agent/chat` and `/agent/chat/stream`: one customer message, with the page and bag it was sent from. */
+export const ChatSchema = z
+  .object({
+    sessionId: z
+      .string({ required_error: 'Session ID is required' })
+      .min(8, 'Session ID must be at least 8 characters')
+      .max(80, 'Session ID is too long'),
+    message: z
+      .string({ required_error: 'Message is required' })
+      .min(1, 'Message cannot be empty')
+      .max(2000, 'Message cannot exceed 2000 characters'),
+    context: z
+      .object({
+        path: z.string().max(200).optional(),
+        cart: z.array(CartLineSchema).max(MAX_CART_LINES).optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type ChatInput = z.infer<typeof ChatSchema>;
+
 /** Progress the agent reports while it works on one message. */
 export type AgentEvent =
   | { type: 'token'; text: string }
@@ -70,7 +93,7 @@ export type AgentStreamEvent =
   | { event: 'done'; data: AgentChatResult }
   | { event: 'error'; data: { error: string; status: number } };
 
-export type ConversationRole = 'user' | 'assistant' | 'tool';
+type ConversationRole = 'user' | 'assistant' | 'tool';
 
 /**
  * Staff-facing views of the assistant's conversations. `Time` is `Date` where the API builds them and

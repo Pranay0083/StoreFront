@@ -1,10 +1,10 @@
-import type { AgentEvent } from '@storefront/contracts';
+import type { AgentEvent, ChatInput } from '@storefront/contracts';
 import type { Response } from 'express';
 import { AppError } from '../../core/errors';
 import type { IdParams, Req } from '../../core/http/types';
 import { logger } from '../../core/logger';
 import type { PendingActionService } from './actions/pending-action.service';
-import type { ChatBody, UsageQuery } from './agent.schemas';
+import type { UsageQuery } from './agent.schemas';
 import type { AgentService } from './agent.service';
 import { LLMAbortedError } from './llm/llm.types';
 import type { AgentUsageService } from './usage/agent-usage.service';
@@ -16,12 +16,12 @@ export class AgentController {
     private readonly usage: AgentUsageService,
   ) {}
 
-  chat = async (req: Req<ChatBody>, res: Response) => {
+  chat = async (req: Req<ChatInput>, res: Response) => {
     res.json(await this.agent.chat(req.body, req.user ?? null));
   };
 
   /** Server-Sent Events over POST: `token`, `tool`, `action`, then `done` (or `error`). */
-  stream = async (req: Req<ChatBody>, res: Response) => {
+  stream = async (req: Req<ChatInput>, res: Response) => {
     const abort = new AbortController();
     res.on('close', () => {
       if (!res.writableEnded) abort.abort();

@@ -2,8 +2,8 @@
 
 /*
  * Orders.
- * Data: orders 20 to a page (number, customer, pieces, total in paise, status, placed/paid times), the
- * transitions each status allows by hand, live order.placed / order.paid events over SSE. Opened by
+ * Data: orders 20 to a page (number, customer, pieces, total in paise, status, placed/paid times),
+ * live order.placed / order.paid events over SSE. Opened by
  * fulfilment and support many times a day, in long sessions at a desk; tens to hundreds of orders.
  * Jobs: pack the paid orders (most frequent), ship the packed ones, start a refund.
  *
@@ -39,8 +39,17 @@ import { api, errorMessage } from '@/lib/api';
 import { useLiveEvents } from '@/lib/live';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
-import { ADMIN_ORDER_ACTIONS, ORDER_STATUSES, STAFF_ORDER_STATUS_LABELS, type Order, type OrderStatus } from '@storefront/contracts';
+import {
+  ADMIN_ORDER_ACTIONS,
+  ORDER_STATUSES,
+  STAFF_ORDER_STATUS_LABELS,
+  type BulkTransitionResult,
+  type Order,
+  type OrderStatus,
+} from '@storefront/contracts';
 import { fmtCount, fmtMoney, fmtWhen, plural } from '@/lib/format';
+
+const isOrderStatus = (s: string | null): s is OrderStatus => ORDER_STATUSES.some(o => o === s);
 
 const BULK_TARGETS = [...new Set(Object.values(ADMIN_ORDER_ACTIONS).flat())];
 
@@ -95,14 +104,14 @@ function AdminOrdersScreen() {
   const canManage = can('orders:manage');
 
   const fromUrl = searchParams.get('status');
-  const [status, setStatusState] = useState<string>(fromUrl && (ORDER_STATUSES as readonly string[]).includes(fromUrl) ? fromUrl : 'all');
+  const [status, setStatusState] = useState<OrderStatus | 'all'>(isOrderStatus(fromUrl) ? fromUrl : 'all');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [bulkTo, setBulkTo] = useState<string>('');
+  const [bulkTo, setBulkTo] = useState<OrderStatus | null>(null);
   const [refunding, setRefunding] = useState<Order | null>(null);
   const [confirmPack, setConfirmPack] = useState(false);
 
-  const setStatus = (s: string) => {
+  const setStatus = (s: OrderStatus | 'all') => {
     setStatusState(s);
     router.replace(s === 'all' ? pathname : `${pathname}?status=${s}`, { scroll: false });
   };
@@ -120,10 +129,10 @@ function AdminOrdersScreen() {
   const toShip = useQueueTotal('packed');
   const refunds = useQueueTotal('refund_requested');
 
-  const live = useLiveEvents<{ orderNumber?: string }>(['admin-orders'], e => {
+  const live = useLiveEvents(['admin-orders'], e => {
     const { orderNumber } = e.data;
-    if (e.event === 'order.placed') toast(`New order ${orderNumber ?? ''}`.trim());
-    if (e.event === 'order.paid') toast.success(`Payment received for ${orderNumber ?? 'an order'}`);
+    if (e.event === 'order.placed') toast(`New order ${orderNumber}`);
+    if (e.event === 'order.paid') toast.success(`Payment received for ${orderNumber}`);
     load();
   });
   useEffect(() => {
@@ -145,13 +154,13 @@ function AdminOrdersScreen() {
     });
 
   const bulk = useMutation({
-    mutationFn: ({ ids, to }: { ids: string[]; to: string }) =>
-      api<{ updated: number; rejected: { id: string; reason: string }[] }>('/admin/orders/bulk-transition', {
+    mutationFn: ({ ids, to }: { ids: string[]; to: OrderStatus }) =>
+      api<BulkTransitionResult>('/admin/orders/bulk-transition', {
         method: 'POST',
         body: JSON.stringify({ ids, to }),
       }),
     onSuccess: (result, { to }) => {
-      if (result.updated) toast.success(`${plural(result.updated, 'order')} moved to ${QUEUE_LABEL[to as OrderStatus].toLowerCase()}`);
+      if (result.updated) toast.success(`${plural(result.updated, 'order')} moved to ${QUEUE_LABEL[to].toLowerCase()}`);
       for (const r of result.rejected) toast.error(`${r.id}: ${r.reason}`);
       setSelected(new Set());
     },
@@ -159,7 +168,7 @@ function AdminOrdersScreen() {
     onSettled: () => load(),
   });
   const busy = bulk.isPending;
-  const transition = (ids: string[], to: string) => bulk.mutate({ ids, to });
+  const transition = (ids: string[], to: OrderStatus) => bulk.mutate({ ids, to });
 
   /** The screen's main job: every paid order, across every page, to packed. */
   const packAll = useMutation({
@@ -221,7 +230,7 @@ function AdminOrdersScreen() {
           {selected.size > 0 && canManage ? (
             <div data-testid="bulk-action-bar" className="flex flex-wrap items-center gap-3">
               <p className="text-sm font-medium">{fmtCount(selected.size)} selected</p>
-              <Select value={bulkTo} onValueChange={setBulkTo}>
+              <Select value={bulkTo ?? ''} onValueChange={v => setBulkTo(isOrderStatus(v) ? v : null)}>
                 <SelectTrigger data-testid="bulk-status-select" className="h-9 w-44">
                   <SelectValue placeholder="Move to…" />
                 </SelectTrigger>
@@ -237,7 +246,7 @@ function AdminOrdersScreen() {
                 data-testid="bulk-apply-button"
                 size="sm"
                 disabled={!bulkTo || busy}
-                onClick={() => transition(Array.from(selected), bulkTo)}
+                onClick={() => bulkTo && transition(Array.from(selected), bulkTo)}
               >
                 {busy ? 'Applying…' : 'Apply'}
               </Button>
@@ -265,7 +274,7 @@ function AdminOrdersScreen() {
           <LoadingRows rows={8} className="px-4" />
         ) : data.orders.length === 0 ? (
           <div className="px-4 pb-4">
-            <Empty data-testid="orders-empty">{EMPTY[status as OrderStatus | 'all']}</Empty>
+            <Empty data-testid="orders-empty">{EMPTY[status]}</Empty>
           </div>
         ) : (
           <Table data-testid="orders-table">
@@ -292,7 +301,7 @@ function AdminOrdersScreen() {
             </TableHeader>
             <TableBody>
               {data.orders.map(order => {
-                const allowed = data.transitions[order.status] || [];
+                const allowed = ADMIN_ORDER_ACTIONS[order.status];
                 const pieces = order.items.reduce((s, i) => s + i.qty, 0);
                 const next = allowed.find(s => !EXITS.includes(s));
                 return (

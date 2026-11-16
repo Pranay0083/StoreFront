@@ -23,7 +23,7 @@ export class AdminController {
     res.json(await this.admin.topProducts());
   };
 
-  lowStock = async (req: Req<unknown, { threshold: number }>, res: Response) => {
+  lowStock = async (req: Req<unknown, { threshold?: number }>, res: Response) => {
     res.json(await this.admin.lowStock(req.query.threshold));
   };
 

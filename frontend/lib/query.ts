@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { ApiError } from '@/lib/api';
+import { isClientError } from '@/lib/api';
 
 /** Every cached read. Admin keys share the `admin` prefix and each screen's keys share its resource. */
 export const queryKeys = {
@@ -37,8 +37,7 @@ export const queryKeys = {
 };
 
 /** Client errors (4xx) are final; network failures and 5xx get two more tries with backoff. */
-const shouldRetry = (failureCount: number, error: unknown) =>
-  failureCount < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500);
+const shouldRetry = (failureCount: number, error: unknown) => failureCount < 2 && !isClientError(error);
 
 export function makeQueryClient() {
   return new QueryClient({

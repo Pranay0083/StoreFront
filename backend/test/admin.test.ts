@@ -71,7 +71,7 @@ describe('admin dashboard', () => {
     ]);
   });
 
-  it('lists orders with the transition table and applies bulk transitions', async () => {
+  it('lists orders and applies bulk transitions', async () => {
     const admin = await createUser({ role: 'admin' });
     const buyer = await createUser();
     const product = await createProduct();
@@ -87,7 +87,6 @@ describe('admin dashboard', () => {
 
     const list = await t.http().get(`${API}/admin/orders?status=paid`).set(bearer(admin.token)).expect(200);
     expect(list.body).toMatchObject({ total: 1, page: 1, pages: 1 });
-    expect(list.body.transitions.paid).toEqual(['packed', 'refund_requested']);
 
     const res = await t
       .http()

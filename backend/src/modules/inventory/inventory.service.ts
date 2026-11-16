@@ -1,4 +1,4 @@
-import { isObjectId, lineKey, type StockReconciliation } from '@storefront/contracts';
+import { isObjectId, lineKey, type StockReconciliation, stockOf } from '@storefront/contracts';
 import { ConflictError, NotFoundError } from '../../core/errors';
 import { domainEvent, type StockLine } from '../../core/events/domain-events';
 import { KeyedMutex } from '../../core/persistence/keyed-mutex';
@@ -6,7 +6,6 @@ import type { Session } from '../../core/persistence/transaction';
 import type { OutboxStore } from '../../core/events/outbox.store';
 import type { InventoryMovementRepository, NewMovement, StockReservationRepository } from './inventory.repository';
 import { openingBalance } from './opening-balances';
-import { stockOf } from './stock';
 import type { StockRepository } from './stock.repository';
 
 interface ReservableLine extends StockLine {

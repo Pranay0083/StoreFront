@@ -1,20 +1,18 @@
-import { ORDER_STATUS_LABELS, type OrderStatus } from '@storefront/contracts';
+import { ORDER_STATUS_LABELS, STOPPED_STATUSES, type OrderStatus } from '@storefront/contracts';
 import { cn } from '@/lib/utils';
 
 type Tone = 'waiting' | 'moving' | 'done' | 'stopped';
 
-/** One hue at a few intensities: hollow while waiting, ink while the order moves, green once delivered. */
-const TONE: Record<OrderStatus, Tone> = {
-  created: 'waiting',
+/** One hue at a few intensities: hollow while waiting, ink while the order moves, green once delivered, red once stopped. */
+const TONE: Partial<Record<OrderStatus, Tone>> = {
   paid: 'moving',
   packed: 'moving',
   shipped: 'moving',
   delivered: 'done',
-  cancelled: 'stopped',
-  refund_requested: 'waiting',
   partially_refunded: 'done',
-  refunded: 'stopped',
 };
+
+const toneOf = (status: OrderStatus): Tone => (STOPPED_STATUSES.includes(status) ? 'stopped' : (TONE[status] ?? 'waiting'));
 
 const MARK: Record<Tone, string> = {
   waiting: 'border-[1.5px] border-muted-foreground',
@@ -30,7 +28,7 @@ export function StatusBadge({ status, testId, className }: { status: OrderStatus
       data-testid={testId || `status-badge-${status}`}
       className={cn('inline-flex flex-none items-center gap-2 whitespace-nowrap text-sm font-medium', className)}
     >
-      <span aria-hidden className={cn('h-2 w-2 shrink-0', MARK[TONE[status] ?? 'waiting'])} />
+      <span aria-hidden className={cn('h-2 w-2 shrink-0', MARK[toneOf(status)])} />
       {ORDER_STATUS_LABELS[status]}
     </span>
   );

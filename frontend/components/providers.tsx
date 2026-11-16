@@ -4,13 +4,13 @@ import { QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tan
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { refreshExperiments } from '@/lib/experiments';
-import { ApiError, api, loadSession } from '@/lib/api';
+import { api, isClientError, loadSession } from '@/lib/api';
 import { makeQueryClient, queryKeys } from '@/lib/query';
 import { local } from '@/lib/storage';
 import {
   hasPermission,
   lineKey,
-  MAX_LINE_QTY,
+  maxLineQty,
   toCartLine,
   type CartItem,
   type CartLine,
@@ -65,7 +65,6 @@ const SYNC_DEBOUNCE_MS = 500;
 
 const linesOf = (items: CartItem[]): CartLine[] => items.map(toCartLine);
 const signature = (items: CartItem[]) => JSON.stringify(linesOf(items));
-const maxQtyFor = (item: Pick<CartItem, 'stock'>) => Math.max(1, Math.min(MAX_LINE_QTY, item.stock ?? MAX_LINE_QTY));
 
 function mergeCarts(server: CartItem[], local: CartItem[]): CartItem[] {
   const map = new Map(server.map(i => [lineKey(i), i]));
@@ -128,7 +127,7 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
     },
     onError: error => {
       // The server refused this cart (e.g. a line is no longer sellable): roll back to what it last accepted.
-      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+      if (isClientError(error)) {
         const confirmed = queryClient.getQueryData<CartResponse>(queryKeys.cart);
         if (confirmed) setItems(confirmed.items);
         toast.error(error.message);
@@ -187,10 +186,10 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
       const idx = prev.findIndex(i => lineKey(i) === lineKey(item));
       if (idx >= 0) {
         const next = [...prev];
-        next[idx] = { ...next[idx], qty: Math.min(maxQtyFor(item), next[idx].qty + item.qty) };
+        next[idx] = { ...next[idx], qty: Math.min(maxLineQty(item.stock), next[idx].qty + item.qty) };
         return next;
       }
-      return [...prev, { ...item, qty: Math.min(maxQtyFor(item), item.qty) }];
+      return [...prev, { ...item, qty: Math.min(maxLineQty(item.stock), item.qty) }];
     });
     setOpen(true);
   }, []);
@@ -198,7 +197,9 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
   const updateQty = useCallback((productId: string, size: string, qty: number) => {
     const key = lineKey({ productId, size });
     setItems(prev =>
-      qty < 1 ? prev.filter(i => lineKey(i) !== key) : prev.map(i => (lineKey(i) === key ? { ...i, qty: Math.min(maxQtyFor(i), qty) } : i)),
+      qty < 1
+        ? prev.filter(i => lineKey(i) !== key)
+        : prev.map(i => (lineKey(i) === key ? { ...i, qty: Math.min(maxLineQty(i.stock), qty) } : i)),
     );
   }, []);
 

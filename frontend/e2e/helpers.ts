@@ -1,10 +1,10 @@
 import { expect, request, type Page } from '@playwright/test';
-import { DEMO_CUSTOMER } from '@storefront/contracts';
+import { DEMO_CUSTOMER, E2E_ADMIN } from '@storefront/contracts';
 
 export const API = process.env.E2E_API_URL ?? 'http://127.0.0.1:4801';
 export const CUSTOMER = { email: DEMO_CUSTOMER.email, password: DEMO_CUSTOMER.password };
 /** The admin the e2e API seeds (backend/scripts/e2e-server.ts sets ADMIN_PASSWORD). */
-export const ADMIN = { email: 'admin@storefront.dev', password: 'Admin@12345' };
+export const ADMIN = E2E_ADMIN;
 
 export async function signIn(page: Page, who: { email: string; password: string }, next?: string) {
   await page.goto(next ? `/login?next=${encodeURIComponent(next)}` : '/login');

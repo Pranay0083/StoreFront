@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { connection } from 'next/server';
 import { LookBuilder, type LookPiece } from '@/components/home/look-builder';
 import { serverApi } from '@/lib/server-api';
-import type { PriceQuote, Product } from '@storefront/contracts';
+import { firstSizeInStock, type PriceQuote, type Product } from '@storefront/contracts';
 
 /**
  * Eight pieces that overlap on the running offers, so a few taps give the optimizer real choices:
@@ -23,7 +23,7 @@ const LOOK_SLUGS = [
 const PRESELECTED = ['oxford-cotton-shirt', 'selvedge-denim-jeans', 'suede-chelsea-boots', 'full-grain-leather-belt'];
 
 function toPiece(p: Product): LookPiece | null {
-  const size = p.sizes.find(s => s.stock > 0);
+  const size = firstSizeInStock(p);
   if (!size) return null;
   return { id: p._id, slug: p.slug, title: p.title, price: p.price, image: p.images[0], size: size.size, stock: size.stock };
 }

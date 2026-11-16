@@ -1,3 +1,4 @@
+import { E2E_ADMIN } from '@storefront/contracts';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,8 +22,8 @@ const env = {
   JWT_ACCESS_SECRET: 'e2e-access-secret-0123456789abcdef0123',
   JWT_REFRESH_SECRET: 'e2e-refresh-secret-0123456789abcdef012',
   CSRF_SECRET: 'e2e-csrf-secret-0123456789abcdef0123456',
-  ADMIN_EMAIL: 'admin@storefront.dev',
-  ADMIN_PASSWORD: 'Admin@12345',
+  ADMIN_EMAIL: E2E_ADMIN.email,
+  ADMIN_PASSWORD: E2E_ADMIN.password,
   SEED_DEMO_DATA: 'true',
   FRONTEND_URL: process.env.E2E_WEB_URL ?? 'http://127.0.0.1:3100',
   CORS_ORIGINS: `${process.env.E2E_WEB_URL ?? 'http://127.0.0.1:3100'},http://localhost:3100`,

@@ -1,4 +1,4 @@
-import { paymentActor } from '@storefront/contracts';
+import { paymentActor, type PaymentSetup } from '@storefront/contracts';
 import crypto from 'node:crypto';
 import type { Logger } from 'pino';
 import type { Wiring } from '../../core/lifecycle';
@@ -68,7 +68,7 @@ export class PaymentsService {
     });
   }
 
-  async createPayment(orderId: string, user: AuthUser) {
+  async createPayment(orderId: string, user: AuthUser): Promise<PaymentSetup> {
     const order = await this.orders.getOwned(orderId, user.id);
     order.assertPayable();
 
@@ -80,7 +80,7 @@ export class PaymentsService {
     return {
       mode: 'razorpay' as const,
       keyId: this.gateway.publicConfig().keyId,
-      razorpayOrderId: session.gatewayOrderId,
+      gatewayOrderId: session.gatewayOrderId,
       amount: session.amount,
       currency: session.currency,
       orderId: order.id,

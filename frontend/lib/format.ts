@@ -88,6 +88,17 @@ export function toDateTimeInput(iso?: string) {
 /** A `datetime-local` value (read on the browser's clock) as an ISO moment. */
 export const fromDateTimeInput = (value: string) => (value ? new Date(value).toISOString() : undefined);
 
+interface SchemaIssues {
+  issues: Array<{ path: (string | number)[]; message: string }>;
+}
+
 /** A schema's problems, one line each: "action.price: Expected number". `subject` names a problem with the whole value. */
-export const formatIssues = (error: { issues: Array<{ path: (string | number)[]; message: string }> }, subject = 'input') =>
+export const formatIssues = (error: SchemaIssues, subject = 'input') =>
   error.issues.map(i => `${i.path.join('.') || subject}: ${i.message}`);
+
+/** The first problem with each field, for a form to show under that field. */
+export function firstIssuePerField<K extends string>(error: SchemaIssues): Partial<Record<K, string>> {
+  const errors: Partial<Record<K, string>> = {};
+  for (const issue of error.issues) errors[issue.path[0] as K] ??= issue.message;
+  return errors;
+}

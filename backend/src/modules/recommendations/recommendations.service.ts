@@ -1,4 +1,4 @@
-import { MAX_RECOMMENDATIONS, type RecommendedProduct, type Recommendations } from '@storefront/contracts';
+import { MAX_RECOMMENDATIONS, type RecommendedProduct, type Recommendations, isInStock } from '@storefront/contracts';
 import type { Logger } from 'pino';
 import { CacheNamespace, type CacheObserver, type CacheProvider } from '../../core/cache/cache';
 import { NotFoundError } from '../../core/errors';
@@ -6,7 +6,6 @@ import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
 import type { ProductRecord } from '../catalog/product.model';
 import type { ProductRepository } from '../catalog/product.repository';
-import { isInStock } from '../inventory/stock';
 import type { OrderQueries } from '../orders/order-queries';
 import { DEFAULT_THRESHOLDS, mineAssociations } from './association';
 import type { RecommendationRepository } from './recommendation.model';

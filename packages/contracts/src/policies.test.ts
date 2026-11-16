@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_LINE_QTY } from './cart';
+import { MAX_CART_LINES, MAX_LINE_QTY } from './cart';
 import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE, formatINR, shippingFor } from './money';
+import { MAX_PROMO_CODES } from './pricing';
 import {
   CUSTOMER_CANCELLABLE_STATUSES,
   CreateOrderSchema,
@@ -11,7 +12,6 @@ import {
   refundableAmount,
 } from './orders';
 import {
-  ORDER_LIMITS,
   POLICIES,
   POLICY_HIGHLIGHTS,
   POLICY_SLUGS,
@@ -104,15 +104,17 @@ describe('policies state the rules the code enforces', () => {
   });
 
   it('terms: order limits are read from the checkout schema', () => {
-    expect(ORDER_LIMITS.perLine).toBe(MAX_LINE_QTY);
+    const line = (qty: number) => [{ productId: 'p0', size: 'M', qty }];
     const tooMany = (n: number) => Array.from({ length: n }, (_, i) => ({ productId: `p${i}`, size: 'M', qty: 1 }));
     const address = { name: 'Asha', line1: '12 Lake Road', city: 'Pune', state: 'MH', pincode: '411001', phone: '9876543210' };
-    expect(CreateOrderSchema.safeParse({ items: tooMany(ORDER_LIMITS.distinctPieces), address }).success).toBe(true);
-    expect(CreateOrderSchema.safeParse({ items: tooMany(ORDER_LIMITS.distinctPieces + 1), address }).success).toBe(false);
+    expect(CreateOrderSchema.safeParse({ items: tooMany(MAX_CART_LINES), address }).success).toBe(true);
+    expect(CreateOrderSchema.safeParse({ items: tooMany(MAX_CART_LINES + 1), address }).success).toBe(false);
     const codes = (n: number) => Array.from({ length: n }, (_, i) => `CODE${i}`);
-    expect(CreateOrderSchema.safeParse({ items: tooMany(1), address, codes: codes(ORDER_LIMITS.promoCodes) }).success).toBe(true);
-    expect(CreateOrderSchema.safeParse({ items: tooMany(1), address, codes: codes(ORDER_LIMITS.promoCodes + 1) }).success).toBe(false);
-    expect(text('terms')).toContain(`Up to ${ORDER_LIMITS.promoCodes} promo codes`);
+    expect(CreateOrderSchema.safeParse({ items: tooMany(1), address, codes: codes(MAX_PROMO_CODES) }).success).toBe(true);
+    expect(CreateOrderSchema.safeParse({ items: tooMany(1), address, codes: codes(MAX_PROMO_CODES + 1) }).success).toBe(false);
+    expect(CreateOrderSchema.safeParse({ items: line(MAX_LINE_QTY), address }).success).toBe(true);
+    expect(CreateOrderSchema.safeParse({ items: line(MAX_LINE_QTY + 1), address }).success).toBe(false);
+    expect(text('terms')).toContain(`Up to ${MAX_PROMO_CODES} promo codes`);
   });
 
   it('size guide: covers apparel XS to XXL and footwear UK 6 to UK 11', () => {

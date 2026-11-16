@@ -1,4 +1,4 @@
-import { formatINR, type PriceBreakdown } from '@storefront/contracts';
+import { formatINR, MAX_CART_LINES, MAX_LINE_QTY, MAX_PROMO_CODES, shippingCharged, type PriceBreakdown } from '@storefront/contracts';
 import { z } from 'zod';
 import type { CatalogService } from '../../catalog/catalog.service';
 import type { OffersService } from '../../offers/offers.service';
@@ -10,7 +10,7 @@ function breakdownSummary(b: PriceBreakdown) {
     items: b.lines.map(l => ({ title: l.title, slug: l.slug, size: l.size, qty: l.qty, lineTotal: formatINR(l.lineTotal) })),
     listSubtotal: formatINR(b.listSubtotal),
     totalSavings: formatINR(b.totalSavings),
-    shipping: b.shipping - b.shippingDiscount > 0 ? formatINR(b.shipping - b.shippingDiscount) : 'Free',
+    shipping: shippingCharged(b) > 0 ? formatINR(shippingCharged(b)) : 'Free',
     total: formatINR(b.total),
     appliedOffers: b.applied.map(a => ({ name: a.name, saving: formatINR(a.amount), code: a.code ?? null })),
     explanations: b.explanations,
@@ -21,11 +21,11 @@ function breakdownSummary(b: PriceBreakdown) {
 
 const QuoteSchema = z.object({
   items: z
-    .array(z.object({ slug: z.string().min(1).max(120), size: z.string().min(1).max(20), qty: z.number().int().min(1).max(20) }))
-    .max(30)
+    .array(z.object({ slug: z.string().min(1).max(120), size: z.string().min(1).max(20), qty: z.number().int().min(1).max(MAX_LINE_QTY) }))
+    .max(MAX_CART_LINES)
     .optional()
     .describe("Items to price; omit to price the customer's current bag"),
-  codes: z.array(z.string().max(30)).max(5).optional().describe('Promo codes the customer mentioned'),
+  codes: z.array(z.string().max(30)).max(MAX_PROMO_CODES).optional().describe('Promo codes the customer mentioned'),
 });
 
 export class GetBestPriceTool extends AgentTool<typeof QuoteSchema> {
