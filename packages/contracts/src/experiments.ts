@@ -50,6 +50,9 @@ export const EXPERIMENT_TRANSITIONS: Record<ExperimentStatus, readonly Experimen
   completed: [],
 };
 
+/** Where an experiment's lifecycle may begin. */
+export const EXPERIMENT_INITIAL_STATUSES = ['draft', 'running'] as const;
+
 const VariantSchema = z
   .object({
     key: ExperimentKeySchema,
@@ -63,7 +66,6 @@ const experimentFields = {
   key: ExperimentKeySchema,
   name: z.string().trim().min(3).max(80),
   hypothesis: z.string().trim().max(500).default(''),
-  status: z.enum(EXPERIMENT_STATUSES).default('draft'),
   variants: z
     .array(VariantSchema)
     .min(2, 'An experiment needs a control and at least one treatment')
@@ -75,12 +77,19 @@ const experimentFields = {
 };
 
 /** The first variant is the control every other variant is compared against. */
-export const ExperimentInputSchema = z.object(experimentFields).strict();
+export const ExperimentInputSchema = z
+  .object({ ...experimentFields, status: z.enum(EXPERIMENT_INITIAL_STATUSES).default('draft') })
+  .strict();
 export type ExperimentInput = z.infer<typeof ExperimentInputSchema>;
-export const ExperimentUpdateSchema = z.object(experimentFields).omit({ key: true }).partial().strict();
+export const ExperimentUpdateSchema = z
+  .object({ ...experimentFields, status: z.enum(EXPERIMENT_STATUSES) })
+  .omit({ key: true })
+  .partial()
+  .strict();
 export type ExperimentUpdate = z.infer<typeof ExperimentUpdateSchema>;
 
-export interface Experiment extends ExperimentInput {
+export interface Experiment extends Omit<ExperimentInput, 'status'> {
+  status: ExperimentStatus;
   startedAt?: string;
   endedAt?: string;
   updatedAt: string;

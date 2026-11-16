@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  EXPERIMENT_INITIAL_STATUSES,
   EXPERIMENT_TRANSITIONS,
   type Evaluation,
   type Experiment,
@@ -34,8 +35,7 @@ const ALPHA = 0.05;
 const SRM_TOLERANCE = 0.05;
 const SRM_MIN_VISITORS = 500;
 
-/** Where an experiment's lifecycle may begin, and the only status in which it may be deleted. */
-const INITIAL_STATUSES: readonly ExperimentStatus[] = ['draft', 'running'];
+/** The only status in which an experiment may be deleted. */
 const DELETABLE_STATUS: ExperimentStatus = 'draft';
 
 /**
@@ -47,10 +47,12 @@ function enterStatus(
   to: ExperimentStatus,
   now = new Date(),
 ): { startedAt?: Date; endedAt?: Date } {
-  const allowed = from ? EXPERIMENT_TRANSITIONS[from.status] : INITIAL_STATUSES;
+  const allowed = from ? EXPERIMENT_TRANSITIONS[from.status] : EXPERIMENT_INITIAL_STATUSES;
   if (!allowed.includes(to)) {
     throw new ConflictError(
-      from ? `Illegal experiment transition: ${from.status} → ${to}` : `New experiments start as ${INITIAL_STATUSES.join(' or ')}`,
+      from
+        ? `Illegal experiment transition: ${from.status} → ${to}`
+        : `New experiments start as ${EXPERIMENT_INITIAL_STATUSES.join(' or ')}`,
     );
   }
   return { ...(to === 'running' && !from?.startedAt && { startedAt: now }), ...(to === 'completed' && { endedAt: now }) };
