@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MAX_CART_LINES, MAX_LINE_QTY } from './cart';
 import type { Paise } from './money';
-import { MAX_PROMO_CODES, PAYMENT_METHODS, type AppliedPromotion, type LineDiscount, type OptimizerReport } from './pricing';
+import { PAYMENT_METHODS, PromoCodesSchema, type AppliedPromotion, type LineDiscount, type OptimizerReport } from './pricing';
 
 export const ORDER_STATUSES = [
   'created',
@@ -170,10 +170,7 @@ export const CreateOrderSchema = z
       )
       .min(1, 'Order must contain at least one item')
       .max(MAX_CART_LINES, `Order cannot exceed ${MAX_CART_LINES} distinct items`),
-    codes: z
-      .array(z.string().trim().toUpperCase().min(1).max(30))
-      .max(MAX_PROMO_CODES, `At most ${MAX_PROMO_CODES} promo codes per order`)
-      .default([]),
+    codes: PromoCodesSchema,
     quoteId: z.string().uuid('quoteId must be a quote id from /pricing/quote').optional(),
     paymentMethod: z.enum(PAYMENT_METHODS).optional(),
     address: AddressSchema,

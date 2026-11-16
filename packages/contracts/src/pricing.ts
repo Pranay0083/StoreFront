@@ -42,6 +42,16 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 };
 
 export const MAX_PROMO_CODES = 3;
+
+/** Promo codes are case-insensitive: they are stored and compared trimmed and upper-cased. */
+export const normalizePromoCode = (code: string): string => code.trim().toUpperCase();
+/** A promo code as a shopper enters it, normalised as normalizePromoCode does. */
+export const PromoCodeSchema = z.string().trim().toUpperCase().min(1).max(30);
+/** The codes on one cart or order, normalised. */
+export const PromoCodesSchema = z
+  .array(PromoCodeSchema)
+  .max(MAX_PROMO_CODES, `At most ${MAX_PROMO_CODES} promo codes per order`)
+  .default([]);
 /** Most units a `cartContains` condition can ask for. */
 export const MAX_CONDITION_QTY = 50;
 export const HOURS_PER_DAY = 24;
@@ -157,12 +167,7 @@ const promotionFields = {
   description: z.string().trim().max(300).default(''),
   status: z.enum(PROMOTION_STATUSES).default('draft'),
   activation: z.enum(PROMOTION_ACTIVATIONS).default('auto'),
-  code: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z0-9_-]{3,30}$/, 'Codes are 3-30 letters, digits, dashes or underscores')
-    .optional(),
+  code: PromoCodeSchema.regex(/^[A-Z0-9_-]{3,30}$/, 'Codes are 3-30 letters, digits, dashes or underscores').optional(),
   priority: z.number().int().min(0).max(1000).default(100),
   stackGroup: z.string().trim().min(1).max(40).optional(),
   exclusive: z.boolean().default(false),
@@ -238,7 +243,7 @@ export type PricingItem = z.infer<typeof PricingItemSchema>;
 export const PricingQuoteRequestSchema = z
   .object({
     items: z.array(PricingItemSchema).min(1, 'Cart is empty').max(MAX_CART_LINES),
-    codes: z.array(z.string().trim().toUpperCase().min(1).max(30)).max(MAX_PROMO_CODES).default([]),
+    codes: PromoCodesSchema,
     paymentMethod: z.enum(PAYMENT_METHODS).optional(),
   })
   .strict();

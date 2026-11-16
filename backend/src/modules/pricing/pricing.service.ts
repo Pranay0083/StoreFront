@@ -1,6 +1,7 @@
 import {
   ERROR_CODES,
   lineKey,
+  normalizePromoCode,
   type AppliedPromotion,
   type CustomerSegment,
   type PaymentMethod,
@@ -117,9 +118,8 @@ function normalizeItems(items: readonly PricingItem[]): PricingItem[] {
   return [...merged.values()].sort((a, b) => a.productId.localeCompare(b.productId) || a.size.localeCompare(b.size));
 }
 
-/** Codes are case-insensitive; not every caller comes through the HTTP schema that upper-cases them. */
-const normalizeCodes = (codes: readonly string[] = []): string[] =>
-  [...new Set(codes.map(c => c.trim().toUpperCase()).filter(Boolean))].sort();
+/** Not every caller comes through the HTTP schema that normalises codes. */
+const normalizeCodes = (codes: readonly string[] = []): string[] => [...new Set(codes.map(normalizePromoCode).filter(Boolean))].sort();
 
 function hashCart(cart: PricingCart, caller: PricingCaller): string {
   return sha256({
