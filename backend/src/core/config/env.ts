@@ -1,5 +1,4 @@
 import { hkdfSync } from 'node:crypto';
-import { CHECKOUT_HOLD_MINUTES, LOW_STOCK_THRESHOLD } from '@storefront/contracts';
 import { z } from 'zod';
 
 export const DEFAULT_FRONTEND_URL = 'http://localhost:3000';
@@ -63,7 +62,6 @@ const EnvSchema = LoggingSchema.extend({
         return false;
       }
     }, 'AGENT_MODEL_PRICING must be a JSON object of {model: {input, output}} USD per million tokens'),
-  RESERVATION_TTL_MINUTES: z.coerce.number().positive().default(CHECKOUT_HOLD_MINUTES),
   RESERVATION_SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(300_000),
   OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(1_000),
   RECOMMENDATIONS_REBUILD_INTERVAL_MS: z.coerce
@@ -79,7 +77,6 @@ const EnvSchema = LoggingSchema.extend({
     .positive()
     .default(5 * 1024 * 1024),
   IMPORT_MAX_ROWS: z.coerce.number().int().positive().default(5_000),
-  LOW_STOCK_THRESHOLD: z.coerce.number().int().nonnegative().default(LOW_STOCK_THRESHOLD),
   REDIS_URL: z.string().url('REDIS_URL must be a redis:// or rediss:// URL').optional(),
   QUEUE_PREFIX: z.string().min(1).default('storefront'),
   JOBS_IN_PROCESS: z.enum(['auto', 'true', 'false']).default('auto'),

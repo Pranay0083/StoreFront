@@ -15,6 +15,13 @@ export const AGENT_ACTION_LABELS: Record<AgentActionType, string> = {
 export const AGENT_ACTION_STATUSES = ['pending', 'executing', 'completed', 'declined', 'failed', 'expired'] as const;
 export type AgentActionStatus = (typeof AGENT_ACTION_STATUSES)[number];
 
+/** The error `code` of the 409 a confirm or decline gets once the action has left `pending`: it names the status it is in. */
+export const actionStatusCode = (status: AgentActionStatus) => `ACTION_${status.toUpperCase()}`;
+
+/** The status a 409 from confirm or decline reports, if its code is one of `actionStatusCode`'s. */
+export const actionStatusFromCode = (code: string | undefined): AgentActionStatus | undefined =>
+  AGENT_ACTION_STATUSES.find(s => actionStatusCode(s) === code);
+
 interface AgentOrderActionResult {
   orderNumber: string;
   status: OrderStatus;

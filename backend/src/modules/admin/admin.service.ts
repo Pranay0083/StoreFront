@@ -1,11 +1,11 @@
 import {
-  AWAITING_FULFILMENT_STATUSES,
   PAID_STATUSES,
   type AdminOrdersPage,
   type BulkTransitionResult,
   type DashboardStats,
   type DayRevenue,
   type FunnelStage,
+  LOW_STOCK_THRESHOLD,
   type LowStockRow,
   type OrderStatus,
   type RefundRequestInput,
@@ -35,14 +35,14 @@ export class AdminService {
     private readonly carts: Pick<CartRepository, 'countNonEmpty'>,
     private readonly stock: Pick<StockRepository, 'lowStock'>,
     private readonly conversations: Pick<ConversationRepository, 'recentTranscripts'>,
-    private readonly lowStockThreshold: number,
   ) {}
 
   async stats(): Promise<DashboardStats> {
-    const [summary, counts, customers] = await Promise.all([
+    const [summary, counts, customers, oldestToPack] = await Promise.all([
       this.orders.revenueSummary(),
       this.orders.countByStatus(),
       this.users.countByRole('customer'),
+      this.orders.oldestWaitingSince('paid'),
     ]);
     return {
       revenue: summary.revenue,
@@ -50,7 +50,8 @@ export class AdminService {
       avgOrderValue: Math.round(summary.avg),
       totalOrders: sum(counts, Object.keys(counts) as OrderStatus[]),
       customers,
-      pendingOrders: sum(counts, AWAITING_FULFILMENT_STATUSES),
+      toPack: counts.paid ?? 0,
+      ...(oldestToPack && { oldestToPackSince: oldestToPack.toISOString() }),
     };
   }
 
@@ -62,10 +63,10 @@ export class AdminService {
     const [carts, counts] = await Promise.all([this.carts.countNonEmpty(), this.orders.countByStatus()]);
     const placed = sum(counts, Object.keys(counts) as OrderStatus[]);
     return [
-      { stage: 'Active carts', count: carts + placed },
-      { stage: 'Orders placed', count: placed },
-      { stage: 'Orders paid', count: sum(counts, PAID_STATUSES) },
-      { stage: 'Delivered', count: counts.delivered ?? 0 },
+      { stage: 'carts', count: carts + placed },
+      { stage: 'placed', count: placed },
+      { stage: 'paid', count: sum(counts, PAID_STATUSES) },
+      { stage: 'delivered', count: counts.delivered ?? 0 },
     ];
   }
 
@@ -73,13 +74,13 @@ export class AdminService {
     return this.orders.topProducts(6);
   }
 
-  lowStock(threshold = this.lowStockThreshold): Promise<LowStockRow[]> {
+  lowStock(threshold = LOW_STOCK_THRESHOLD): Promise<LowStockRow[]> {
     return this.stock.lowStock(threshold);
   }
 
   async listOrders(status: OrderStatus | undefined, page: number): Promise<AdminOrdersPage<OrderRecord>> {
     const { orders, total } = await this.orders.page({ status }, page, ORDERS_PAGE_SIZE);
-    return { orders, total, page, pages: Math.ceil(total / ORDERS_PAGE_SIZE) };
+    return { orders, total, page, pages: Math.ceil(total / ORDERS_PAGE_SIZE), pageSize: ORDERS_PAGE_SIZE };
   }
 
   async bulkTransition(ids: string[], to: OrderStatus, adminId: string): Promise<BulkTransitionResult> {

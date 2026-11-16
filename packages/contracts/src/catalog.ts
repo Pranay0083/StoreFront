@@ -34,7 +34,7 @@ export const sizesInStock = (product: Stocked): string[] => (product.sizes ?? []
 
 export const isInStock = (product: Stocked): boolean => firstSizeInStock(product) !== undefined;
 
-/** Below this many units a size is running low. The API's `LOW_STOCK_THRESHOLD` defaults to it. */
+/** Below this many units a size is running low: the admin views and the API's StockLow alerts use it. */
 export const LOW_STOCK_THRESHOLD = 5;
 
 export const isLowStock = (stock: number, threshold = LOW_STOCK_THRESHOLD): boolean => stock < threshold;

@@ -102,8 +102,10 @@ export const EvaluateQuerySchema = z.object({ anonymousId: AnonymousIdSchema.opt
 export type EvaluateQuery = z.infer<typeof EvaluateQuerySchema>;
 
 export interface Evaluation {
-  /** Subject the assignments are keyed on; clients persist it to stay in the same bucket. */
+  /** Subject the assignments are keyed on. */
   subjectId: string;
+  /** The visitor's anonymous id, minted when a guest sent none; clients persist it to stay in the same bucket. */
+  anonymousId?: string;
   flags: Record<string, boolean>;
   experiments: Record<string, string>;
 }

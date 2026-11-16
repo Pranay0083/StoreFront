@@ -17,7 +17,7 @@ function evaluate(): Promise<Evaluation | null> {
     const query = anonymousId ? `?anonymousId=${encodeURIComponent(anonymousId)}` : '';
     try {
       const result = await api<Evaluation>(`/experiments/evaluate${query}`);
-      if (!anonymousId && result.subjectId.startsWith('anon_')) local.set(ANON_KEY, result.subjectId);
+      if (!anonymousId && result.anonymousId) local.set(ANON_KEY, result.anonymousId);
       return result;
     } catch {
       // Unevaluated visitors see the default experience and are not enrolled.

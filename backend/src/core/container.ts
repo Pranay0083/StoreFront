@@ -175,9 +175,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     businessMetrics,
   );
   const offers = new OffersService(promotionCache, pricingCatalog, pricing, infra.cache, logger, metrics.cacheObserver());
-  const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, tx, logger, {
-    reservationTtlMs: env.RESERVATION_TTL_MINUTES * 60_000,
-  });
+  const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, tx, logger);
   const configuredLlm = overrides.llm === undefined ? createLLMProvider(env) : null;
   const llm = configuredLlm ?? overrides.llm ?? null;
   const reviews = new ReviewsService(repositories.reviews, catalog, orderQueries, tx);
@@ -246,7 +244,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     cachedCatalog,
     offers,
     businessMetrics,
-    ({ bus }) => registerInventoryHandlers(bus, { stock: repositories.stock, outbox, logger, lowStockThreshold: env.LOW_STOCK_THRESHOLD }),
+    ({ bus }) => registerInventoryHandlers(bus, { stock: repositories.stock, outbox, logger }),
     ({ bus }) => registerPricingHandlers(bus, { pricing, tx }),
     refunds,
     payments,
@@ -299,15 +297,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     agentActions,
     agentUsage: new AgentUsageService(repositories.conversations),
     agent,
-    admin: new AdminService(
-      orderQueries,
-      orders,
-      repositories.users,
-      repositories.carts,
-      repositories.stock,
-      repositories.conversations,
-      env.LOW_STOCK_THRESHOLD,
-    ),
+    admin: new AdminService(orderQueries, orders, repositories.users, repositories.carts, repositories.stock, repositories.conversations),
     promotionCache,
     pricing,
     promotions: new PromotionsService(repositories.promotions, promotionCache, pricing, tx, outbox, logger),

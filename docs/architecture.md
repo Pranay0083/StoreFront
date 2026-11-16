@@ -82,7 +82,7 @@ transaction:
 
 Checkout does several things in one transaction:
 - decrements stock with `stock >= qty` as the condition
-- writes a `RESERVE` ledger row and a reservation with `expiresAt` (`RESERVATION_TTL_MINUTES`)
+- writes a `RESERVE` ledger row and a reservation with `expiresAt` (`CHECKOUT_HOLD_MINUTES`)
 - inserts the order and appends `OrderPlaced` to the outbox
 
 Payment commits the reservation (`active → committed`, `SALE` rows). Cancellation or expiry releases it

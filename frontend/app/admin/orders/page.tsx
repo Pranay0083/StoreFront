@@ -196,7 +196,7 @@ function AdminOrdersScreen() {
           }.`;
 
   const counts: Partial<Record<string, number | null>> = { paid: toPack, packed: toShip, refund_requested: refunds };
-  const first = data ? (data.page - 1) * 20 + 1 : 0;
+  const first = data ? (data.page - 1) * data.pageSize + 1 : 0;
   const last = data ? first + data.orders.length - 1 : 0;
 
   return (

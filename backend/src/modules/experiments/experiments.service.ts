@@ -155,7 +155,8 @@ export class ExperimentsService {
         assignments[experiment.key] = stored?.variant ?? variant;
       }
     }
-    return { subjectId, flags: flagValues, experiments: assignments };
+    const anonymous = viewer ? anonymousId : subjectId;
+    return { subjectId, ...(anonymous && { anonymousId: anonymous }), flags: flagValues, experiments: assignments };
   }
 
   /** Counts the subject as a visitor only once a variant was actually rendered to them. */

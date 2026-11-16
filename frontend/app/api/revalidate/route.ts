@@ -1,9 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { revalidateTag } from 'next/cache';
 import { NextResponse, type NextRequest } from 'next/server';
-import { MAX_REVALIDATE_TAGS, REVALIDATE_SECRET_HEADER } from '@storefront/contracts';
-
-const TAG = /^[a-z][a-z-]*(:[A-Za-z0-9_.-]+)?$/;
+import { isStorefrontTag, MAX_REVALIDATE_TAGS, REVALIDATE_SECRET_HEADER } from '@storefront/contracts';
 
 function authorised(provided: string | null): boolean {
   const secret = process.env.STOREFRONT_REVALIDATE_SECRET;
@@ -19,7 +17,7 @@ export async function POST(req: NextRequest) {
   }
   const body = (await req.json().catch(() => null)) as { tags?: unknown } | null;
   const tags = Array.isArray(body?.tags)
-    ? body.tags.filter((t): t is string => typeof t === 'string' && TAG.test(t)).slice(0, MAX_REVALIDATE_TAGS)
+    ? body.tags.filter((t): t is string => typeof t === 'string' && isStorefrontTag(t)).slice(0, MAX_REVALIDATE_TAGS)
     : [];
   if (!tags.length) return NextResponse.json({ error: 'Provide at least one valid tag' }, { status: 400 });
   for (const tag of tags) revalidateTag(tag);

@@ -31,6 +31,7 @@ import {
   type DashboardStats,
   type DayRevenue,
   type FunnelStage,
+  type FunnelStageId,
   type LowStockRow,
   type TopProduct,
 } from '@storefront/contracts';
@@ -39,11 +40,11 @@ import { fmtAge, fmtCount, fmtDay, fmtRupees, plural } from '@/lib/format';
 const DAYS = 30;
 
 /** The funnel's stages in words that keep them apart from the KPI strip's figures. */
-const STAGE_LABEL: Record<string, string> = {
-  'Active carts': 'Carts started',
-  'Orders placed': 'Orders placed',
-  'Orders paid': 'Ever paid, incl. later refunds',
-  Delivered: 'Delivered',
+const STAGE_LABEL: Record<FunnelStageId, string> = {
+  carts: 'Carts started',
+  placed: 'Orders placed',
+  paid: 'Ever paid, incl. later refunds',
+  delivered: 'Delivered',
 };
 
 /** A dashboard block's rows, with its own loading and error state so one failure never blanks the screen. */
@@ -74,20 +75,19 @@ export default function AdminOverview() {
   const monthOrders = days?.reduce((s, d) => s + d.orders, 0) ?? 0;
   const best = days?.reduce<DayRevenue | null>((b, d) => (d.revenue > (b?.revenue ?? 0) ? d : b), null);
 
-  const toPack = packQuery.data?.total ?? 0;
+  const toPack = stats?.toPack ?? 0;
   const waiting = [...(packQuery.data?.orders ?? [])].sort(
     (a, b) => new Date(a.paidAt ?? a.createdAt).getTime() - new Date(b.paidAt ?? b.createdAt).getTime(),
   );
-  const oldest = waiting[0];
   const soldOut = lowStock.data?.filter(r => r.stock === 0).length ?? 0;
 
   const finding = (() => {
     const parts: string[] = [];
-    if (canOrders && packQuery.data) {
+    if (canOrders && stats) {
       parts.push(
         toPack === 0
           ? 'Nothing is waiting to be packed'
-          : `${plural(toPack, 'paid order')} waiting to be packed${oldest ? `, the oldest for ${fmtAge(oldest.paidAt ?? oldest.createdAt)}` : ''}`,
+          : `${plural(toPack, 'paid order')} waiting to be packed${stats.oldestToPackSince ? `, the oldest for ${fmtAge(stats.oldestToPackSince)}` : ''}`,
       );
     }
     if (lowStock.data) parts.push(soldOut ? `${plural(soldOut, 'size')} sold out` : 'no size is sold out');
@@ -169,7 +169,7 @@ export default function AdminOverview() {
         {canOrders && (
           <Panel
             title="Waiting to be packed"
-            meta={packQuery.data ? <span>{fmtCount(toPack)}</span> : null}
+            meta={stats ? <span>{fmtCount(toPack)}</span> : null}
             className="flex flex-col"
             bodyClassName="flex flex-1 flex-col pt-1"
             data-testid="pack-queue"
@@ -206,7 +206,7 @@ export default function AdminOverview() {
                 })}
               </ul>
             )}
-            {packQuery.data && toPack > 0 && (
+            {toPack > 0 && (
               <Link
                 href="/admin/orders?status=paid"
                 className="mt-auto flex h-9 items-center justify-center bg-secondary text-[13px] font-medium transition-transform duration-150 ease-out hover:bg-accent active:scale-[0.97]"
@@ -271,7 +271,7 @@ export default function AdminOverview() {
                 return (
                   <li key={f.stage}>
                     <div className="flex items-baseline gap-3 text-sm">
-                      <span className="flex-1">{STAGE_LABEL[f.stage] ?? f.stage}</span>
+                      <span className="flex-1">{STAGE_LABEL[f.stage]}</span>
                       <span className="font-medium tabular-nums">{fmtCount(f.count)}</span>
                       <span className="w-12 text-right text-xs tabular-nums text-muted-foreground">
                         {prev === null ? '' : prev > 0 ? `${Math.round((f.count / prev) * 100)}%` : '—'}

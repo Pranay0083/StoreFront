@@ -45,7 +45,7 @@ replica set.
 
 | Problem | Mechanism | Proof |
 |---|---|---|
-| Overselling the last unit | Checkout takes stock with a guarded conditional decrement (`stock >= qty`) inside the order transaction and records a reservation that expires after `RESERVATION_TTL_MINUTES`. A sweeper cancels unpaid orders and releases their stock. | 50 parallel checkouts for 1 unit → exactly one order (`test/checkout.test.ts`) |
+| Overselling the last unit | Checkout takes stock with a guarded conditional decrement (`stock >= qty`) inside the order transaction and records a reservation that expires after `CHECKOUT_HOLD_MINUTES`. A sweeper cancels unpaid orders and releases their stock. | 50 parallel checkouts for 1 unit → exactly one order (`test/checkout.test.ts`) |
 | Over-redeeming promotions | Every applied promotion's use is counted inside the checkout transaction with an atomic `usedCount < usageLimit` guard plus a per-order row in `promotion_redemptions`; it is released when an unpaid order is cancelled or the order is fully refunded. | 20 parallel checkouts on a 5-use promotion → exactly 5 redeemed (`test/checkout.test.ts`) |
 | Charging a different price than shown | Checkout re-prices the cart inside the order transaction and, given a `quoteId`, refuses with `410 QUOTE_EXPIRED`, `409 QUOTE_CART_MISMATCH` or `409 PRICE_CHANGED` unless the price still matches the quote; the client re-quotes and shows the new total. | `test/checkout-pricing.test.ts` |
 | Verify racing the webhook | Payment confirmation commits the reservation and saves the aggregate in one transaction; the losing writer retries, sees `paid` and reports `alreadyProcessed`. | 8 concurrent verify/webhook calls → one `SALE`, one `OrderPaid` (`test/payment-race.test.ts`) |

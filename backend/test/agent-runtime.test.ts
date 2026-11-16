@@ -185,6 +185,7 @@ describe('human-in-the-loop actions', () => {
     await PendingActionModel.updateOne({ _id: second.id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     const expired = await t.http().post(`${API}/agent/actions/${second.id}/confirm`).set(bearer(buyer.token)).expect(409);
     expect(expired.body.error).toMatch(/expired/);
+    expect(expired.body.code).toBe('ACTION_EXPIRED');
   });
 
   it('requires the CSRF token when confirming with a cookie session', async () => {

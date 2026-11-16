@@ -46,15 +46,16 @@ describe('admin dashboard', () => {
       avgOrderValue: 400_000,
       totalOrders: 3,
       customers: 1,
-      pendingOrders: 2,
+      toPack: 2,
+      oldestToPackSince: expect.any(String),
     });
 
     const funnel = await t.http().get(`${API}/admin/funnel`).set(bearer(admin.token)).expect(200);
     expect(funnel.body).toEqual([
-      { stage: 'Active carts', count: 3 },
-      { stage: 'Orders placed', count: 3 },
-      { stage: 'Orders paid', count: 2 },
-      { stage: 'Delivered', count: 0 },
+      { stage: 'carts', count: 3 },
+      { stage: 'placed', count: 3 },
+      { stage: 'paid', count: 2 },
+      { stage: 'delivered', count: 0 },
     ]);
 
     const revenue = await t.http().get(`${API}/admin/revenue-by-day?days=7`).set(bearer(admin.token)).expect(200);

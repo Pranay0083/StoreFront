@@ -115,9 +115,6 @@ export function returnEligibility<Time extends Date | string>(
 
 export const REVENUE_STATUSES: readonly OrderStatus[] = ['paid', 'packed', 'shipped', 'delivered', 'partially_refunded'];
 
-/** Paid orders the warehouse still has to ship. */
-export const AWAITING_FULFILMENT_STATUSES: readonly OrderStatus[] = ['paid', 'packed'];
-
 /** Every status an order can only reach after its payment was captured. */
 export const PAID_STATUSES: readonly OrderStatus[] = [...REVENUE_STATUSES, 'refund_requested', 'refunded'];
 
@@ -354,4 +351,5 @@ export interface AdminOrdersPage<O = Order> {
   total: number;
   page: number;
   pages: number;
+  pageSize: number;
 }

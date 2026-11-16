@@ -7,8 +7,10 @@ export interface DashboardStats {
   avgOrderValue: Paise;
   totalOrders: number;
   customers: number;
-  /** Paid orders the warehouse still has to ship. */
-  pendingOrders: number;
+  /** Paid orders still waiting to be packed. */
+  toPack: number;
+  /** When the longest-waiting of those was paid (ISO). */
+  oldestToPackSince?: string;
 }
 
 export interface DayRevenue {
@@ -18,8 +20,12 @@ export interface DayRevenue {
   orders: number;
 }
 
+/** The dashboard funnel, in order: carts started, orders placed, orders ever paid, delivered. */
+export const FUNNEL_STAGES = ['carts', 'placed', 'paid', 'delivered'] as const;
+export type FunnelStageId = (typeof FUNNEL_STAGES)[number];
+
 export interface FunnelStage {
-  stage: string;
+  stage: FunnelStageId;
   count: number;
 }
 

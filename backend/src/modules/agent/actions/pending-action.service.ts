@@ -1,5 +1,5 @@
-import type { AgentActionResults, AgentActionType, PendingActionView } from '@storefront/contracts';
-import { ConflictError, ForbiddenError, NotFoundError } from '../../../core/errors';
+import { actionStatusCode, type AgentActionResults, type AgentActionType, type PendingActionView } from '@storefront/contracts';
+import { AppError, ForbiddenError, NotFoundError } from '../../../core/errors';
 import type { AuthUser } from '../../../core/http/types';
 import { logger } from '../../../core/logger';
 import type { CartService } from '../../cart/cart.service';
@@ -104,8 +104,11 @@ export class PendingActionService {
     if (!existing) return new NotFoundError('Action not found');
     if (String(existing.userId) !== user.id) return new ForbiddenError();
     const view = toView(existing);
-    return new ConflictError(
+    return new AppError(
+      409,
       view.status === 'expired' ? 'This request has expired, please ask again' : `This request is already ${view.status}`,
+      undefined,
+      actionStatusCode(view.status),
     );
   }
 

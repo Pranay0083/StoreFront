@@ -40,7 +40,8 @@ describe('feature flags', () => {
 
   it('hands guests a subject id to persist', async () => {
     const res = await t.http().get(`${API}/experiments/evaluate`).expect(200);
-    expect(res.body.subjectId).toMatch(/^anon_[a-f0-9]{32}$/);
+    expect(res.body.anonymousId).toMatch(/^anon_[a-f0-9]{32}$/);
+    expect(res.body.subjectId).toBe(res.body.anonymousId);
   });
 
   it('requires experiments:manage for administration', async () => {

@@ -1,4 +1,5 @@
 import {
+  CHECKOUT_HOLD_MINUTES,
   customerActor,
   shippingCharged,
   staffActor,
@@ -92,7 +93,6 @@ export class OrdersService {
     private readonly outbox: OutboxStore,
     private readonly tx: TransactionRunner,
     private readonly logger: Logger,
-    private readonly config: { reservationTtlMs: number },
   ) {}
 
   /**
@@ -118,7 +118,7 @@ export class OrdersService {
         : await this.pricing.price(cart, { userId });
       if (breakdown.rejectedCodes.length) throw new CodeRejectedError(breakdown.rejectedCodes);
       const priced = orderPricingFrom(breakdown, cart.codes, input.quoteId);
-      const reservedUntil = new Date(Date.now() + this.config.reservationTtlMs);
+      const reservedUntil = new Date(Date.now() + CHECKOUT_HOLD_MINUTES * 60_000);
 
       const placed = Order.place({ orderNumber: generateOrderNumber(), userId, address: input.address, ...priced, reservedUntil });
       // The stock decrement is the write concurrent checkouts conflict on, so it goes first:

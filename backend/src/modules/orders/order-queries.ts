@@ -107,6 +107,14 @@ export class OrderQueries {
     return Object.fromEntries(rows.map(r => [r._id, r.count]));
   }
 
+  /** When the longest-waiting order in this status was paid (or placed, if it never was). */
+  async oldestWaitingSince(status: OrderStatus): Promise<Date | undefined> {
+    const order = await OrderModel.findOne({ status }, { paidAt: 1, createdAt: 1 })
+      .sort({ paidAt: 1, createdAt: 1 })
+      .lean<Pick<OrderRecord, 'paidAt' | 'createdAt'>>();
+    return order ? (order.paidAt ?? order.createdAt) : undefined;
+  }
+
   topProducts(limit = 6): Promise<TopProduct[]> {
     return OrderModel.aggregate<TopProduct>([
       { $match: { status: { $in: REVENUE_STATUSES } } },

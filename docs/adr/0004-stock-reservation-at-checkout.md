@@ -9,7 +9,7 @@ The original code checked stock when the order was created and decremented it on
 
 ## Decision
 
-Checkout reserves stock **inside the order transaction** with a guarded conditional decrement (`stock >= qty`). It records a reservation with `expiresAt` (`RESERVATION_TTL_MINUTES`, default 15) and `RESERVE` rows in an append-only inventory ledger. Payment commits the reservation (`SALE`). Cancellation, payment-window expiry (a per-order delayed job plus a safety sweep) or refunds release it (`RELEASE` / `RETURN`). A reconciliation endpoint proves that stock counters equal the ledger. Under contention, a per-variant in-process queue and jittered transaction retries keep throughput up.
+Checkout reserves stock **inside the order transaction** with a guarded conditional decrement (`stock >= qty`). It records a reservation with `expiresAt` (`CHECKOUT_HOLD_MINUTES` in contracts, 15) and `RESERVE` rows in an append-only inventory ledger. Payment commits the reservation (`SALE`). Cancellation, payment-window expiry (a per-order delayed job plus a safety sweep) or refunds release it (`RELEASE` / `RETURN`). A reconciliation endpoint proves that stock counters equal the ledger. Under contention, a per-variant in-process queue and jittered transaction retries keep throughput up.
 
 ## Consequences
 

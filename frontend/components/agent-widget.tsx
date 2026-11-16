@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  actionStatusFromCode,
   AGENT_ACTION_LABELS,
   toCartLine,
   type AgentChatResult,
@@ -210,7 +211,10 @@ function AgentWidgetInner() {
       updateAction(done);
       if (done.status === 'completed' && done.type === 'add_to_cart' && done.result?.item) addItem(done.result.item);
     } catch (e) {
-      updateAction({ ...action, status: e instanceof ApiError && e.status === 409 ? 'expired' : 'failed', error: errorMessage(e) });
+      // A 409 names the status the action is already in; one still running elsewhere reads as not done here.
+      const reported = e instanceof ApiError && e.status === 409 ? actionStatusFromCode(e.code) : undefined;
+      const status = reported && reported !== 'pending' && reported !== 'executing' ? reported : 'failed';
+      updateAction({ ...action, status, error: errorMessage(e) });
     }
   };
 

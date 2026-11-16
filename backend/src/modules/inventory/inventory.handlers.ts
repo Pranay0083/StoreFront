@@ -1,4 +1,4 @@
-import { stockOf } from '@storefront/contracts';
+import { isLowStock, LOW_STOCK_THRESHOLD, stockOf } from '@storefront/contracts';
 import type { Logger } from 'pino';
 import { domainEvent } from '../../core/events/domain-events';
 import type { EventBus } from '../../core/events/event-bus';
@@ -9,7 +9,6 @@ interface InventoryHandlerDeps {
   stock: Pick<StockRepository, 'findStockLevels'>;
   outbox: OutboxStore;
   logger: Logger;
-  lowStockThreshold: number;
 }
 
 export function registerInventoryHandlers(bus: EventBus, deps: InventoryHandlerDeps): void {
@@ -17,13 +16,13 @@ export function registerInventoryHandlers(bus: EventBus, deps: InventoryHandlerD
     const low = [];
     for (const line of event.payload.items) {
       const stock = stockOf(await deps.stock.findStockLevels(line.productId), line.size);
-      if (stock !== undefined && stock < deps.lowStockThreshold) {
+      if (stock !== undefined && isLowStock(stock)) {
         // Deterministic id: a retried delivery re-publishes the same fact instead of a duplicate alert.
         low.push(
           domainEvent(
             'StockLow',
             line.productId,
-            { productId: line.productId, size: line.size, stock, threshold: deps.lowStockThreshold },
+            { productId: line.productId, size: line.size, stock, threshold: LOW_STOCK_THRESHOLD },
             `stock-low:${event.id}:${line.productId}:${line.size}`,
           ),
         );

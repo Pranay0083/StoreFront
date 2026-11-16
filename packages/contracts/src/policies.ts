@@ -12,10 +12,7 @@ import { CUSTOMER_CANCELLABLE_STATUSES, ORDER_STATUS_LABELS, REFUND_WINDOW_DAYS,
 import { MAX_PROMO_CODES, PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from './pricing';
 import { capitalise, orList } from './text';
 
-/**
- * Minutes an unpaid order holds its stock. Mirrors the API's `RESERVATION_TTL_MINUTES` default;
- * the backend's store-info test fails if the two drift apart.
- */
+/** Minutes an unpaid order holds its stock before the API releases it. */
 export const CHECKOUT_HOLD_MINUTES = 15;
 
 export const POLICY_SLUGS = ['shipping', 'returns', 'cancellations', 'payments', 'privacy', 'terms', 'size-guide', 'help'] as const;
