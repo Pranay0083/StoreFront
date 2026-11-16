@@ -2,7 +2,7 @@ import { staffActor } from '@storefront/contracts';
 import { Router, type Response } from 'express';
 import { handler } from '../../core/http/handler';
 import type { AuthedReq, IdParams } from '../../core/http/types';
-import { annotateAudit } from '../admin/audit-trail';
+import { annotateAudit } from '../../core/http/audit-annotation';
 import type { AuthGuards } from '../auth/auth.guards';
 import type { ImportsService } from './imports.service';
 

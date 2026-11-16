@@ -5,7 +5,7 @@ import { handler } from '../../core/http/handler';
 import type { AuthedReq, Req } from '../../core/http/types';
 import { validate } from '../../core/http/validate';
 import type { JobQueue } from '../../core/queue/job-queue';
-import { annotateAudit } from '../admin/audit-trail';
+import { annotateAudit } from '../../core/http/audit-annotation';
 import type { AuthGuards } from '../auth/auth.guards';
 import { REBUILD_RECOMMENDATIONS_JOB, type RecommendationsService } from './recommendations.service';
 
