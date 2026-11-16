@@ -38,7 +38,7 @@ function scheduler() {
     { ttlMs: TTL_MS, sweepIntervalMs: 60_000 },
     () => now,
   );
-  s.register(new EventBus());
+  s.register({ bus: new EventBus(), jobs });
   return { s, jobs, advance: (ms: number) => (now += ms) };
 }
 
@@ -48,7 +48,6 @@ describe('reservation expiry jobs', () => {
     await t.container.services.relay.drain();
     const maintenance = (await t.container.jobs.counts()).find(c => c.queue === 'maintenance')!;
     expect(maintenance.delayed).toBe(1);
-    expect(t.container.jobs.definition(EXPIRE_RESERVATION_JOB)).toBeDefined();
     expect(order._id).toBeDefined();
   });
 

@@ -108,7 +108,7 @@ describe.skipIf(!MEILI_URL)('meilisearch specifics', () => {
 
     const bus = new EventBus();
     const jobs = new MemoryJobQueue(new MongoDeadLetterStore(), pino({ level: 'silent' }));
-    service.registerIndexing(bus, jobs);
+    service.register({ bus, jobs });
     const added = await createProduct({ title: 'Linen Bucket Hat', category: 'Accessories' });
     const [handler] = bus.handlersFor('ProductChanged');
     await handler.run(domainEvent('ProductChanged', String(added._id), { productId: String(added._id), change: 'created' }), {

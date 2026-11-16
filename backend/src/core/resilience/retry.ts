@@ -35,11 +35,6 @@ export async function withRetry<T>(fn: (attempt: number) => Promise<T>, options:
   }
 }
 
-/** Decorator form: returns a function with the same signature whose calls are retried. */
-export function retrying<A extends unknown[], T>(fn: (...args: A) => Promise<T>, options: RetryOptions): (...args: A) => Promise<T> {
-  return (...args: A) => withRetry(() => fn(...args), options);
-}
-
 const TRANSIENT_NETWORK_CODES = new Set(['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND', 'EPIPE', 'UND_ERR_SOCKET']);
 
 /** True for failures where the request most likely never reached the remote side. */

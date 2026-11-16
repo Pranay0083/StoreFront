@@ -1,6 +1,6 @@
 import pino from 'pino';
 import { describe, expect, it, vi } from 'vitest';
-import { requestContext } from '../observability/request-context';
+import { requestContext } from '../request-context';
 import type { DeadLetterInput, DeadLetterRecord, DeadLetterStore } from './dead-letter.store';
 import { UnknownJobError, UnrecoverableJobError, type JobContext } from './job-queue';
 import { MemoryJobQueue } from './memory-job-queue';
@@ -119,6 +119,13 @@ describe('MemoryJobQueue', () => {
     await queue.enqueue('auto', {});
     await done;
     await queue.stop();
-    expect(queue.size).toBe(0);
+    expect(await queue.counts()).toEqual([{ queue: 'events', waiting: 0, delayed: 0, active: 0, failed: 0 }]);
+  });
+
+  it('refuses new definitions once started', async () => {
+    const { queue } = setup();
+    await queue.start();
+    expect(() => queue.register({ name: 'late', queue: 'events', handler: async () => undefined })).toThrow(/after the queue has started/);
+    await queue.stop();
   });
 });

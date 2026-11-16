@@ -13,19 +13,6 @@ const NOW = new Date('2026-10-30T04:30:00Z');
 const HOUR = 3_600_000;
 const clock = { now: NOW };
 
-function revalidator(status = 200) {
-  clock.now = NOW;
-  const http = vi.fn(async () => new Response('{}', { status }));
-  const r = new StorefrontRevalidator(
-    { url: 'http://web/api/revalidate', secret: 'x'.repeat(16) },
-    products,
-    logger,
-    http,
-    () => clock.now,
-  );
-  return { r, http };
-}
-
 /** Records what would be queued and lets a test run a job's handler by hand. */
 function fakeQueue() {
   const definitions = new Map<string, JobDefinition>();
@@ -38,12 +25,32 @@ function fakeQueue() {
   return { queue, enqueued, run };
 }
 
-function wired(promotion: { _id: string; version: number; status: string; startsAt?: Date; endsAt?: Date }) {
-  const { r, http } = revalidator();
+type Promotion = { _id: string; version: number; status: string; startsAt?: Date; endsAt?: Date };
+
+function revalidator(status = 200, promotion?: Promotion, queue = fakeQueue().queue) {
+  clock.now = NOW;
+  const http = vi.fn(async () => new Response('{}', { status }));
+  const promotions: PromotionSchedule = {
+    findById: async () => promotion ?? null,
+    findActive: async () => (promotion ? [promotion] : []),
+  };
+  const r = new StorefrontRevalidator(
+    { url: 'http://web/api/revalidate', secret: 'x'.repeat(16) },
+    products,
+    promotions,
+    queue,
+    logger,
+    http,
+    () => clock.now,
+  );
+  return { r, http };
+}
+
+function wired(promotion: Promotion) {
   const bus = new EventBus();
   const jobs = fakeQueue();
-  const promotions: PromotionSchedule = { findById: async () => promotion, findActive: async () => [promotion] };
-  r.register(bus, jobs.queue, promotions);
+  const { r, http } = revalidator(200, promotion, jobs.queue);
+  r.register({ bus, jobs: jobs.queue });
   const deliver = async () => {
     const event = domainEvent('PromotionChanged', promotion._id, {
       promotionId: promotion._id,

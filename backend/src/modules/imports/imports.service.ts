@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import type { Logger } from 'pino';
 import { AppError, BadRequestError, NotFoundError } from '../../core/errors';
 import { isDuplicateKeyError } from '../../core/persistence/mongo-errors';
+import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
 import { slugify } from '../../core/text';
 import type { CatalogService } from '../catalog/catalog.service';
@@ -100,8 +101,8 @@ export class ImportsService {
     private readonly options: { maxBytes: number; maxRows: number },
   ) {}
 
-  register(): void {
-    this.jobs.register<{ importId: string }>({
+  register({ jobs }: Wiring): void {
+    jobs.register<{ importId: string }>({
       name: PROCESS_IMPORT_JOB,
       queue: 'maintenance',
       attempts: 3,

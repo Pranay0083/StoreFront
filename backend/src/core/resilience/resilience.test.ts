@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CircuitBreaker, CircuitOpenError, type CircuitState } from './circuit-breaker';
-import { backoffDelay, isConnectionError, isTransientError, retrying, withRetry } from './retry';
+import { backoffDelay, isConnectionError, isTransientError, withRetry } from './retry';
 
 const noSleep = () => Promise.resolve();
 
@@ -32,18 +32,6 @@ describe('withRetry', () => {
     const opts = { baseDelayMs: 100, maxDelayMs: 500, jitter: 'none' as const };
     expect([1, 2, 3, 4, 5].map(n => backoffDelay(n, opts))).toEqual([100, 200, 400, 500, 500]);
     expect(backoffDelay(3, { ...opts, jitter: 'full', random: () => 0.5 })).toBe(200);
-  });
-
-  it('decorates a function without changing its signature', async () => {
-    let calls = 0;
-    const flaky = retrying(
-      async (a: number, b: number) => {
-        if (++calls < 2) throw new Error('once');
-        return a + b;
-      },
-      { retries: 1, baseDelayMs: 1, maxDelayMs: 1, sleep: noSleep },
-    );
-    expect(await flaky(2, 3)).toBe(5);
   });
 
   it('classifies transient failures', () => {

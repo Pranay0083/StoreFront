@@ -1,5 +1,4 @@
 import { REFUND_WINDOW_DAYS } from '@storefront/contracts';
-import type { Router } from 'express';
 import { AdminController } from '../modules/admin/admin.controller';
 import { adminRoutes } from '../modules/admin/admin.routes';
 import { AdminUsersService } from '../modules/admin/admin-users.service';
@@ -57,7 +56,7 @@ import { StorefrontRevalidator } from '../modules/storefront/storefront-revalida
 import { MongoOfferCatalog } from '../modules/offers/offer-catalog';
 import { OffersController, offersRoutes } from '../modules/offers/offers.routes';
 import { OffersService } from '../modules/offers/offers.service';
-import { ApiDocs, docsUiRoutes, OPENAPI_OVERRIDES, openApiRoutes } from '../modules/docs/docs.routes';
+import { apiSpec, docsUiRoutes, openApiRoutes } from '../modules/docs/docs.routes';
 import { createSearchProvider } from '../modules/search/search.factory';
 import { SearchService } from '../modules/search/search.service';
 import { ProductRepository } from '../modules/catalog/product.repository';
@@ -69,6 +68,7 @@ import { registerNotificationHandlers } from '../modules/notifications/notificat
 import { NotificationDispatcher, NotificationService } from '../modules/notifications/notification.service';
 import { createEmailProvider } from '../modules/notifications/providers';
 import { JobsController, jobsAdminRoutes } from '../modules/operations/jobs.routes';
+import { BusinessMetrics } from '../modules/operations/business-metrics';
 import { JobsAdminService } from '../modules/operations/jobs.service';
 import { mcpRoutes } from '../modules/mcp/mcp.routes';
 import { OrderRepository } from '../modules/orders/order.repository';
@@ -76,7 +76,6 @@ import { OrdersController } from '../modules/orders/orders.controller';
 import { ordersRoutes } from '../modules/orders/orders.routes';
 import { OrdersService } from '../modules/orders/orders.service';
 import { QueuedReservationScheduler } from '../modules/orders/reservation-jobs';
-import type { ReservationExpiryScheduler } from '../modules/orders/reservation-sweeper';
 import { PaymentsController } from '../modules/payments/payments.controller';
 import { registerInventoryHandlers } from '../modules/inventory/inventory.handlers';
 import { InventoryController } from '../modules/inventory/inventory.controller';
@@ -105,28 +104,24 @@ import { PromotionRepository } from '../modules/pricing/promotion.repository';
 import { PromotionsService } from '../modules/pricing/promotions.service';
 import { QuoteRepository } from '../modules/pricing/quote.model';
 import type { Env } from './config/env';
+import { EventBus } from './events/event-bus';
+import { DirectDelivery, OutboxRelay, QueuedDelivery } from './events/outbox-relay';
+import { OutboxStore } from './events/outbox.store';
 import { CookiePolicy } from './http/cookies';
 import { CsrfProtection } from './http/csrf';
 import { idempotent } from './http/idempotency/idempotency.middleware';
-import { generateOpenApi } from './http/openapi';
 import { API_PREFIX } from './http/paths';
-import { createRateLimiters } from './http/rate-limit';
+import { rateLimiter } from './http/rate-limit';
+import { RouteTable } from './http/routes';
 import { memoryInfrastructure, type Infrastructure } from './infrastructure';
-import { TransactionRunner } from './persistence/transaction';
-import { EventBus } from './events/event-bus';
-import { PollingOutboxRelay, type OutboxRelay } from './events/outbox-relay';
-import { QueueOutboxRelay } from './events/queue-outbox-relay';
-import { OutboxStore } from './events/outbox.store';
+import { Background } from './lifecycle';
 import { logger } from './logger';
 import { HealthMonitor, mongoCheck } from './observability/health';
-import { Metrics } from './observability/metrics';
+import { TransactionRunner } from './persistence/transaction';
 
-/** Composition root: the only place where concrete classes are instantiated and wired together. */
-export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastructure(), metrics = new Metrics()) {
-  const limiters = createRateLimiters(env, infra.rateLimitStores);
-  const jobs = infra.queue;
-  const cookies = new CookiePolicy(env);
-  const csrf = new CsrfProtection(env.CSRF_SECRET, cookies, ['/payments/webhook', '/mcp']);
+/** Composition root for the domain: services, the background work they need, and readiness. */
+export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastructure()) {
+  const { metrics, queue: jobs } = infra;
 
   const repositories = {
     users: new UserRepository(),
@@ -149,18 +144,20 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const tx = new TransactionRunner();
   const outbox = new OutboxStore();
   const eventBus = new EventBus();
-  const relay: OutboxRelay =
+  const relayOptions = { pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS };
+  // With a shared durable queue, each handler becomes its own job that any worker can run.
+  const delivery =
     infra.kind === 'redis'
-      ? new QueueOutboxRelay(outbox, eventBus, jobs, infra.pubsub, logger, { pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS })
-      : new PollingOutboxRelay(outbox, eventBus, logger, { pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS });
+      ? new QueuedDelivery(outbox, eventBus, jobs, logger, relayOptions)
+      : new DirectDelivery(outbox, eventBus, logger, relayOptions);
+  const relay = new OutboxRelay(outbox, delivery, infra.pubsub, logger, relayOptions);
+  const businessMetrics = new BusinessMetrics(metrics.registry);
 
   const tokens = new TokenService({ access: env.JWT_ACCESS_SECRET, refresh: env.JWT_REFRESH_SECRET });
   const inventory = new InventoryService(repositories.products, repositories.inventoryMovements, repositories.stockReservations, outbox);
   const search = new SearchService(createSearchProvider(env), repositories.products);
-  search.registerIndexing(eventBus, jobs);
   const catalog = new CatalogService(repositories.products, inventory, tx, outbox, search);
   const cachedCatalog = new CachingCatalog(catalog, infra.cache, env.CATALOG_CACHE_TTL_SECONDS, metrics.cacheObserver());
-  cachedCatalog.registerInvalidation(eventBus);
   const cart = new CartService(repositories.carts, repositories.products);
   const promotionCache = new BroadcastingPromotionCache(repositories.promotions, infra.pubsub, logger);
   const pricing = new InstrumentedPricingService(
@@ -170,7 +167,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     repositories.promotions,
     repositories.quotes,
     repositories.promotionRedemptions,
-  ).withMetrics(metrics);
+  ).withMetrics(businessMetrics);
   const offers = new OffersService(
     repositories.promotions,
     new MongoOfferCatalog(),
@@ -180,13 +177,11 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     env.CATALOG_CACHE_TTL_SECONDS,
     metrics.cacheObserver(),
   );
-  offers.registerInvalidation(eventBus);
   const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, relay, tx, {
     reservationTtlMs: env.RESERVATION_TTL_MINUTES * 60_000,
     refundWindowDays: REFUND_WINDOW_DAYS,
   });
   const llm = LLMProviderFactory.create(env);
-  if (llm) metrics.trackCircuit(llm.breaker);
   const agentActions = new PendingActionService(cart, orders, repositories.conversations, env.AGENT_ACTION_TTL_MINUTES * 60_000);
   const agentTools = buildToolRegistry({
     catalog,
@@ -202,57 +197,44 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     webhookSecret: env.RAZORPAY_WEBHOOK_SECRET,
   });
   const paymentGateway = new ResilientPaymentGateway(rawGateway, gatewayBreaker(`payment-gateway:${rawGateway.name}`));
-  metrics.trackQueue(jobs).trackOutbox(outbox).trackCircuit(paymentGateway.breaker).registerEventCounters(eventBus);
+  metrics.trackQueue(jobs).trackOutbox(outbox).trackCircuit(paymentGateway.breaker);
+  if (llm) metrics.trackCircuit(llm.breaker);
 
-  registerInventoryHandlers(eventBus, { products: repositories.products, outbox, logger, lowStockThreshold: env.LOW_STOCK_THRESHOLD });
-  registerPricingHandlers(eventBus, { pricing, tx });
   const refunds = new RefundSaga(orders, inventory, paymentGateway, logger);
-  refunds.register(eventBus);
   const experiments = new ExperimentsService(infra.cache, 30, metrics.cacheObserver());
-  registerExperimentHandlers(eventBus, experiments);
   const recommendations = new RecommendationsService(
     infra.cache,
+    jobs,
     logger,
     { rebuildIntervalMs: env.RECOMMENDATIONS_REBUILD_INTERVAL_MS, lookbackDays: env.RECOMMENDATIONS_LOOKBACK_DAYS },
     metrics.cacheObserver(),
   );
-  recommendations.register(jobs, eventBus);
   const realtime = new RealtimeHub(infra.pubsub, logger, { bufferSize: 100, heartbeatMs: env.REALTIME_HEARTBEAT_MS });
-  registerRealtimeHandlers(eventBus, realtime);
   const imports = new ImportsService(catalog, jobs, logger, { maxBytes: env.IMPORT_MAX_BYTES, maxRows: env.IMPORT_MAX_ROWS });
-  imports.register();
   const storefront = env.STOREFRONT_REVALIDATE_SECRET
     ? new StorefrontRevalidator(
         { url: env.STOREFRONT_REVALIDATE_URL ?? `${env.FRONTEND_URL}/api/revalidate`, secret: env.STOREFRONT_REVALIDATE_SECRET },
         repositories.products,
+        repositories.promotions,
+        jobs,
         logger,
       )
     : undefined;
-  storefront?.register(eventBus, jobs, repositories.promotions);
-
-  const reservationScheduler = new QueuedReservationScheduler(orders, repositories.orders, jobs, logger, {
+  const reservations = new QueuedReservationScheduler(orders, repositories.orders, jobs, logger, {
     ttlMs: env.RESERVATION_TTL_MINUTES * 60_000,
     sweepIntervalMs: env.RESERVATION_SWEEP_INTERVAL_MS,
   });
-  reservationScheduler.register(eventBus);
-  const reservationSweeper: ReservationExpiryScheduler = reservationScheduler;
 
   const emailProvider = createEmailProvider(env, logger);
   const messagingProviders = [new ConsoleMessagingProvider('sms', logger), new ConsoleMessagingProvider('whatsapp', logger)];
   const notifications = new NotificationService(emailProvider, messagingProviders, new NotificationLogRepository(), env.EMAIL_FROM, logger);
-  const notificationDispatcher = new NotificationDispatcher(jobs);
-  notificationDispatcher.register(notifications);
-  registerNotificationHandlers(eventBus, {
-    users: repositories.users,
-    orders: repositories.orders,
-    dispatcher: notificationDispatcher,
-    frontendUrl: env.FRONTEND_URL,
-  });
+  const notificationDispatcher = new NotificationDispatcher(jobs, notifications);
   const abandonedCarts = new AbandonedCartReminder(
     repositories.carts,
     repositories.users,
     repositories.products,
     notificationDispatcher,
+    jobs,
     logger,
     {
       idleHours: env.ABANDONED_CART_HOURS,
@@ -260,23 +242,33 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
       frontendUrl: env.FRONTEND_URL,
     },
   );
-  abandonedCarts.register(jobs);
-  /** Everything that consumes work: the outbox relay, queue workers and periodic sweeps. */
-  const background = {
-    async start() {
-      relay.start();
-      reservationSweeper.start();
-      abandonedCarts.start(jobs);
-      recommendations.start(jobs);
-      await storefront?.start().catch(err => logger.warn({ err }, 'Could not schedule offer boundaries'));
-      await jobs.start();
-    },
-    async stop() {
-      await reservationSweeper.stop();
-      await relay.stop();
-      await jobs.stop();
-    },
-  };
+
+  const background = new Background({ bus: eventBus, jobs }, [
+    relay,
+    search,
+    cachedCatalog,
+    offers,
+    businessMetrics,
+    ({ bus }) =>
+      registerInventoryHandlers(bus, { products: repositories.products, outbox, logger, lowStockThreshold: env.LOW_STOCK_THRESHOLD }),
+    ({ bus }) => registerPricingHandlers(bus, { pricing, tx }),
+    refunds,
+    ({ bus }) => registerExperimentHandlers(bus, experiments),
+    recommendations,
+    ({ bus }) => registerRealtimeHandlers(bus, realtime),
+    imports,
+    storefront,
+    reservations,
+    notificationDispatcher,
+    ({ bus }) =>
+      registerNotificationHandlers(bus, {
+        users: repositories.users,
+        orders: repositories.orders,
+        dispatcher: notificationDispatcher,
+        frontendUrl: env.FRONTEND_URL,
+      }),
+    abandonedCarts,
+  ]);
 
   const audit = new AuditService(repositories.auditLogs);
 
@@ -288,7 +280,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     new ContextWindow(env.AGENT_HISTORY_TOKEN_BUDGET, () => agent.currentProvider),
     ModelPricing.fromEnv(env.AGENT_MODEL_PRICING),
     { maxToolTurns: env.AGENT_MAX_TOOL_TURNS, maxTokens: 2048 },
-    metrics,
+    businessMetrics,
   );
 
   const services = {
@@ -307,7 +299,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     payments: new PaymentsService(paymentGateway, orders, repositories.webhookEvents, refunds, jobs),
     outbox,
     relay,
-    reservationSweeper,
+    reservations,
     agentTools,
     agentActions,
     agentUsage: new AgentUsageService(repositories.conversations),
@@ -337,6 +329,22 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     imports,
   };
 
+  const health = new HealthMonitor([
+    mongoCheck,
+    { name: 'queue', critical: true, check: () => jobs.ping() },
+    ...(search.provider.requiresIndexing ? [{ name: 'search', critical: false, check: () => search.provider.ping() }] : []),
+  ]);
+
+  return { env, infra, jobs, metrics, health, tx, eventBus, background, repositories, services };
+}
+
+export type Container = ReturnType<typeof buildContainer>;
+
+/** Composition root for the HTTP API: controllers and the route table, with each mount's policy beside it. */
+export function buildHttp(container: Container) {
+  const { env, infra, services } = container;
+  const cookies = new CookiePolicy(env);
+  const csrf = new CsrfProtection(env.CSRF_SECRET, cookies);
   const guards = new AuthGuards(services.auth);
   const idempotency = idempotent(infra.idempotency);
 
@@ -357,76 +365,93 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     offers: new OffersController(services.offers),
     jobs: new JobsController(services.jobsAdmin),
     experiments: new ExperimentsController(services.experiments),
-    recommendations: new RecommendationsController(services.recommendations, jobs),
+    recommendations: new RecommendationsController(services.recommendations, container.jobs),
     realtime: new RealtimeController(services.realtime),
     imports: new ImportsController(services.imports),
   };
 
-  const routes: Array<[path: string, router: Router]> = [
-    ['/auth', authRoutes(controllers.auth, guards)],
-    ['/products', recommendationsRoutes(controllers.recommendations)],
-    ['/products', catalogRoutes(controllers.catalog, guards)],
-    ['/reviews', reviewsRoutes(controllers.reviews, guards)],
-    ['/cart', cartRoutes(controllers.cart, guards)],
-    ['/orders', ordersRoutes(controllers.orders, guards, idempotency)],
-    ['/payments', paymentsRoutes(controllers.payments, guards, idempotency)],
-    ['/agent', agentRoutes(controllers.agent, guards)],
-    ['/mcp', mcpRoutes(controllers.mcp)],
-    ['/pricing', pricingRoutes(controllers.pricing, guards)],
-    ['/offers', offersRoutes(controllers.offers)],
-    ['/experiments', experimentsRoutes(controllers.experiments, guards)],
-    ['/realtime', realtimeRoutes(controllers.realtime, guards)],
-    ['/admin/inventory', inventoryRoutes(controllers.inventory, guards)],
-    ['/admin/promotions', adminPromotionsRoutes(controllers.promotions, guards)],
-    ['/admin/jobs', jobsAdminRoutes(controllers.jobs, guards)],
-    ['/admin/agent', adminAgentRoutes(controllers.agent, guards)],
-    ['/admin/imports', importsRoutes(controllers.imports, guards)],
-    ['/admin/recommendations', adminRecommendationsRoutes(controllers.recommendations, guards)],
-    ['/admin/flags', adminFlagsRoutes(controllers.experiments, guards)],
-    ['/admin/experiments', adminExperimentsRoutes(controllers.experiments, guards)],
-    ['/admin', adminRoutes(controllers.admin, controllers.staff, guards)],
-  ];
-
-  const docs = new ApiDocs(() =>
-    generateOpenApi(routes, {
-      title: 'STOREFRONT API',
-      version: '1.0.0',
-      serverUrl: API_PREFIX,
-      auth: { required: [guards.requireAuth], optional: [guards.optionalAuth], staff: [guards.requireStaff] },
-      overrides: OPENAPI_OVERRIDES,
-      exclude: path => path === '/openapi.json' || path.startsWith('/docs'),
-    }),
-  );
-  routes.push(['/openapi.json', openApiRoutes(docs)], ['/docs', docsUiRoutes(`${API_PREFIX}/openapi.json`)]);
-
-  const http = { auditTrail: auditTrail(audit) };
-  const health = new HealthMonitor([
-    mongoCheck,
-    ...(infra.kind === 'redis' ? [{ name: 'redis', critical: true, check: () => infra.ping() }] : []),
-    { name: 'queue', critical: true, check: () => jobs.ping() },
-    ...(search.provider.requiresIndexing ? [{ name: 'search', critical: false, check: () => search.provider.ping() }] : []),
+  const routes: RouteTable = new RouteTable([
+    {
+      path: '/auth',
+      router: authRoutes(controllers.auth, guards),
+      rateLimits: { auth: ['POST /login', 'POST /register'], session: ['POST /refresh', 'POST /logout', 'POST /logout-all'] },
+    },
+    { path: '/products', router: recommendationsRoutes(controllers.recommendations), rateLimits: { catalogRead: ['GET /**'] } },
+    { path: '/products', router: catalogRoutes(controllers.catalog, guards), rateLimits: { catalogRead: ['GET /**'] } },
+    { path: '/reviews', router: reviewsRoutes(controllers.reviews, guards), rateLimits: { catalogRead: ['GET /product/**'] } },
+    { path: '/cart', router: cartRoutes(controllers.cart, guards) },
+    {
+      path: '/orders',
+      router: ordersRoutes(controllers.orders, guards, idempotency),
+      rateLimits: { checkout: ['POST /', 'POST /:id/cancel', 'POST /:id/refund'] },
+    },
+    {
+      path: '/payments',
+      router: paymentsRoutes(controllers.payments, guards, idempotency),
+      rateLimits: { checkout: ['POST /create', 'POST /verify', 'POST /demo-confirm'] },
+      unlimited: ['POST /webhook'],
+      csrfExempt: ['* /webhook/**'],
+      docs: { 'POST /webhook': { summary: 'Razorpay webhook (HMAC-SHA256 signed raw body)' } },
+    },
+    {
+      path: '/agent',
+      router: agentRoutes(controllers.agent, guards),
+      rateLimits: { agentChat: ['POST /chat', 'POST /chat/stream', 'POST /actions/:id/confirm', 'POST /actions/:id/decline'] },
+    },
+    {
+      path: '/mcp',
+      router: mcpRoutes(controllers.mcp),
+      rateLimits: { mcp: ['* /**'] },
+      csrfExempt: ['* /**'],
+      ownCors: true,
+      docs: { 'POST /': { summary: 'Model Context Protocol endpoint (JSON-RPC over streamable HTTP)' } },
+    },
+    { path: '/pricing', router: pricingRoutes(controllers.pricing, guards) },
+    {
+      path: '/offers',
+      router: offersRoutes(controllers.offers),
+      rateLimits: { catalogRead: ['GET /'] },
+      docs: { 'GET /': { summary: 'Offers live now, with their in-stock pieces and a worked example priced by the pricing engine' } },
+    },
+    { path: '/experiments', router: experimentsRoutes(controllers.experiments, guards) },
+    {
+      path: '/realtime',
+      router: realtimeRoutes(controllers.realtime, guards),
+      docs: {
+        'GET /stream': { summary: 'Server-Sent Events stream of order and stock updates', responseContentType: 'text/event-stream' },
+      },
+    },
+    { path: '/admin/inventory', router: inventoryRoutes(controllers.inventory, guards) },
+    { path: '/admin/promotions', router: adminPromotionsRoutes(controllers.promotions, guards) },
+    { path: '/admin/jobs', router: jobsAdminRoutes(controllers.jobs, guards) },
+    { path: '/admin/agent', router: adminAgentRoutes(controllers.agent, guards) },
+    {
+      path: '/admin/imports',
+      router: importsRoutes(controllers.imports, guards),
+      docs: {
+        'POST /': {
+          summary: 'Upload a product CSV for background import',
+          requestContentType: 'multipart/form-data',
+          requestSchema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } }, required: ['file'] },
+        },
+        'GET /:id/errors.csv': { summary: 'Download the per-row error report', responseContentType: 'text/csv' },
+      },
+    },
+    { path: '/admin/recommendations', router: adminRecommendationsRoutes(controllers.recommendations, guards) },
+    { path: '/admin/flags', router: adminFlagsRoutes(controllers.experiments, guards) },
+    { path: '/admin/experiments', router: adminExperimentsRoutes(controllers.experiments, guards) },
+    { path: '/admin', router: adminRoutes(controllers.admin, controllers.staff, guards) },
+    { path: '/openapi.json', router: openApiRoutes(() => apiSpec(routes.mounts)), docs: false },
+    { path: '/docs', router: docsUiRoutes(`${API_PREFIX}/openapi.json`), docs: false },
   ]);
 
   return {
-    env,
-    infra,
-    jobs,
-    metrics,
-    health,
-    limiters,
-    cookies,
-    csrf,
-    http,
-    tx,
-    eventBus,
-    background,
-    repositories,
-    services,
-    guards,
-    controllers,
     routes,
-    docs,
+    controllers,
+    csrf: csrf.middleware(req => routes.csrfExempt(req)),
+    rateLimit: rateLimiter(env, req => routes.rateLimitPolicies(req), infra.rateLimitStores),
+    auditTrail: auditTrail(services.audit),
   };
 }
 
-export type Container = ReturnType<typeof buildContainer>;
+export type Http = ReturnType<typeof buildHttp>;

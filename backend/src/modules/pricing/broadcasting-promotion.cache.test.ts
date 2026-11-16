@@ -1,6 +1,6 @@
 import pino from 'pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { describeWithRedis, testRedis } from '../../../test/helpers/redis';
+import { describeWithRedis, testRedis, uniquePrefix } from '../../../test/helpers/redis';
 import { waitFor } from '../../../test/helpers/wait';
 import { LocalPubSub, RedisPubSub, type PubSub } from '../../core/pubsub';
 import type { Redis } from '../../core/redis';
@@ -45,8 +45,9 @@ describeWithRedis('BroadcastingPromotionCache over Redis', () => {
   let b: RedisPubSub;
   beforeAll(() => {
     redis = testRedis();
-    a = new RedisPubSub(redis, silent);
-    b = new RedisPubSub(redis, silent);
+    const prefix = `${uniquePrefix('promotions')}:`;
+    a = new RedisPubSub(redis, silent, prefix);
+    b = new RedisPubSub(redis, silent, prefix);
   });
   afterAll(async () => {
     await a.close();

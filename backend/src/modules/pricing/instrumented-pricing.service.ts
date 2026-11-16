@@ -1,5 +1,8 @@
-import type { PricingMetrics } from '../../core/observability/metrics';
 import { PricingService } from './pricing.service';
+
+export interface PricingMetrics {
+  observeQuote(report: { strategy: string; nodesExplored: number }, durationMs: number): void;
+}
 
 /**
  * Decorator-by-subclass: times every pricing run (quotes, quote verification, simulations all go

@@ -2,7 +2,6 @@ import type { CartItem, CartLine } from '@storefront/contracts';
 import { AppError, BadGatewayError, ServiceUnavailableError } from '../../core/errors';
 import type { AuthUser } from '../../core/http/types';
 import { logger } from '../../core/logger';
-import type { AgentMetrics } from '../../core/observability/metrics';
 import type { CartService } from '../cart/cart.service';
 import type { PendingActionView } from './actions/pending-action.model';
 import { buildSystemPrompt } from './agent.prompt';
@@ -14,6 +13,18 @@ import type { ModelPricing } from './llm/model-pricing';
 import { ToolUsePolicy } from './safety/tool-policy';
 import { OutputGuard, wrapToolResult } from './safety/untrusted-content';
 import type { ToolContext, ToolRegistry } from './tools';
+
+export interface AgentMetrics {
+  observeLlmCall(call: {
+    provider: string;
+    model: string;
+    inputTokens: number;
+    outputTokens: number;
+    costUsd: number;
+    latencyMs: number;
+    outcome: 'ok' | 'error' | 'refusal';
+  }): void;
+}
 
 export interface AgentConfig {
   maxToolTurns: number;

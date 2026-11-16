@@ -34,8 +34,8 @@ describe('CORS', () => {
       .set('Access-Control-Request-Method', 'PUT')
       .set('Access-Control-Request-Headers', 'content-type,x-csrf-token')
       .expect(204);
-    expect(res.headers['access-control-allow-headers']).toMatch(/X-CSRF-Token/);
-    expect(res.headers['access-control-allow-headers']).toMatch(/Idempotency-Key/);
+    expect(res.headers['access-control-allow-headers']).toMatch(/x-csrf-token/i);
+    expect(res.headers['access-control-allow-headers']).toMatch(/idempotency-key/i);
     expect(res.headers['access-control-max-age']).toBe('600');
   });
 

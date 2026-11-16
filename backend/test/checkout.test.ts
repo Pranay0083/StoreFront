@@ -123,7 +123,7 @@ describe('reservation expiry', () => {
     expect(await stockOf(p._id, 'M')).toBe(8);
     expect(await usedCount('WELCOME10')).toBe(1);
 
-    const sweeper = t.container.services.reservationSweeper;
+    const sweeper = t.container.services.reservations;
     expect(await sweeper.sweep(new Date())).toBe(0);
     expect(await sweeper.sweep(new Date(Date.now() + 16 * 60_000))).toBe(1);
     expect(await sweeper.sweep(new Date(Date.now() + 16 * 60_000))).toBe(0);

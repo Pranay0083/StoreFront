@@ -5,7 +5,8 @@ import type { DeadLetterStore } from './dead-letter.store';
 import {
   DEFAULT_ATTEMPTS,
   DEFAULT_BACKOFF_MS,
-  QUEUE_NAMES,
+  JobsAlreadyStartedError,
+  queueNames,
   UnknownJobError,
   UnrecoverableJobError,
   safeJobId,
@@ -14,40 +15,41 @@ import {
   type JobEnvelope,
   type JobQueue,
   type QueueCounts,
-  type QueueName,
 } from './job-queue';
 import { deadLetter, envelope, runJob, type JobObserver } from './job-runner';
 
 export interface BullMqJobQueueOptions {
-  prefix?: string;
+  /** Namespaces every key, so several deployments can share one Redis. */
+  prefix: string;
   observer?: JobObserver;
   /** OpenTelemetry bridge: producer and consumer spans are linked across processes. */
   telemetry?: Telemetry;
 }
 
+/** Scheduled runs retry like any other run of the same job. */
+const retries = (definition: JobDefinition) => ({
+  attempts: definition.attempts ?? DEFAULT_ATTEMPTS,
+  backoff: { type: 'exponential' as const, delay: definition.backoffMs ?? DEFAULT_BACKOFF_MS },
+});
+
 /** Redis-backed queue: jobs survive restarts and are shared by any number of worker processes. */
 export class BullMqJobQueue implements JobQueue {
   readonly kind = 'bullmq' as const;
   private readonly definitions = new Map<string, JobDefinition>();
-  private readonly queues = new Map<QueueName, Queue>();
+  private readonly queues = new Map<string, Queue>();
   private workers: Worker[] = [];
-  private readonly prefix: string;
+  private started = false;
 
   constructor(
     private readonly connection: Redis,
     private readonly deadLetters: DeadLetterStore,
     private readonly logger: Logger,
-    private readonly options: BullMqJobQueueOptions = {},
-  ) {
-    this.prefix = options.prefix ?? 'storefront';
-  }
+    private readonly options: BullMqJobQueueOptions,
+  ) {}
 
   register<T>(definition: JobDefinition<T>): void {
+    if (this.started) throw new JobsAlreadyStartedError(definition.name);
     this.definitions.set(definition.name, definition as JobDefinition);
-  }
-
-  definition(name: string): JobDefinition | undefined {
-    return this.definitions.get(name);
   }
 
   async enqueue<T>(name: string, data: T, options: EnqueueOptions = {}): Promise<void> {
@@ -55,8 +57,7 @@ export class BullMqJobQueue implements JobQueue {
     await this.queue(definition.queue).add(name, envelope(data), {
       ...(options.jobId && { jobId: safeJobId(options.jobId) }),
       ...(options.delayMs && { delay: options.delayMs }),
-      attempts: definition.attempts ?? DEFAULT_ATTEMPTS,
-      backoff: { type: 'exponential', delay: definition.backoffMs ?? DEFAULT_BACKOFF_MS },
+      ...retries(definition),
       removeOnComplete: { age: 3_600, count: 1_000 },
       removeOnFail: { age: 24 * 3_600, count: 1_000 },
     });
@@ -67,18 +68,19 @@ export class BullMqJobQueue implements JobQueue {
     await this.queue(definition.queue).upsertJobScheduler(
       `schedule_${name}`,
       { every: every.everyMs },
-      { name, data: envelope(data), opts: { attempts: definition.attempts ?? 1, removeOnComplete: true, removeOnFail: { count: 100 } } },
+      { name, data: envelope(data), opts: { ...retries(definition), removeOnComplete: true, removeOnFail: { count: 100 } } },
     );
   }
 
   async start(): Promise<void> {
-    if (this.workers.length) return;
-    const byQueue = new Map<QueueName, JobDefinition[]>();
+    if (this.started) return;
+    this.started = true;
+    const byQueue = new Map<string, JobDefinition[]>();
     for (const d of this.definitions.values()) byQueue.set(d.queue, [...(byQueue.get(d.queue) ?? []), d]);
     for (const [queueName, definitions] of byQueue) {
       const worker = new Worker<JobEnvelope>(queueName, job => this.process(job), {
         connection: this.connection,
-        prefix: this.prefix,
+        prefix: this.options.prefix,
         ...(this.options.telemetry && { telemetry: this.options.telemetry }),
         concurrency: Math.max(1, ...definitions.map(d => d.concurrency ?? 1)),
       });
@@ -92,13 +94,14 @@ export class BullMqJobQueue implements JobQueue {
   async stop(): Promise<void> {
     await Promise.all(this.workers.map(w => w.close()));
     this.workers = [];
+    this.started = false;
     await Promise.all([...this.queues.values()].map(q => q.close()));
     this.queues.clear();
   }
 
   async counts(): Promise<QueueCounts[]> {
     return Promise.all(
-      QUEUE_NAMES.map(async queue => {
+      queueNames(this.definitions.values()).map(async queue => {
         const c = await this.queue(queue).getJobCounts('waiting', 'prioritized', 'paused', 'active', 'delayed', 'failed');
         return {
           queue,
@@ -121,12 +124,12 @@ export class BullMqJobQueue implements JobQueue {
     return definition;
   }
 
-  private queue(name: QueueName): Queue {
+  private queue(name: string): Queue {
     let queue = this.queues.get(name);
     if (!queue) {
       queue = new Queue(name, {
         connection: this.connection,
-        prefix: this.prefix,
+        prefix: this.options.prefix,
         ...(this.options.telemetry && { telemetry: this.options.telemetry }),
       });
       this.queues.set(name, queue);

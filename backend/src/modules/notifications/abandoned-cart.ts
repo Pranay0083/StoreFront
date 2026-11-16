@@ -1,4 +1,5 @@
 import type { Logger } from 'pino';
+import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
 import type { UserRepository } from '../auth/user.repository';
 import type { CartRepository } from '../cart/cart.repository';
@@ -27,16 +28,17 @@ export class AbandonedCartReminder {
     private readonly users: UserRepository,
     private readonly products: ProductRepository,
     private readonly dispatcher: NotificationDispatcher,
+    private readonly jobs: JobQueue,
     private readonly logger: Logger,
     private readonly options: AbandonedCartOptions,
   ) {}
 
-  register(jobs: JobQueue): void {
+  register({ jobs }: Wiring): void {
     jobs.register({ name: SCAN_ABANDONED_CARTS_JOB, queue: 'maintenance', attempts: 1, handler: () => this.scan().then(() => undefined) });
   }
 
-  start(jobs: JobQueue): void {
-    jobs
+  start(): void {
+    this.jobs
       .schedule(SCAN_ABANDONED_CARTS_JOB, {}, { everyMs: this.options.scanIntervalMs })
       .catch(err => this.logger.error({ err }, 'Could not schedule the abandoned-cart scan'));
   }

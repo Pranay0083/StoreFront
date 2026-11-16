@@ -2,29 +2,35 @@ import express from 'express';
 import type { Store } from 'express-rate-limit';
 import supertest from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { createRateLimiters, RATE_LIMIT_POLICIES } from '../src/core/http/rate-limit';
+import { RATE_LIMIT_POLICIES, rateLimiter } from '../src/core/http/rate-limit';
 import { errorHandler } from '../src/core/http/error-handler';
 import { API, useTestApp } from './helpers/app';
 
 process.env.RATE_LIMIT_ENABLED = 'true';
 const t = useTestApp();
 
-const req = (method: string, path: string) => ({ method, path });
+describe('route rate-limit policies', () => {
+  it('counts each request against the global budget and the policies its route names', () => {
+    const policies = (method: string, path: string) => t.routes.rateLimitPolicies({ method, path });
+    expect(policies('POST', '/auth/login')).toEqual(['global', 'auth']);
+    expect(policies('GET', '/auth/me')).toEqual(['global']);
+    expect(policies('POST', '/auth/refresh')).toEqual(['global', 'session']);
+    expect(policies('POST', '/orders')).toEqual(['global', 'checkout']);
+    expect(policies('POST', '/orders/abc/cancel/')).toEqual(['global', 'checkout']);
+    expect(policies('POST', '/payments/verify')).toEqual(['global', 'checkout']);
+    expect(policies('POST', '/payments/webhook')).toEqual([]);
+    expect(policies('POST', '/agent/chat')).toEqual(['global', 'agentChat']);
+    expect(policies('GET', '/products/oxford-shirt')).toEqual(['global', 'catalogRead']);
+    expect(policies('GET', '/products/abc/recommendations')).toEqual(['global', 'catalogRead']);
+    expect(policies('POST', '/products')).toEqual(['global']);
+    expect(policies('POST', '/mcp')).toEqual(['global', 'mcp']);
+    expect(policies('GET', '/admin/jobs')).toEqual(['global']);
+  });
 
-describe('rate limit policy table', () => {
-  it('routes requests to the policies that cover them', () => {
-    const { auth, checkout, agentChat, catalogRead, mcp, session } = RATE_LIMIT_POLICIES;
-    expect(auth.matches(req('POST', '/auth/login'))).toBe(true);
-    expect(auth.matches(req('GET', '/auth/me'))).toBe(false);
-    expect(session.matches(req('POST', '/auth/refresh'))).toBe(true);
-    expect(checkout.matches(req('POST', '/orders'))).toBe(true);
-    expect(checkout.matches(req('POST', '/orders/abc/cancel'))).toBe(true);
-    expect(checkout.matches(req('POST', '/payments/verify'))).toBe(true);
-    expect(checkout.matches(req('POST', '/payments/webhook'))).toBe(false);
-    expect(agentChat.matches(req('POST', '/agent/chat'))).toBe(true);
-    expect(catalogRead.matches(req('GET', '/products/oxford-shirt'))).toBe(true);
-    expect(catalogRead.matches(req('POST', '/products'))).toBe(false);
-    expect(mcp.matches(req('POST', '/mcp'))).toBe(true);
+  it('exempts only the signed webhook and MCP from CSRF', () => {
+    expect(t.routes.csrfExempt({ method: 'POST', path: '/payments/webhook' })).toBe(true);
+    expect(t.routes.csrfExempt({ method: 'POST', path: '/mcp' })).toBe(true);
+    expect(t.routes.csrfExempt({ method: 'POST', path: '/payments/verify' })).toBe(false);
   });
 });
 
@@ -65,11 +71,14 @@ describe('rate limiting', () => {
       async decrement() {},
       async resetKey() {},
     });
-    const limiters = createRateLimiters({ RATE_LIMIT_ENABLED: true }, name => (requested.push(name), store(name)), {
-      tiny: { windowMs: 60_000, limit: 1, message: 'slow down' },
-    });
+    const limiter = rateLimiter(
+      { RATE_LIMIT_ENABLED: true },
+      () => ['tiny'],
+      name => (requested.push(name), store(name)),
+      { tiny: { windowMs: 60_000, limit: 1, message: 'slow down' } },
+    );
     const app = express()
-      .use(limiters.middleware)
+      .use(limiter)
       .get('/', (_q, r) => r.json({ ok: true }))
       .use(errorHandler);
 

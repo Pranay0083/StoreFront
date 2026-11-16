@@ -1,38 +1,20 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import swaggerUi from 'swagger-ui-express';
-import type { OpenApiDocument, OperationOverride } from '../../core/http/openapi';
+import { generateOpenApi, type OpenApiDocument } from '../../core/http/openapi';
+import { API_PREFIX } from '../../core/http/paths';
+import type { RouteMount } from '../../core/http/routes';
 
-/** Request/response shapes the route table cannot express (uploads, streams, files). */
-export const OPENAPI_OVERRIDES: Record<string, OperationOverride> = {
-  'POST /admin/imports': {
-    summary: 'Upload a product CSV for background import',
-    requestContentType: 'multipart/form-data',
-    requestSchema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } }, required: ['file'] },
-  },
-  'GET /admin/imports/{id}/errors.csv': { summary: 'Download the per-row error report', responseContentType: 'text/csv' },
-  'GET /realtime/stream': { summary: 'Server-Sent Events stream of order and stock updates', responseContentType: 'text/event-stream' },
-  'POST /payments/webhook': { summary: 'Razorpay webhook (HMAC-SHA256 signed raw body)' },
-  'POST /mcp': { summary: 'Model Context Protocol endpoint (JSON-RPC over streamable HTTP)' },
-  'GET /offers': { summary: 'Offers live now, with their in-stock pieces and a worked example priced by the pricing engine' },
-};
-
-export class ApiDocs {
-  private cached?: OpenApiDocument;
-
-  constructor(private readonly build: () => OpenApiDocument) {}
-
-  /** Built once on first use, after every module has registered its routes. */
-  spec(): OpenApiDocument {
-    this.cached ??= this.build();
-    return this.cached;
-  }
+export function apiSpec(mounts: readonly RouteMount[]): OpenApiDocument {
+  return generateOpenApi(mounts, { title: 'STOREFRONT API', version: '1.0.0', serverUrl: API_PREFIX });
 }
 
-export function openApiRoutes(docs: ApiDocs): Router {
+/** The spec is built on first request, once every module's routes are mounted. */
+export function openApiRoutes(spec: () => OpenApiDocument): Router {
+  let cached: OpenApiDocument | undefined;
   const router = Router();
   router.get('/', (_req: Request, res: Response) => {
     res.set('Cache-Control', 'public, max-age=300');
-    res.json(docs.spec());
+    res.json((cached ??= spec()));
   });
   return router;
 }
@@ -52,6 +34,7 @@ export function docsUiRoutes(specUrl: string): Router {
   const router = Router();
   router.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Content-Security-Policy', DOCS_CSP);
+    // Swagger UI loads its assets relative to the page, which only resolves under a trailing slash.
     if (req.path === '/' && !req.originalUrl.split('?')[0].endsWith('/')) return res.redirect(301, `${req.originalUrl.split('?')[0]}/`);
     next();
   });

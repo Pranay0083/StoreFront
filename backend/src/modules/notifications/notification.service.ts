@@ -1,4 +1,5 @@
 import type { Logger } from 'pino';
+import type { Wiring } from '../../core/lifecycle';
 import { UnrecoverableJobError, type JobQueue } from '../../core/queue/job-queue';
 import type { Channel, EmailProvider, MessagingProvider } from './channels';
 import type { NotificationLogRepository } from './notification-log';
@@ -76,16 +77,19 @@ export class NotificationService {
 
 /** Producer side: notifications are always sent from the queue, never inline in a request or handler. */
 export class NotificationDispatcher {
-  constructor(private readonly jobs: JobQueue) {}
+  constructor(
+    private readonly jobs: JobQueue,
+    private readonly service: NotificationService,
+  ) {}
 
-  register(service: NotificationService): void {
-    this.jobs.register<NotificationRequest>({
+  register({ jobs }: Wiring): void {
+    jobs.register<NotificationRequest>({
       name: SEND_NOTIFICATION_JOB,
       queue: 'notifications',
       attempts: 6,
       backoffMs: 30_000,
       concurrency: 5,
-      handler: async request => void (await service.deliver(request)),
+      handler: async request => void (await this.service.deliver(request)),
     });
   }
 

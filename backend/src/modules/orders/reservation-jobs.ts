@@ -1,5 +1,5 @@
 import type { Logger } from 'pino';
-import type { EventBus } from '../../core/events/event-bus';
+import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
 import type { OrderRepository } from './order.repository';
 import type { OrdersService } from './orders.service';
@@ -30,15 +30,15 @@ export class QueuedReservationScheduler implements ReservationExpiryScheduler {
     private readonly clock: () => number = Date.now,
   ) {}
 
-  register(bus: EventBus): void {
-    this.jobs.register<{ orderId: string }>({
+  register({ bus, jobs }: Wiring): void {
+    jobs.register<{ orderId: string }>({
       name: EXPIRE_RESERVATION_JOB,
       queue: 'maintenance',
       attempts: 5,
       backoffMs: 5_000,
       handler: ({ orderId }) => this.expire(orderId),
     });
-    this.jobs.register({
+    jobs.register({
       name: SWEEP_RESERVATIONS_JOB,
       queue: 'maintenance',
       attempts: 1,
@@ -54,8 +54,6 @@ export class QueuedReservationScheduler implements ReservationExpiryScheduler {
       .schedule(SWEEP_RESERVATIONS_JOB, {}, { everyMs: this.options.sweepIntervalMs })
       .catch(err => this.logger.error({ err }, 'Could not schedule the reservation sweep'));
   }
-
-  async stop(): Promise<void> {}
 
   sweep(now = new Date()): Promise<number> {
     return this.orders.sweepExpiredReservations(now);

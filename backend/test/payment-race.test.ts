@@ -91,7 +91,7 @@ describe('payment confirmation races (Razorpay mode)', () => {
 
   it('refunds a capture that arrives after the reservation expired', async () => {
     const { order, product } = await placeRazorpayOrder('order_rzp_late', 3);
-    expect(await t.container.services.reservationSweeper.sweep(new Date(Date.now() + 60 * 60_000))).toBe(1);
+    expect(await t.container.services.reservations.sweep(new Date(Date.now() + 60 * 60_000))).toBe(1);
     expect((await Product.findById(product._id).lean())!.sizes[0].stock).toBe(10);
 
     const payload = JSON.stringify({

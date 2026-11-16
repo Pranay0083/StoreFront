@@ -1,18 +1,20 @@
 import type { Express } from 'express';
 import mongoose from 'mongoose';
 import supertest from 'supertest';
-import { afterAll, beforeAll, beforeEach } from 'vitest';
+import { beforeAll, beforeEach } from 'vitest';
 import { buildApp } from '../../src/app';
 import { loadEnv } from '../../src/core/config/env';
-import { connectDB, disconnectDB } from '../../src/core/config/db';
-import { buildContainer, type Container } from '../../src/core/container';
+import { buildContainer, buildHttp, type Container } from '../../src/core/container';
+import type { RouteTable } from '../../src/core/http/routes';
 import { MemoryJobQueue } from '../../src/core/queue/memory-job-queue';
+import { useDatabase } from './db';
 
-export const API = '/api/v1';
+export { API_PREFIX as API } from '../../src/core/http/paths';
 
 export interface TestApp {
   app: Express;
   container: Container;
+  routes: RouteTable;
   http: () => supertest.Agent;
   /** Delivers pending outbox events and runs due jobs, repeatedly, until nothing is left to do. */
   settle: () => Promise<void>;
@@ -30,11 +32,13 @@ export async function settle(container: Container): Promise<void> {
 export function useTestApp(): TestApp {
   const ctx = {} as TestApp;
 
+  useDatabase();
   beforeAll(async () => {
-    await connectDB(process.env.MONGO_URL!, process.env.DB_NAME!);
     await Promise.all(Object.values(mongoose.models).map(m => m.syncIndexes()));
     ctx.container = buildContainer(loadEnv());
-    ctx.app = buildApp(ctx.container);
+    const http = buildHttp(ctx.container);
+    ctx.routes = http.routes;
+    ctx.app = buildApp(ctx.container, http);
     ctx.http = () => supertest.agent(ctx.app);
     ctx.settle = () => settle(ctx.container);
   });
@@ -44,11 +48,6 @@ export function useTestApp(): TestApp {
     await Promise.all(collections.map(c => c.deleteMany({})));
     ctx.container.services.promotionCache.invalidate();
     await ctx.container.services.cachedCatalog.invalidate();
-  });
-
-  afterAll(async () => {
-    await mongoose.connection.dropDatabase();
-    await disconnectDB();
   });
 
   return ctx;

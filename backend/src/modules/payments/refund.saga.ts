@@ -1,6 +1,7 @@
 import type { Logger } from 'pino';
 import { NotFoundError } from '../../core/errors';
-import type { EventBus, HandlerContext } from '../../core/events/event-bus';
+import type { HandlerContext } from '../../core/events/event-bus';
+import type { Wiring } from '../../core/lifecycle';
 import type { InventoryService } from '../inventory/inventory.service';
 import type { Order } from '../orders/order.aggregate';
 import type { OrderLocator, OrdersService } from '../orders/orders.service';
@@ -24,7 +25,7 @@ export class RefundSaga {
     private readonly logger: Logger,
   ) {}
 
-  register(bus: EventBus): void {
+  register({ bus }: Wiring): void {
     bus.subscribe('RefundRequested', 'payments.submit-refund', (event, ctx) => this.submit(event.payload.orderId, ctx));
   }
 

@@ -1,6 +1,6 @@
 import type { Category, ProductInput, ProductListQuery } from '@storefront/contracts';
 import { CacheNamespace, type CacheObserver, type CacheProvider } from '../../core/cache/cache';
-import type { EventBus } from '../../core/events/event-bus';
+import type { Wiring } from '../../core/lifecycle';
 import { NotFoundError } from '../../core/errors';
 import type { CatalogService } from './catalog.service';
 import type { ProductRecord } from './product.model';
@@ -75,7 +75,7 @@ export class CachingCatalog implements Catalog {
     return this.namespace.invalidate();
   }
 
-  registerInvalidation(bus: EventBus): void {
+  register({ bus }: Wiring): void {
     const bump = async () => this.invalidate();
     bus.subscribe('ProductChanged', 'catalog.cache-invalidate-product', bump);
     bus.subscribe('StockChanged', 'catalog.cache-invalidate-stock', bump);

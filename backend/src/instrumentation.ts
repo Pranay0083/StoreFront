@@ -1,15 +1,23 @@
 import { register } from 'node:module';
+import path from 'node:path';
+import './core/config/dotenv';
 
 /**
  * Loaded with `--import` before the application so modules are patched as they load. Tracing is
  * off unless OTEL_EXPORTER_OTLP_ENDPOINT is set (or OTEL_TRACES_EXPORTER=console for local debugging),
- * so the default deploy pays nothing for it.
+ * so the default deploy pays nothing for it. These are the OpenTelemetry SDK's own variables, which
+ * it reads from the environment itself, so they are not part of the application's configuration.
  */
 const endpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
 const toConsole = process.env.OTEL_TRACES_EXPORTER === 'console';
 const IGNORED_PATHS = new Set(['/health', '/ready', '/metrics']);
 
 let shutdown: () => Promise<void> = async () => {};
+
+/** This runs before the entry module, so the process role is read from the entry script's name. */
+function defaultServiceName(): string {
+  return path.basename(process.argv[1] ?? '').startsWith('worker') ? 'storefront-worker' : 'storefront-api';
+}
 
 if (endpoint || toConsole) {
   const { createAddHookMessageChannel } = await import('import-in-the-middle');
@@ -30,7 +38,7 @@ if (endpoint || toConsole) {
 
   const sdk = new NodeSDK({
     resource: resourceFromAttributes({
-      'service.name': process.env.OTEL_SERVICE_NAME ?? 'storefront-api',
+      'service.name': process.env.OTEL_SERVICE_NAME ?? defaultServiceName(),
       'deployment.environment.name': process.env.NODE_ENV ?? 'development',
     }),
     traceExporter: toConsole ? new ConsoleSpanExporter() : new OTLPTraceExporter(),
@@ -52,4 +60,5 @@ export function shutdownTracing(): Promise<void> {
   return shutdown();
 }
 
+/** Lets the job queue link producer and consumer spans only when spans are exported. */
 export const tracingEnabled = Boolean(endpoint || toConsole);

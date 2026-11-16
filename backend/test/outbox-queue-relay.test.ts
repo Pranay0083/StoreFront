@@ -2,9 +2,9 @@ import pino from 'pino';
 import { afterEach, describe, expect, it } from 'vitest';
 import { domainEvent } from '../src/core/events/domain-events';
 import { EventBus } from '../src/core/events/event-bus';
-import { OUTBOX_HANDLER_JOB, QueueOutboxRelay } from '../src/core/events/queue-outbox-relay';
+import { OUTBOX_HANDLER_JOB, OutboxRelay, QueuedDelivery } from '../src/core/events/outbox-relay';
 import { OutboxStore } from '../src/core/events/outbox.store';
-import { requestContext } from '../src/core/observability/request-context';
+import { requestContext } from '../src/core/request-context';
 import { LocalPubSub, RedisPubSub, type PubSub } from '../src/core/pubsub';
 import { BullMqJobQueue } from '../src/core/queue/bullmq-job-queue';
 import { MongoDeadLetterStore } from '../src/core/queue/dead-letter.store';
@@ -23,11 +23,13 @@ function wire(queue: JobQueue, pubsub: PubSub = new LocalPubSub()) {
   const store = new OutboxStore();
   const bus = new EventBus();
   const deadLetters = new MongoDeadLetterStore();
-  const relay = new QueueOutboxRelay(store, bus, queue, pubsub, silent, { maxAttempts: 2, baseBackoffMs: 0, pollIntervalMs: 50 });
+  const options = { maxAttempts: 2, baseBackoffMs: 0, pollIntervalMs: 50 };
+  const relay = new OutboxRelay(store, new QueuedDelivery(store, bus, queue, silent, options), pubsub, silent, options);
+  relay.register({ bus, jobs: queue });
   return { store, bus, relay, deadLetters };
 }
 
-describe('QueueOutboxRelay (in-memory queue)', () => {
+describe('queued outbox delivery (in-memory queue)', () => {
   function setup() {
     const deadLetters = new MongoDeadLetterStore();
     const queue = new MemoryJobQueue(deadLetters, silent);
@@ -97,11 +99,11 @@ describe('QueueOutboxRelay (in-memory queue)', () => {
   });
 });
 
-describeWithRedis('QueueOutboxRelay (BullMQ + Redis pub/sub)', () => {
+describeWithRedis('queued outbox delivery (BullMQ + Redis pub/sub)', () => {
   let redis: Redis;
   let queue: BullMqJobQueue;
   let pubsub: RedisPubSub;
-  let relay: QueueOutboxRelay | undefined;
+  let relay: OutboxRelay | undefined;
 
   afterEach(async () => {
     await relay?.stop();
@@ -112,14 +114,14 @@ describeWithRedis('QueueOutboxRelay (BullMQ + Redis pub/sub)', () => {
 
   it('delivers committed events through Redis workers, woken by a notify from another process', async () => {
     redis = testRedis();
-    pubsub = new RedisPubSub(redis, silent);
+    pubsub = new RedisPubSub(redis, silent, `${uniquePrefix('pubsub')}:`);
     queue = new BullMqJobQueue(redis, new MongoDeadLetterStore(), silent, { prefix: uniquePrefix('relay') });
     const wired = wire(queue, pubsub);
     relay = wired.relay;
     const seen: string[] = [];
     wired.bus.subscribe('StockLow', 'remote', async e => void seen.push(e.payload.size));
 
-    relay.start();
+    await relay.start();
     await queue.start();
     const event = stockLow();
     await wired.store.append([event]);

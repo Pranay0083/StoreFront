@@ -5,7 +5,8 @@ import { logger } from '../../core/logger';
 import type { DeadLetterStore } from '../../core/queue/dead-letter.store';
 import type { JobQueue, QueueCounts } from '../../core/queue/job-queue';
 
-export type DeadLetterSource = 'job' | 'event';
+export const DEAD_LETTER_SOURCES = ['job', 'event'] as const;
+export type DeadLetterSource = (typeof DEAD_LETTER_SOURCES)[number];
 
 export interface DeadLetterView {
   source: DeadLetterSource;
@@ -28,7 +29,7 @@ export interface JobsOverview {
 
 /**
  * Operator view over both places work can get stuck: queue jobs that exhausted their retries and
- * outbox events the polling relay gave up on. Retrying puts the work back with a fresh budget.
+ * outbox events the relay gave up on. Retrying puts the work back with a fresh budget.
  */
 export class JobsAdminService {
   constructor(
@@ -39,13 +40,8 @@ export class JobsAdminService {
   ) {}
 
   async overview(): Promise<JobsOverview> {
-    const [queues, outbox, jobs, events] = await Promise.all([
-      this.queue.counts(),
-      this.outbox.countByStatus(),
-      this.deadLetters.count(),
-      this.outbox.listDead(1_000).then(r => r.length),
-    ]);
-    return { backend: this.queue.kind, queues, outbox, deadLetters: { jobs, events } };
+    const [queues, outbox, jobs] = await Promise.all([this.queue.counts(), this.outbox.countByStatus(), this.deadLetters.count()]);
+    return { backend: this.queue.kind, queues, outbox, deadLetters: { jobs, events: outbox.dead ?? 0 } };
   }
 
   async list(filter: { source?: DeadLetterSource; limit: number }): Promise<DeadLetterView[]> {

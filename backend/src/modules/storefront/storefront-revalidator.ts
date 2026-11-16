@@ -1,5 +1,5 @@
 import { MAX_REVALIDATE_TAGS, REVALIDATE_SECRET_HEADER, STOREFRONT_TAGS } from '@storefront/contracts';
-import type { EventBus } from '../../core/events/event-bus';
+import type { Wiring } from '../../core/lifecycle';
 import type { logger as appLogger } from '../../core/logger';
 import { UnrecoverableJobError, type JobQueue } from '../../core/queue/job-queue';
 import type { ProductRepository } from '../catalog/product.repository';
@@ -40,12 +40,11 @@ type Logger = Pick<typeof appLogger, 'debug' | 'warn'>;
 
 /** Tells the Next.js storefront which cached pages are stale; best-effort, pages also expire on their own. */
 export class StorefrontRevalidator {
-  private jobs?: JobQueue;
-  private promotions?: PromotionSchedule;
-
   constructor(
     private readonly config: StorefrontRevalidatorConfig,
     private readonly products: Pick<ProductRepository, 'findById'>,
+    private readonly promotions: PromotionSchedule,
+    private readonly jobs: Pick<JobQueue, 'enqueue'>,
     private readonly logger: Logger,
     private readonly http: typeof fetch = fetch,
     private readonly clock: () => Date = () => new Date(),
@@ -79,9 +78,7 @@ export class StorefrontRevalidator {
     throw new Error(`Storefront revalidation failed with ${res.status}`);
   }
 
-  register(bus: EventBus, jobs: JobQueue, promotions: PromotionSchedule): void {
-    this.jobs = jobs;
-    this.promotions = promotions;
+  register({ bus, jobs }: Wiring): void {
     jobs.register<RevalidateJob>({
       name: REVALIDATE_STOREFRONT_JOB,
       queue: 'maintenance',
@@ -100,7 +97,7 @@ export class StorefrontRevalidator {
       attempts: 3,
       backoffMs: 5_000,
       handler: async ({ promotionId, version, revalidate }) => {
-        const promotion = await promotions.findById(promotionId);
+        const promotion = await this.promotions.findById(promotionId);
         // A newer version scheduled its own boundaries; this one is stale.
         if (!promotion || promotion.version !== version) return;
         if (revalidate) {
@@ -115,15 +112,18 @@ export class StorefrontRevalidator {
     bus.subscribe('StockChanged', 'storefront.revalidate-stock', e => this.enqueue({ productIds: e.payload.productIds }));
     bus.subscribe('PromotionChanged', 'storefront.revalidate-offers', () => this.enqueue({ tags: [STOREFRONT_TAGS.offers] }));
     bus.subscribe('PromotionChanged', 'storefront.schedule-offer-boundaries', async e => {
-      const promotion = await promotions.findById(e.payload.promotionId);
+      const promotion = await this.promotions.findById(e.payload.promotionId);
       if (promotion && promotion.version === e.payload.version) await this.schedule(promotion);
     });
   }
 
   /** Re-arms every active promotion's next boundary, e.g. after an in-memory queue lost its delayed jobs on restart. */
   async start(): Promise<void> {
-    if (!this.promotions) return;
-    for (const promotion of await this.promotions.findActive()) {
+    const active = await this.promotions.findActive().catch(err => {
+      this.logger.warn({ err }, 'Could not schedule offer boundaries');
+      return [];
+    });
+    for (const promotion of active) {
       await this.schedule(promotion).catch(err =>
         this.logger.warn({ err, promotionId: String(promotion._id) }, 'Could not schedule offer boundary'),
       );
@@ -131,7 +131,7 @@ export class StorefrontRevalidator {
   }
 
   enqueue({ productIds = [], tags = [] }: RevalidateJob): Promise<void> {
-    if (!this.jobs || (!productIds.length && !tags.length)) return Promise.resolve();
+    if (!productIds.length && !tags.length) return Promise.resolve();
     const ids = [...new Set(productIds)].sort();
     const extra = [...new Set(tags)].sort();
     return this.jobs.enqueue(
@@ -147,7 +147,6 @@ export class StorefrontRevalidator {
    * Boundaries beyond the horizon get a checkpoint that looks again, keeping every delay short.
    */
   async schedule(promotion: ScheduledPromotion): Promise<void> {
-    if (!this.jobs) return;
     const now = this.clock();
     const promotionId = String(promotion._id);
     const at = nextBoundary(promotion, now);

@@ -3,7 +3,7 @@ import type { Logger } from 'pino';
 import type { PubSub } from '../../core/pubsub';
 import { ActivePromotionCache, type ActivePromotionSource } from './active-promotion.cache';
 
-export const PROMOTIONS_CHANGED_CHANNEL = 'storefront:pricing:promotions-changed';
+export const PROMOTIONS_CHANGED_CHANNEL = 'pricing:promotions-changed';
 
 /**
  * Each API instance compiles active promotions into its own memory. When one instance changes a

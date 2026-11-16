@@ -18,9 +18,9 @@ describe('OpenAPI', () => {
     const spec = res.body as { openapi: string; paths: Record<string, Record<string, Operation>>; components: Record<string, unknown> };
     expect(spec.openapi).toBe('3.1.0');
 
-    const expected = t.container.routes
-      .filter(([mount]) => mount !== '/openapi.json' && mount !== '/docs')
-      .flatMap(([mount, router]) =>
+    const expected = t.routes.mounts
+      .filter(m => m.docs !== false)
+      .flatMap(({ path: mount, router }) =>
         (router as unknown as { stack: Array<{ route?: { path: string; methods: Record<string, boolean> } }> }).stack
           .filter(l => l.route)
           .flatMap(l =>

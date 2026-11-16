@@ -9,7 +9,7 @@ import {
   type PriceBreakdown,
 } from '@storefront/contracts';
 import { CacheNamespace, type CacheObserver, type CacheProvider } from '../../core/cache/cache';
-import type { EventBus } from '../../core/events/event-bus';
+import type { Wiring } from '../../core/lifecycle';
 import type { logger as appLogger } from '../../core/logger';
 import { TieredAction } from '../pricing/domain/actions';
 import { GUEST, type CustomerProfile } from '../pricing/domain/pricing-line';
@@ -102,7 +102,7 @@ export class OffersService {
   }
 
   /** Promotions, products and stock all change what is on offer. */
-  registerInvalidation(bus: EventBus): void {
+  register({ bus }: Wiring): void {
     const drop = async () => this.invalidate();
     bus.subscribe('PromotionChanged', 'offers.cache-invalidate-promotion', drop);
     bus.subscribe('ProductChanged', 'offers.cache-invalidate-product', drop);

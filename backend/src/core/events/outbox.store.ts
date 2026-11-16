@@ -1,4 +1,4 @@
-import { requestContext } from '../observability/request-context';
+import { requestContext } from '../request-context';
 import { isDuplicateKeyError } from '../persistence/mongo-errors';
 import type { Session } from '../persistence/transaction';
 import type { AnyDomainEvent, DomainEvent } from './domain-events';

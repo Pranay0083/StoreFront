@@ -1,6 +1,5 @@
 import type { ProductListQuery } from '@storefront/contracts';
-import type { EventBus } from '../../core/events/event-bus';
-import type { JobQueue } from '../../core/queue/job-queue';
+import type { Wiring } from '../../core/lifecycle';
 import type { ProductRecord } from '../catalog/product.model';
 import type { ProductRepository } from '../catalog/product.repository';
 import type { SearchFacets, SearchProvider, Suggestion } from './search.provider';
@@ -67,7 +66,7 @@ export class SearchService {
   }
 
   /** Keeps an external index in sync with catalog edits and stock moves; a no-op for the Mongo provider. */
-  registerIndexing(bus: EventBus, jobs: JobQueue): void {
+  register({ bus, jobs }: Wiring): void {
     if (!this.provider.requiresIndexing) return;
     jobs.register<{ productIds: string[] }>({
       name: INDEX_PRODUCTS_JOB,

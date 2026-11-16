@@ -1,6 +1,7 @@
 import { isStaff, type Permission, type Role } from '@storefront/contracts';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { ForbiddenError } from '../../core/errors';
+import { withAccess } from '../../core/http/access';
 import { ACCESS_COOKIE } from '../../core/http/cookies';
 import type { AuthUser } from '../../core/http/types';
 import type { AuthService } from './auth.service';
@@ -23,29 +24,38 @@ export class AuthGuards {
     return req.user;
   }
 
-  readonly requireAuth: RequestHandler = async (req: Request, _res: Response, next: NextFunction) => {
-    await this.resolve(req);
-    next();
-  };
-
-  readonly optionalAuth: RequestHandler = async (req: Request, _res: Response, next: NextFunction) => {
-    try {
+  readonly requireAuth: RequestHandler = withAccess(
+    async (req: Request, _res: Response, next: NextFunction) => {
       await this.resolve(req);
-    } catch {
-      req.user = undefined;
-    }
-    next();
-  };
+      next();
+    },
+    { authentication: 'required' },
+  );
+
+  readonly optionalAuth: RequestHandler = withAccess(
+    async (req: Request, _res: Response, next: NextFunction) => {
+      try {
+        await this.resolve(req);
+      } catch {
+        req.user = undefined;
+      }
+      next();
+    },
+    { authentication: 'optional' },
+  );
 
   /** Any back-office role; pair with `requirePermission` for the specific capability. */
-  readonly requireStaff: RequestHandler = async (req: Request, _res: Response, next: NextFunction) => {
-    const user = await this.resolve(req);
-    if (!isStaff(user.role)) throw new ForbiddenError('Staff access required');
-    next();
-  };
+  readonly requireStaff: RequestHandler = withAccess(
+    async (req: Request, _res: Response, next: NextFunction) => {
+      const user = await this.resolve(req);
+      if (!isStaff(user.role)) throw new ForbiddenError('Staff access required');
+      next();
+    },
+    { authentication: 'required' },
+  );
 
   /** Requires every listed permission and records the grant for the audit trail. */
-  requirePermission(...required: [Permission, ...Permission[]]): RequestHandler & { permissions: Permission[] } {
+  requirePermission(...required: [Permission, ...Permission[]]): RequestHandler {
     const guard = async (req: Request, _res: Response, next: NextFunction) => {
       const user = await this.resolve(req);
       const missing = required.find(p => !user.permissions.includes(p));
@@ -53,17 +63,17 @@ export class AuthGuards {
       req.authz = { permissions: [...new Set([...(req.authz?.permissions ?? []), ...required])] };
       next();
     };
-    return Object.assign(guard, { permissions: required });
+    return withAccess(guard, { authentication: 'required', permissions: required });
   }
 
-  requireRole(role: Role): RequestHandler & { role: Role } {
+  requireRole(role: Role): RequestHandler {
     const guard = async (req: Request, _res: Response, next: NextFunction) => {
       const user = await this.resolve(req);
       if (user.role !== role) throw new ForbiddenError(`${role} access required`);
       req.authz = { permissions: [`role:${role}`] };
       next();
     };
-    return Object.assign(guard, { role });
+    return withAccess(guard, { authentication: 'required', role });
   }
 
   /** @deprecated Prefer `requirePermission(...)`; kept so admin-only routes keep working. */

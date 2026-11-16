@@ -1,6 +1,8 @@
 import mongoose, { Schema } from 'mongoose';
 
 export const IDEMPOTENCY_TTL_SECONDS = 24 * 3600;
+/** An in-progress key older than this belongs to a request that died, and may be taken over. */
+export const IDEMPOTENCY_LOCK_TIMEOUT_MS = 60_000;
 
 export interface IdempotencyRecord {
   _id: string;

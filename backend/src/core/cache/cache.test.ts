@@ -24,7 +24,6 @@ function contract(name: string, make: () => CacheProvider) {
       expect(await cache.get('a')).toBeUndefined();
       expect(await cache.incr('counter')).toBe(1);
       expect(await cache.incr('counter')).toBe(2);
-      expect(await cache.ping()).toBe(true);
     });
   });
 }
@@ -87,7 +86,6 @@ describe('CacheNamespace', () => {
       set: () => Promise.reject(new Error('ECONNREFUSED')),
       del: () => Promise.reject(new Error('ECONNREFUSED')),
       incr: () => Promise.reject(new Error('ECONNREFUSED')),
-      ping: async () => false,
     };
     const ns = new CacheNamespace(broken, 'catalog', 60);
     expect(await ns.getOrLoad('k', async () => 'fresh')).toBe('fresh');

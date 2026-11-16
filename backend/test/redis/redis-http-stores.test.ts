@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { errorHandler } from '../../src/core/http/error-handler';
 import { idempotent } from '../../src/core/http/idempotency/idempotency.middleware';
 import { RedisIdempotencyStore } from '../../src/core/http/idempotency/redis-idempotency.store';
-import { createRateLimiters } from '../../src/core/http/rate-limit';
+import { rateLimiter } from '../../src/core/http/rate-limit';
 import { redisRateLimitStores } from '../../src/core/http/redis-rate-limit';
 import type { Redis } from '../../src/core/redis';
 import { describeWithRedis, testRedis, uniquePrefix } from '../helpers/redis';
@@ -66,7 +66,7 @@ describeWithRedis('Redis-backed HTTP stores', () => {
     const policies = { burst: { windowMs: 60_000, limit: 2, message: 'slow down' } };
     const instance = () => {
       const app = express();
-      app.use(createRateLimiters({ RATE_LIMIT_ENABLED: true }, stores, policies).middleware);
+      app.use(rateLimiter({ RATE_LIMIT_ENABLED: true }, () => ['burst'], stores, policies));
       app.get('/', (_req, res) => void res.json({ ok: true }));
       app.use(errorHandler);
       return supertest(app);
