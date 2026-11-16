@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { useCart } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { formatINR, MAX_LINE_QTY, policyPath, type Product } from '@storefront/contracts';
+import { cartItemFor, formatINR, isLowStock, maxLineQty, policyPath, type Product } from '@storefront/contracts';
 
 const press = 'transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97]';
 
@@ -16,21 +16,13 @@ export function PurchasePanel({ product }: { product: Product }) {
   const [size, setSize] = useState(product.sizes.length === 1 ? product.sizes[0].size : '');
   const [qty, setQty] = useState(1);
   const selected = product.sizes.find(s => s.size === size);
-  const maxQty = Math.max(1, Math.min(MAX_LINE_QTY, selected?.stock ?? 10));
+  const maxQty = maxLineQty(selected?.stock);
+  const lowStock = selected !== undefined && isLowStock(selected.stock);
 
   const handleAdd = () => {
     if (!size) return toast.error('Select a size first');
     if (!selected || selected.stock < 1) return toast.error('This size is out of stock');
-    addItem({
-      productId: product._id,
-      title: product.title,
-      image: product.images[0],
-      price: product.price,
-      size,
-      qty,
-      slug: product.slug,
-      stock: selected.stock,
-    });
+    addItem(cartItemFor(product, size, qty));
     toast.success(`${product.title} added to your bag`);
   };
 
@@ -49,7 +41,7 @@ export function PurchasePanel({ product }: { product: Product }) {
               aria-label={s.stock < 1 ? `${s.size}, sold out` : `Size ${s.size}`}
               onClick={() => {
                 setSize(s.size);
-                setQty(q => Math.min(q, Math.max(1, s.stock)));
+                setQty(q => Math.min(q, maxLineQty(s.stock)));
               }}
               className={cn(
                 'h-12 min-w-14 px-4 text-base font-medium',
@@ -63,12 +55,8 @@ export function PurchasePanel({ product }: { product: Product }) {
           ))}
         </div>
         <div className="mt-3 flex items-baseline justify-between gap-4">
-          <p
-            data-testid={selected && selected.stock <= 5 ? 'product-low-stock-note' : undefined}
-            className="min-h-6 text-base"
-            role="status"
-          >
-            {selected && selected.stock <= 5 ? `Only ${selected.stock} left in ${selected.size}` : ''}
+          <p data-testid={lowStock ? 'product-low-stock-note' : undefined} className="min-h-6 text-base" role="status">
+            {lowStock ? `Only ${selected.stock} left in ${selected.size}` : ''}
           </p>
           {product.sizes.length > 1 && (
             <Link

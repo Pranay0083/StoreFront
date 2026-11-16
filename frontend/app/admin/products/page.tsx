@@ -23,14 +23,19 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { paiseToRupees, PRODUCT_CATEGORIES, rupeesToPaise, type ProductCategory } from '@storefront/contracts';
+import {
+  isLowStock,
+  LOW_STOCK_THRESHOLD,
+  paiseToRupees,
+  PRODUCT_CATEGORIES,
+  rupeesToPaise,
+  type Product,
+  type ProductCategory,
+} from '@storefront/contracts';
 import { api, errorMessage } from '@/lib/api';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
-import type { Product } from '@storefront/contracts';
 import { fmtCount, fmtMoney, plural } from '@/lib/format';
-
-const LOW = 5;
 
 interface FormState {
   title: string;
@@ -63,7 +68,7 @@ type View = 'all' | 'low' | ProductCategory;
 /** A piece's stock state: the one status mark its row carries. */
 function stockState(p: Product) {
   const out = p.sizes.filter(s => s.stock === 0).map(s => s.size);
-  const low = p.sizes.filter(s => s.stock > 0 && s.stock < LOW).map(s => s.size);
+  const low = p.sizes.filter(s => s.stock > 0 && isLowStock(s.stock)).map(s => s.size);
   return { out, low, needs: out.length > 0 || low.length > 0 };
 }
 
@@ -170,7 +175,7 @@ export default function AdminProductsPage() {
       pieces: products.length,
       units: sizes.reduce((s, v) => s + v.stock, 0),
       soldOut: sizes.filter(s => s.stock === 0).length,
-      low: sizes.filter(s => s.stock > 0 && s.stock < LOW).length,
+      low: sizes.filter(s => s.stock > 0 && isLowStock(s.stock)).length,
       needs: products.filter(p => stockState(p).needs).length,
     };
   }, [products]);
@@ -185,8 +190,8 @@ export default function AdminProductsPage() {
 
   const finding = totals
     ? totals.soldOut + totals.low === 0
-      ? `Every size of all ${plural(totals.pieces, 'piece')} has ${LOW} or more in stock.`
-      : `${totals.soldOut ? `${plural(totals.soldOut, 'size')} sold out` : 'No size is sold out'}; ${plural(totals.low, 'size')} under ${LOW}, across ${plural(totals.needs, 'piece')}.`
+      ? `Every size of all ${plural(totals.pieces, 'piece')} has ${LOW_STOCK_THRESHOLD} or more in stock.`
+      : `${totals.soldOut ? `${plural(totals.soldOut, 'size')} sold out` : 'No size is sold out'}; ${plural(totals.low, 'size')} under ${LOW_STOCK_THRESHOLD}, across ${plural(totals.needs, 'piece')}.`
     : null;
 
   return (
@@ -208,7 +213,7 @@ export default function AdminProductsPage() {
           { label: 'Pieces in the catalogue', value: totals ? fmtCount(totals.pieces) : '' },
           { label: 'Units in stock', value: totals ? fmtCount(totals.units) : '' },
           { label: 'Sizes sold out', value: totals ? fmtCount(totals.soldOut) : '' },
-          { label: `Sizes under ${LOW}`, value: totals ? fmtCount(totals.low) : '' },
+          { label: `Sizes under ${LOW_STOCK_THRESHOLD}`, value: totals ? fmtCount(totals.low) : '' },
         ]}
       />
 
@@ -233,7 +238,9 @@ export default function AdminProductsPage() {
           <LoadingRows rows={8} className="px-4" />
         ) : rows.length === 0 ? (
           <div className="p-4">
-            <Empty>{view === 'low' ? `Every size has ${LOW} or more in stock.` : 'No pieces here yet. Add one with New product.'}</Empty>
+            <Empty>
+              {view === 'low' ? `Every size has ${LOW_STOCK_THRESHOLD} or more in stock.` : 'No pieces here yet. Add one with New product.'}
+            </Empty>
           </div>
         ) : (
           <Table data-testid="products-table">
@@ -285,7 +292,7 @@ export default function AdminProductsPage() {
                         {p.sizes.map(s => (
                           <span key={s.size} className="inline-flex min-w-[64px] items-baseline gap-1 whitespace-nowrap">
                             <span className="text-xs text-muted-foreground">{s.size}</span>
-                            <span className={cn(s.stock < LOW && 'font-semibold')}>{s.stock}</span>
+                            <span className={cn(isLowStock(s.stock) && 'font-semibold')}>{s.stock}</span>
                           </span>
                         ))}
                       </span>
@@ -297,7 +304,7 @@ export default function AdminProductsPage() {
                           Sold out in {state.out.length > 2 ? `${state.out.length} sizes` : state.out.join(', ')}
                         </Pill>
                       ) : state.low.length ? (
-                        <Pill tone="warning" title={`Under ${LOW} in ${state.low.join(', ')}`}>
+                        <Pill tone="warning" title={`Under ${LOW_STOCK_THRESHOLD} in ${state.low.join(', ')}`}>
                           Low in {state.low.length > 2 ? `${state.low.length} sizes` : state.low.join(', ')}
                         </Pill>
                       ) : (

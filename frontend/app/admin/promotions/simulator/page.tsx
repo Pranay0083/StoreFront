@@ -22,7 +22,7 @@ import { Mark } from '@/components/admin/shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ReceiptLine, discountGroups, shippingCharged } from '@/components/receipt';
+import { ReceiptLine, discountGroups } from '@/components/receipt';
 import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { inWords } from '@/lib/words';
@@ -30,10 +30,13 @@ import {
   capitalise,
   CUSTOMER_SEGMENT_LABELS,
   CUSTOMER_SEGMENTS,
+  firstSizeInStock,
   MAX_LINE_QTY,
   MAX_PROMO_CODES,
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
+  shippingCharged,
+  STORE_NAME,
   toCartLine,
   type CustomerSegment,
   type PaymentMethod,
@@ -74,7 +77,7 @@ function Receipt({ breakdown, running, context }: { breakdown: PriceBreakdown | 
       <div className="edge-perforated bg-card px-6 py-8 text-sm text-muted-foreground" aria-busy={running}>
         <div className="flex items-center gap-2 text-foreground">
           <Mark className="h-5 w-4" />
-          <span className="text-sm font-extrabold tracking-[-0.04em]">STOREFRONT</span>
+          <span className="text-sm font-extrabold tracking-[-0.04em]">{STORE_NAME}</span>
         </div>
         <p className="mt-6">{running ? 'Pricing the cart…' : 'Add pieces and press Simulate; the receipt prints here.'}</p>
         <div className="mt-6 space-y-2" aria-hidden>
@@ -96,7 +99,7 @@ function Receipt({ breakdown, running, context }: { breakdown: PriceBreakdown | 
       <div className="flex items-center justify-between gap-3">
         <span className="flex items-center gap-2">
           <Mark className="h-5 w-4" />
-          <span className="text-sm font-extrabold tracking-[-0.04em]">STOREFRONT</span>
+          <span className="text-sm font-extrabold tracking-[-0.04em]">{STORE_NAME}</span>
         </span>
         <span className="text-xs text-muted-foreground">Simulated</span>
       </div>
@@ -183,7 +186,7 @@ export default function PromotionSimulatorPage() {
 
   const add = (p: Product) =>
     setLines(prev => {
-      const size = p.sizes.find(s => s.stock > 0)?.size ?? p.sizes[0]?.size;
+      const size = firstSizeInStock(p)?.size ?? p.sizes[0]?.size;
       const existing = prev.find(l => l.productId === p._id && l.size === size);
       if (existing) return prev.map(l => (l === existing ? { ...l, qty: Math.min(MAX_LINE_QTY, l.qty + 1) } : l));
       return [

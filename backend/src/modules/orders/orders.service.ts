@@ -1,5 +1,6 @@
 import {
   customerActor,
+  shippingCharged,
   staffActor,
   systemActor,
   type CreateOrderInput,
@@ -79,7 +80,7 @@ function orderPricingFrom(breakdown: PriceBreakdown, codes: readonly string[], q
     pricing,
     subtotal: breakdown.listSubtotal,
     discount: breakdown.listSubtotal - linesTotal,
-    shipping: breakdown.shipping - breakdown.shippingDiscount,
+    shipping: shippingCharged(breakdown),
   };
 }
 

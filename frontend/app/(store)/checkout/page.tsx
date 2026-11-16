@@ -12,6 +12,7 @@ import { useAuth, useCart } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, ApiError, errorMessage } from '@/lib/api';
+import { firstIssuePerField } from '@/lib/format';
 import { queryKeys } from '@/lib/query';
 import { usePriceQuote } from '@/lib/use-price-quote';
 import {
@@ -20,9 +21,12 @@ import {
   POLICY_HIGHLIGHTS,
   policyPath,
   REQUOTE_ERROR_CODES,
+  STORE_NAME,
   toCartLine,
   type Address,
   type Order,
+  type PaymentSetup,
+  type PaymentsConfig,
 } from '@storefront/contracts';
 import { PolicyHighlights } from '../policies/_components/policy-highlights';
 
@@ -42,9 +46,6 @@ interface RazorpayOptions {
   prefill: { name: string; contact: string };
   handler: (res: RazorpaySuccess) => void;
 }
-
-type PaymentSetup =
-  { mode: 'demo' } | { mode: 'razorpay'; keyId: string; amount: number; currency: string; razorpayOrderId: string; orderId: string };
 
 declare global {
   interface Window {
@@ -99,14 +100,8 @@ const FIELDS: Array<{
 
 /** The API's own address rules: the first problem with each field. */
 function validate(a: Address): Partial<Record<AddressKey, string>> {
-  const errors: Partial<Record<AddressKey, string>> = {};
   const result = AddressSchema.safeParse(a);
-  if (result.success) return errors;
-  for (const issue of result.error.issues) {
-    const key = issue.path[0] as AddressKey;
-    errors[key] ??= issue.message;
-  }
-  return errors;
+  return result.success ? {} : firstIssuePerField<AddressKey>(result.error);
 }
 
 export default function CheckoutPage() {
@@ -117,7 +112,7 @@ export default function CheckoutPage() {
   // cannot be read, the page does not claim demo mode.
   const paymentConfig = useQuery({
     queryKey: queryKeys.paymentConfig,
-    queryFn: () => api<{ mode: 'demo' | 'razorpay' }>('/payments/config'),
+    queryFn: () => api<PaymentsConfig>('/payments/config'),
     staleTime: Infinity,
   });
   const demoMode = paymentConfig.data?.mode === 'demo';
@@ -176,12 +171,13 @@ export default function CheckoutPage() {
     });
     const Razorpay = window.Razorpay;
     if (!Razorpay) throw new Error('We couldn’t load Razorpay. Check your connection and try again.');
+    if (!setup.keyId || !setup.razorpayOrderId) throw new Error('Payments are unavailable right now. Try again in a moment.');
     const rzp = new Razorpay({
       key: setup.keyId,
       amount: setup.amount,
       currency: setup.currency,
       order_id: setup.razorpayOrderId,
-      name: 'STOREFRONT',
+      name: STORE_NAME,
       description: order.orderNumber,
       prefill: { name: address.name, contact: address.phone },
       handler: async res => {

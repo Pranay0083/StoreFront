@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { STORE_NAME } from '@storefront/contracts';
 
 function Code({ children }: { children: string }) {
   return (
@@ -48,7 +49,7 @@ export default function DocsPage() {
   return (
     <div data-testid="docs-page" className="mx-auto max-w-[1760px] px-4 pb-8 pt-10 sm:px-8 sm:pt-16">
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end lg:gap-8">
-        <h1 className="animate-rise text-balance text-display-lg font-extrabold lg:col-span-7">Build on STOREFRONT</h1>
+        <h1 className="animate-rise text-balance text-display-lg font-extrabold lg:col-span-7">Build on {STORE_NAME}</h1>
         <div className="animate-rise [animation-delay:80ms] lg:col-span-5">
           <p className="max-w-[46ch] text-lg">
             Three ways in: a REST API for programs, an MCP server so any AI client can use the store as tools, and Aria, the shopping

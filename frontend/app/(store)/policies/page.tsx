@@ -1,18 +1,17 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { SITE_NAME, absoluteUrl } from '@/lib/site';
-import { POLICIES, policyPath } from '@storefront/contracts';
+import { absoluteUrl } from '@/lib/site';
+import { POLICIES, policyPath, STORE_NAME } from '@storefront/contracts';
 import { fmtPolicyDate } from './_components/policy-document';
 import { PolicyHighlights } from './_components/policy-highlights';
 
-const DESCRIPTION =
-  'Delivery, returns, cancellations, payments, sizes, privacy and terms at STOREFRONT, each one exactly what the shop does.';
+const DESCRIPTION = `Delivery, returns, cancellations, payments, sizes, privacy and terms at ${STORE_NAME}, each one exactly what the shop does.`;
 
 export const metadata: Metadata = {
-  title: `Store policies — ${SITE_NAME}`,
+  title: `Store policies — ${STORE_NAME}`,
   description: DESCRIPTION,
   alternates: { canonical: absoluteUrl('/policies') },
-  openGraph: { type: 'website', url: absoluteUrl('/policies'), siteName: SITE_NAME, title: 'Store policies', description: DESCRIPTION },
+  openGraph: { type: 'website', url: absoluteUrl('/policies'), siteName: STORE_NAME, title: 'Store policies', description: DESCRIPTION },
 };
 
 const latest = POLICIES.map(d => d.lastUpdated)

@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import {
   ACTIVE_IMPORT_STATUSES,
   IMPORT_COLUMNS,
+  orList,
   PRODUCT_CATEGORIES,
   type ImportColumn,
   type ImportRowError,
@@ -48,7 +49,7 @@ const STATUS: Record<ImportStatus, { label: string; tone: PillTone }> = {
 const COLUMN_HELP: Partial<Record<ImportColumn, string>> = {
   title: 'The piece’s name',
   slug: 'Its URL key; an existing slug updates that piece',
-  category: `${PRODUCT_CATEGORIES.slice(0, -1).join(', ')} or ${PRODUCT_CATEGORIES.at(-1)}`,
+  category: orList(PRODUCT_CATEGORIES),
   price: 'In rupees',
   compare_at_price: 'In rupees',
   images: 'URLs separated by |',

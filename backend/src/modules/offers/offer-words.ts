@@ -1,6 +1,7 @@
 import {
   capitalise,
   formatINR,
+  orList,
   PAYMENT_METHOD_LABELS,
   STORE_TIME_ZONE,
   STORE_TIME_ZONE_LABEL,
@@ -23,8 +24,6 @@ const SEGMENTS: Record<CustomerSegment, string> = {
 const METHODS: Record<PaymentMethod, string> = { ...PAYMENT_METHOD_LABELS, wallet: 'a wallet' };
 const storeDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: STORE_TIME_ZONE });
 
-const joinWords = (words: readonly string[], last = 'and') =>
-  words.length <= 1 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} ${last} ${words[words.length - 1]}`;
 const hour = (h: number) => `${String(h % 24).padStart(2, '0')}:00`;
 
 function term(spec: ConditionSpec): string[] {
@@ -36,17 +35,18 @@ function term(spec: ConditionSpec): string[] {
     case 'customerSegment':
       return [SEGMENTS[spec.segment]];
     case 'paymentMethod':
-      return [
-        `When you pay by ${joinWords(
-          spec.methods.map(m => METHODS[m]),
-          'or',
-        )}`,
-      ];
+      return [`When you pay by ${orList(spec.methods.map(m => METHODS[m]))}`];
     case 'cartContains':
       return [`With at least ${spec.minQty} of ${describeSelector(spec.selector)} in the bag`];
     case 'dateWindow': {
       const out: string[] = [];
-      if (spec.daysOfWeek) out.push(`Every ${joinWords(spec.daysOfWeek.map(d => DAYS[d]))}`);
+      if (spec.daysOfWeek)
+        out.push(
+          `Every ${orList(
+            spec.daysOfWeek.map(d => DAYS[d]),
+            'and',
+          )}`,
+        );
       if (spec.hours) out.push(`From ${hour(spec.hours.start)} to ${hour(spec.hours.end)} ${STORE_TIME_ZONE_LABEL}`);
       if (spec.from) out.push(`From ${storeDate.format(new Date(spec.from))}`);
       if (spec.to) out.push(`Until ${storeDate.format(new Date(spec.to))}`);

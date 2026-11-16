@@ -18,14 +18,14 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 /** Each status as the customer's order pages name it. */
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  created: 'Created',
+  created: 'Order placed',
   paid: 'Paid',
   packed: 'Packed',
   shipped: 'Shipped',
   delivered: 'Delivered',
   cancelled: 'Cancelled',
   refund_requested: 'Refund requested',
-  partially_refunded: 'Partially refunded',
+  partially_refunded: 'Partly refunded',
   refunded: 'Refunded',
 };
 
@@ -88,6 +88,30 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const isWithinRefundWindow = (deliveredAt: Date, now: Date, windowDays = REFUND_WINDOW_DAYS): boolean =>
   now.getTime() - deliveredAt.getTime() <= windowDays * DAY_MS;
 
+/** What return eligibility reads from an order: `Time` is a Date in the API and an ISO string in the browser. */
+interface DeliveryRecord<Time extends Date | string> {
+  status: OrderStatus;
+  deliveredAt?: Time;
+  statusHistory: readonly { to: OrderStatus; at: Time }[];
+}
+
+export type ReturnEligibility = 'eligible' | 'not_delivered' | 'window_closed';
+
+/**
+ * Whether the customer can return delivered goods at `now`. Orders that have not been delivered are
+ * cancelled instead; delivered ones only inside the refund window. Orders delivered before
+ * `deliveredAt` was stored carry the date only in their status history; with neither, the window is open.
+ */
+export function returnEligibility<Time extends Date | string>(
+  order: DeliveryRecord<Time>,
+  now: Date,
+  windowDays = REFUND_WINDOW_DAYS,
+): ReturnEligibility {
+  if (!PARTIAL_REFUND_STATUSES.includes(order.status)) return 'not_delivered';
+  const deliveredAt = order.deliveredAt ?? [...order.statusHistory].reverse().find(e => e.to === 'delivered')?.at;
+  return deliveredAt === undefined || isWithinRefundWindow(new Date(deliveredAt), now, windowDays) ? 'eligible' : 'window_closed';
+}
+
 export const REVENUE_STATUSES: readonly OrderStatus[] = ['paid', 'packed', 'shipped', 'delivered', 'partially_refunded'];
 
 /** Paid orders the warehouse still has to ship. */
@@ -95,6 +119,9 @@ export const AWAITING_FULFILMENT_STATUSES: readonly OrderStatus[] = ['paid', 'pa
 
 /** Every status an order can only reach after its payment was captured. */
 export const PAID_STATUSES: readonly OrderStatus[] = [...REVENUE_STATUSES, 'refund_requested', 'refunded'];
+
+/** Statuses after which the order goes no further for the customer: it never shipped, or all of it came back. */
+export const STOPPED_STATUSES: readonly OrderStatus[] = ['cancelled', 'refunded'];
 
 const RefundLineSchema = z
   .object({
@@ -189,6 +216,12 @@ export const BulkTransitionSchema = z
   .strict();
 export type BulkTransitionInput = z.infer<typeof BulkTransitionSchema>;
 
+export interface BulkTransitionResult {
+  updated: number;
+  /** Orders left as they were: by order number when the order exists, by id when it does not. */
+  rejected: { id: string; reason: string }[];
+}
+
 interface OrderItem {
   productId: string;
   title: string;
@@ -236,6 +269,20 @@ export interface StatusEvent {
   note: string;
   at: string;
 }
+
+export const PAYMENT_MODES = ['demo', 'razorpay'] as const;
+export type PaymentMode = (typeof PAYMENT_MODES)[number];
+
+/** `GET /payments/config`: which gateway takes payments, and its public key. */
+export interface PaymentsConfig {
+  mode: PaymentMode;
+  keyId: string | null;
+}
+
+/** `POST /payments/create`: what the browser needs to collect payment for an order. */
+export type PaymentSetup =
+  | { mode: 'demo'; orderId: string; amount: Paise }
+  | { mode: 'razorpay'; keyId: string | null; amount: Paise; currency: string; razorpayOrderId?: string; orderId: string };
 
 interface OrderPayment {
   provider: string;
@@ -300,4 +347,12 @@ export interface Order {
   deliveredAt?: string;
   reservedUntil?: string;
   createdAt: string;
+}
+
+/** `GET /admin/orders`: one page of orders, newest first. */
+export interface AdminOrdersPage<O = Order> {
+  orders: O[];
+  total: number;
+  page: number;
+  pages: number;
 }

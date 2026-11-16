@@ -10,7 +10,7 @@ import { MAX_CART_LINES, MAX_LINE_QTY } from './cart';
 import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE, formatINR, shippingFor } from './money';
 import { CUSTOMER_CANCELLABLE_STATUSES, ORDER_STATUS_LABELS, REFUND_WINDOW_DAYS, type OrderStatus } from './orders';
 import { MAX_PROMO_CODES, PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from './pricing';
-import { capitalise } from './text';
+import { capitalise, orList } from './text';
 
 /**
  * Minutes an unpaid order holds its stock. Mirrors the API's `RESERVATION_TTL_MINUTES` default;
@@ -67,9 +67,6 @@ const STATUS_PHRASE: Record<OrderStatus, string> = {
   refunded: 'refunded',
 };
 
-const orList = (items: readonly string[], word = 'or') =>
-  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ${word} ${items[items.length - 1]}`;
-
 /** The methods Razorpay can take, in the order a shopper thinks of them. */
 const razorpayMethods = (['card', 'upi', 'netbanking', 'wallet'] as const)
   .filter(m => PAYMENT_METHODS.includes(m))
@@ -78,12 +75,6 @@ const razorpayMethods = (['card', 'upi', 'netbanking', 'wallet'] as const)
 const cancellable = CUSTOMER_CANCELLABLE_STATUSES.map(s => STATUS_PHRASE[s]);
 /** Cancellable statuses after payment: cancelling one of these is a full refund. */
 const cancellablePaid = CUSTOMER_CANCELLABLE_STATUSES.filter(s => s !== 'created').map(s => STATUS_PHRASE[s]);
-
-export const ORDER_LIMITS = {
-  perLine: MAX_LINE_QTY,
-  distinctPieces: MAX_CART_LINES,
-  promoCodes: MAX_PROMO_CODES,
-} as const;
 
 /** Two worked examples of the delivery rule, computed by the same function checkout uses. */
 const shippingExamples = [FREE_SHIPPING_THRESHOLD - 50_000, FREE_SHIPPING_THRESHOLD].map(subtotal => {
@@ -376,9 +367,7 @@ const payments: PolicyDocument = {
         p(
           'Your receipt is priced by the store’s pricing engine, which finds the cheapest combination of the offers you qualify for. When you pay, the server prices the same bag again. If anything changed, for example a price moved or an offer ended or ran out, checkout stops and shows you the new total so you can decide.',
         ),
-        p(
-          `Each order can carry up to ${ORDER_LIMITS.promoCodes} promo codes. A code that doesn’t lower your total is shown with the reason.`,
-        ),
+        p(`Each order can carry up to ${MAX_PROMO_CODES} promo codes. A code that doesn’t lower your total is shown with the reason.`),
       ],
     },
     {
@@ -561,9 +550,9 @@ const terms: PolicyDocument = {
           'Pressing Pay places your order and holds its pieces while you pay. The order is confirmed once the payment is verified. If a piece sells out before that, or the payment arrives after the hold has ended, the order is cancelled and any payment is refunded automatically.',
         ),
         list(
-          `Up to ${ORDER_LIMITS.perLine} of the same piece and size per order.`,
-          `Up to ${ORDER_LIMITS.distinctPieces} different pieces per order.`,
-          `Up to ${ORDER_LIMITS.promoCodes} promo codes per order.`,
+          `Up to ${MAX_LINE_QTY} of the same piece and size per order.`,
+          `Up to ${MAX_CART_LINES} different pieces per order.`,
+          `Up to ${MAX_PROMO_CODES} promo codes per order.`,
         ),
         p(
           'Cancelling, returning and refunding follow the Cancellations and Returns and refunds policies. Delivery follows the Shipping and delivery policy.',

@@ -14,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { isStaff, PRODUCT_CATEGORIES } from '@storefront/contracts';
+import { isStaff, PRODUCT_CATEGORIES, STORE_NAME } from '@storefront/contracts';
 
 /** The bar keeps to five links: the four departments (which together are the whole catalogue) and the offers. */
 const NAV = [
@@ -49,7 +49,7 @@ export function Navbar() {
     <header className="sticky top-0 z-40 bg-background">
       <div className="mx-auto flex h-16 max-w-[1760px] items-center justify-between gap-6 px-4 sm:px-8">
         <Link href="/" data-testid="nav-logo" className="-ml-0.5 text-2xl font-extrabold tracking-[-0.05em]">
-          STOREFRONT
+          {STORE_NAME}
         </Link>
 
         <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">

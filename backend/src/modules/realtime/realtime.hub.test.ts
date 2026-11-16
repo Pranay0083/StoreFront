@@ -35,13 +35,13 @@ describe('RealtimeHub', () => {
     await api2.attach(b, ['orders:user:1']);
     await api2.attach(other, ['orders:user:2']);
 
-    await worker.publish('orders:user:1', 'order.status', { orderId: 'o1', status: 'paid' });
+    await worker.publish('orders:user:1', 'order.status', { orderId: 'o1', orderNumber: 'SF-1', status: 'paid' });
     await flush();
     expect(a.events()).toHaveLength(1);
     expect(b.events()).toHaveLength(1);
     expect(other.events()).toHaveLength(0);
     expect(a.events()[0]).toMatch(
-      /^id: \d+-\d+\nevent: order\.status\ndata: \{"channel":"orders:user:1","orderId":"o1","status":"paid"\}\n\n$/,
+      /^id: \d+-\d+\nevent: order\.status\ndata: \{"channel":"orders:user:1","orderId":"o1","orderNumber":"SF-1","status":"paid"\}\n\n$/,
     );
     expect(a.chunks[0]).toBe('retry: 5000\n\n');
   });
@@ -50,7 +50,7 @@ describe('RealtimeHub', () => {
     const pubsub = new LocalPubSub();
     const hub = new RealtimeHub(pubsub, logger, { bufferSize: 3, heartbeatMs: 60_000 });
     await hub.attach(client(), ['admin:orders']);
-    for (let i = 0; i < 5; i++) await hub.publish('admin:orders', 'order.placed', { n: i });
+    for (let i = 0; i < 5; i++) await hub.publish('admin:orders', 'order.placed', { orderId: `o${i}`, orderNumber: `SF-${i}`, total: i });
     await flush();
 
     const fresh = client();
@@ -59,12 +59,12 @@ describe('RealtimeHub', () => {
 
     const all = client();
     await hub.attach(all, ['admin:orders'], '0-0');
-    expect(all.events().map(e => JSON.parse(e.split('data: ')[1]).n)).toEqual([2, 3, 4]);
+    expect(all.events().map(e => JSON.parse(e.split('data: ')[1]).total)).toEqual([2, 3, 4]);
 
     const resumed = client();
     const thirdId = /^id: (\S+)/.exec(all.events()[1])![1];
     await hub.attach(resumed, ['admin:orders'], thirdId);
-    expect(resumed.events().map(e => JSON.parse(e.split('data: ')[1]).n)).toEqual([4]);
+    expect(resumed.events().map(e => JSON.parse(e.split('data: ')[1]).total)).toEqual([4]);
   });
 
   it('sends heartbeats and ends streams on close', async () => {

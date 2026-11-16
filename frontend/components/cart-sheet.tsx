@@ -2,11 +2,10 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { formatINR, FREE_SHIPPING_THRESHOLD, lineKey, type CartItem } from '@storefront/contracts';
+import { formatINR, FREE_SHIPPING_THRESHOLD, lineKey, shippingCharged, shippingFor, type CartItem } from '@storefront/contracts';
 import { BagLine } from '@/components/checkout/bag-line';
 import { PriceBreakdown } from '@/components/price-breakdown';
 import { useCart } from '@/components/providers';
-import { shippingCharged } from '@/components/receipt';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { usePriceQuote } from '@/lib/use-price-quote';
@@ -23,7 +22,7 @@ export function CartSheet() {
   const breakdown = quote?.breakdown ?? null;
   const priced = new Map((breakdown?.lines ?? []).map(l => [lineKey(l), l]));
   // A free-delivery offer in the quote makes shipping free below the threshold too.
-  const shipsFree = breakdown ? shippingCharged(breakdown) === 0 : subtotal >= FREE_SHIPPING_THRESHOLD;
+  const shipsFree = (breakdown ? shippingCharged(breakdown) : shippingFor(subtotal)) === 0;
   const toFreeShipping = FREE_SHIPPING_THRESHOLD - subtotal;
   const close = () => setOpen(false);
 

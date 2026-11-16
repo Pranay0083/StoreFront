@@ -5,12 +5,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useCart } from '@/components/providers';
-import { ReceiptLine, shippingCharged } from '@/components/receipt';
+import { ReceiptLine } from '@/components/receipt';
 import { Button } from '@/components/ui/button';
 import { usePriceQuote } from '@/lib/use-price-quote';
 import { cn } from '@/lib/utils';
 import type { CartLine, PriceBreakdown, PriceQuote } from '@storefront/contracts';
-import { formatINR } from '@storefront/contracts';
+import { formatINR, shippingCharged, STORE_NAME } from '@storefront/contracts';
 
 export interface LookPiece {
   id: string;
@@ -153,7 +153,7 @@ function Receipt({
       className="edge-perforated bg-card px-6 pb-10 pt-11 text-card-foreground sm:px-8 [&_:focus-visible]:outline-foreground"
     >
       <div className="flex items-baseline justify-between gap-4">
-        <p className="text-xl font-extrabold tracking-[-0.04em]">STOREFRONT</p>
+        <p className="text-xl font-extrabold tracking-[-0.04em]">{STORE_NAME}</p>
         <p className="text-sm text-muted-foreground">
           {count} piece{count === 1 ? '' : 's'}
         </p>

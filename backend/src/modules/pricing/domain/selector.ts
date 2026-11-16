@@ -1,4 +1,4 @@
-import type { ProductSelector } from '@storefront/contracts';
+import { orList, type ProductSelector } from '@storefront/contracts';
 
 export interface SelectableProduct {
   productId: string;
@@ -22,6 +22,5 @@ export function describeSelector(selector: ProductSelector | undefined): string 
   if (!selector) return 'any item';
   const parts = [...(selector.slugs ?? []).map(humanize), ...(selector.categories ?? []).map(c => `${c} items`)];
   if (selector.productIds?.length) parts.push(selector.productIds.length === 1 ? 'a selected product' : 'selected products');
-  if (parts.length <= 2) return parts.join(' or ');
-  return `${parts.slice(0, -1).join(', ')} or ${parts[parts.length - 1]}`;
+  return orList(parts);
 }

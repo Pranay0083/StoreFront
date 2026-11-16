@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { CUSTOMER_CANCELLABLE_STATUSES, formatINR, isWithinRefundWindow, PARTIAL_REFUND_STATUSES, type Order } from '@storefront/contracts';
+import { CUSTOMER_CANCELLABLE_STATUSES, formatINR, PAID_STATUSES, returnEligibility, type Order } from '@storefront/contracts';
 import { toast } from 'sonner';
 import { orderReceipt } from '@/components/checkout/order-receipt';
 import { OrderTimeline } from '@/components/order-timeline';
@@ -73,7 +73,7 @@ function OrderDetailContent() {
     if (search.get('paid')) toast.success('Payment received. Your order is confirmed.', { id: `paid-${id}` });
   }, [search, id]);
 
-  const live = useLiveEvents<{ orderId?: string }>(['orders'], e => {
+  const live = useLiveEvents(['orders'], e => {
     if (e.data.orderId !== id) return;
     queryClient.invalidateQueries({ queryKey: queryKeys.order(id) });
     queryClient.invalidateQueries({ queryKey: queryKeys.orders, exact: true });
@@ -113,9 +113,8 @@ function OrderDetailContent() {
   if (!order || !breakdown) return <OrderSkeleton />;
 
   const cancellable = CUSTOMER_CANCELLABLE_STATUSES.includes(order.status);
-  const paidAlready = order.status !== 'created';
-  const refundable =
-    PARTIAL_REFUND_STATUSES.includes(order.status) && !!order.deliveredAt && isWithinRefundWindow(new Date(order.deliveredAt), new Date());
+  const paidAlready = PAID_STATUSES.includes(order.status);
+  const refundable = returnEligibility(order, new Date()) === 'eligible';
   const pieces = order.items.reduce((s, i) => s + i.qty, 0);
 
   return (
@@ -140,7 +139,13 @@ function OrderDetailContent() {
         </div>
         <div className="sm:text-right">
           <p className="text-[15px] text-muted-foreground">
-            {order.refundedAmount > 0 ? `Paid, ${formatINR(order.refundedAmount)} refunded` : paidAlready ? 'Total paid' : 'Total due'}
+            {order.refundedAmount > 0
+              ? `Paid, ${formatINR(order.refundedAmount)} refunded`
+              : paidAlready
+                ? 'Total paid'
+                : order.status === 'created'
+                  ? 'Total due'
+                  : 'Total'}
           </p>
           <p className="mt-1 text-display-md font-extrabold">{formatINR(order.total)}</p>
         </div>

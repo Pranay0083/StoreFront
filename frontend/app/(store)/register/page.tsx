@@ -9,21 +9,21 @@ import { useAuth } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
-import { MIN_PASSWORD_LENGTH } from '@storefront/contracts';
+import { firstIssuePerField } from '@/lib/format';
+import { safeNext } from '@/lib/site';
+import { MIN_PASSWORD_LENGTH, RegisterSchema, type RegisterInput } from '@storefront/contracts';
 
 function RegisterContent() {
   const { user, register } = useAuth();
   const router = useRouter();
   const search = useSearchParams();
-  // Only ever return to a page on this site.
-  const raw = search.get('next');
-  const next = raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';
+  const next = safeNext(search.get('next')) ?? '/';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof RegisterInput, string>>>({});
 
   useEffect(() => {
     if (user) router.replace(next);
@@ -32,12 +32,14 @@ function RegisterContent() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setPasswordError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
-      document.getElementById('password')?.focus();
+    const parsed = RegisterSchema.safeParse({ name, email, password });
+    const errors = parsed.success ? {} : firstIssuePerField<keyof RegisterInput>(parsed.error);
+    setFieldErrors(errors);
+    const firstInvalid = (['name', 'email', 'password'] as const).find(k => errors[k]);
+    if (firstInvalid) {
+      document.getElementById(firstInvalid)?.focus();
       return;
     }
-    setPasswordError(null);
     setLoading(true);
     try {
       const u = await register(name, email, password);
@@ -58,8 +60,8 @@ function RegisterContent() {
           Keep your bag across devices, follow each order from paid to delivered, and return pieces in a few taps.
         </p>
 
-        <form onSubmit={submit} className="mt-8 space-y-5">
-          <Field id="name" label="Full name">
+        <form onSubmit={submit} noValidate className="mt-8 space-y-5">
+          <Field id="name" label="Full name" error={fieldErrors.name}>
             {control => (
               <Input
                 {...control}
@@ -70,10 +72,11 @@ function RegisterContent() {
                 onChange={e => setName(e.target.value)}
                 required
                 minLength={2}
+                className={INVALID}
               />
             )}
           </Field>
-          <Field id="email" label="Email">
+          <Field id="email" label="Email" error={fieldErrors.email}>
             {control => (
               <Input
                 {...control}
@@ -87,10 +90,11 @@ function RegisterContent() {
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 required
+                className={INVALID}
               />
             )}
           </Field>
-          <Field id="password" label="Password" hint={`At least ${MIN_PASSWORD_LENGTH} characters`} error={passwordError ?? undefined}>
+          <Field id="password" label="Password" hint={`At least ${MIN_PASSWORD_LENGTH} characters`} error={fieldErrors.password}>
             {control => (
               <Input
                 {...control}
@@ -98,10 +102,7 @@ function RegisterContent() {
                 autoComplete="new-password"
                 data-testid="register-password-input"
                 value={password}
-                onChange={e => {
-                  setPassword(e.target.value);
-                  if (passwordError && e.target.value.length >= MIN_PASSWORD_LENGTH) setPasswordError(null);
-                }}
+                onChange={e => setPassword(e.target.value)}
                 minLength={MIN_PASSWORD_LENGTH}
                 required
                 className={INVALID}

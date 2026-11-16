@@ -11,7 +11,7 @@ export const RevenueQuerySchema = z.object({
 });
 
 export const LowStockQuerySchema = z.object({
-  threshold: z.coerce.number().positive().catch(5),
+  threshold: z.coerce.number().positive().optional().catch(undefined),
 });
 
 export const AdminOrdersQuerySchema = z.object({

@@ -36,9 +36,6 @@ export const discountGroups = (f: ReceiptFigures): DiscountGroup[] =>
     promos: f.applied.filter(a => a.stage === s.stage),
   })).filter(g => g.total > 0);
 
-/** Shipping as charged: the fee less any free-delivery offer. */
-export const shippingCharged = (f: Pick<OrderPricingStages, 'shipping' | 'shippingDiscount'>) => f.shipping - f.shippingDiscount;
-
 /** One till line: the label (and a note under it) on the left, the figure on the one right edge. */
 export function ReceiptLine({
   label,

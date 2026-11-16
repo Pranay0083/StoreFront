@@ -5,6 +5,7 @@ import {
   toCartLine,
   type AgentChatResult,
   type AgentStreamEvent,
+  type ChatInput,
   type PendingActionView,
 } from '@storefront/contracts';
 import { ArrowUp, Check, Loader2, MessageSquare, Square, X } from 'lucide-react';
@@ -222,7 +223,7 @@ function AgentWidgetInner() {
     setInput('');
     setMessages(prev => [...prev, { role: 'user', content: message }, { role: 'assistant', content: '', tools: [], streaming: true }]);
     setLoading(true);
-    const body = {
+    const body: ChatInput = {
       sessionId: getSessionId(),
       message,
       context: { path: window.location.pathname, cart: items.map(toCartLine) },
@@ -230,8 +231,12 @@ function AgentWidgetInner() {
     const abort = new AbortController();
     abortRef.current = abort;
     try {
-      const res = await apiStream('/agent/chat/stream', body, abort.signal).catch(() => null);
-      if (!res?.ok || !res.body) {
+      // Only a stream that never reached the API falls back to a plain request; a refusal is shown as is.
+      const res = await apiStream('/agent/chat/stream', body, abort.signal).catch((e: unknown) => {
+        if (e instanceof ApiError || abort.signal.aborted) throw e;
+        return null;
+      });
+      if (!res?.body) {
         finish(await api<AgentChatResult>('/agent/chat', { method: 'POST', body: JSON.stringify(body) }));
         return;
       }

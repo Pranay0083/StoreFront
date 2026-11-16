@@ -1,4 +1,4 @@
-import { systemActor } from '@storefront/contracts';
+import { systemActor, type PaymentSetup } from '@storefront/contracts';
 import crypto from 'node:crypto';
 import type { Logger } from 'pino';
 import type { Wiring } from '../../core/lifecycle';
@@ -68,7 +68,7 @@ export class PaymentsService {
     });
   }
 
-  async createPayment(orderId: string, user: AuthUser) {
+  async createPayment(orderId: string, user: AuthUser): Promise<PaymentSetup> {
     const order = await this.orders.getOwned(orderId, user.id);
     order.assertPayable();
 

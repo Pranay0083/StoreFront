@@ -5,8 +5,8 @@ import { OfferTag } from '@/components/offers/offer-tag';
 import { Reveal } from '@/components/reveal';
 import { Button } from '@/components/ui/button';
 import { serverApi } from '@/lib/server-api';
-import { SITE_NAME, absoluteUrl } from '@/lib/site';
-import { OFFER_KINDS, type Offer, type OfferKind } from '@storefront/contracts';
+import { absoluteUrl } from '@/lib/site';
+import { OFFER_KINDS, type Offer, type OfferKind, STORE_NAME } from '@storefront/contracts';
 
 /** Matches OFFERS_REVALIDATE_SECONDS (route config must be a literal); the `offers` tag refreshes it sooner. */
 export const revalidate = 120;
@@ -21,11 +21,10 @@ const GROUPS: Record<OfferKind, { heading: string; note: string }> = {
 };
 
 export const metadata: Metadata = {
-  title: `Offers — ${SITE_NAME}`,
-  description:
-    'Every offer running now at STOREFRONT: sets, multi-buys, spend-more discounts and codes, each with a worked example priced by the optimizer that prices your bag.',
+  title: `Offers — ${STORE_NAME}`,
+  description: `Every offer running now at ${STORE_NAME}: sets, multi-buys, spend-more discounts and codes, each with a worked example priced by the optimizer that prices your bag.`,
   alternates: { canonical: absoluteUrl('/offers') },
-  openGraph: { url: absoluteUrl('/offers'), title: `Offers — ${SITE_NAME}`, siteName: SITE_NAME, type: 'website' },
+  openGraph: { url: absoluteUrl('/offers'), title: `Offers — ${STORE_NAME}`, siteName: STORE_NAME, type: 'website' },
 };
 
 function Group({ kind, offers }: { kind: OfferKind; offers: Offer[] }) {
