@@ -125,7 +125,7 @@ low-stock alerts (`$unwind sizes → $match stock < 5`).
 ## Indexes
 
 - `products`: `{category:1, price:1}` compound (filters), text index on title+description (search), unique slug
-- `orders`: `{userId:1, createdAt:-1}`, `{status:1, createdAt:-1}`, `payment.gatewayOrderId`, sparse `payment.gatewayPaymentId` and `refunds.gatewayRefundId`
+- `orders`: `{userId:1, createdAt:-1}`, `{status:1, createdAt:-1}`, sparse `payment.gatewayOrderId`, `payment.gatewayPaymentId` and `refunds.gatewayRefundId`
 - `stockreservations`: unique `orderId`, `{status:1, expiresAt:1}` · `inventorymovements`: `{productId:1, size:1, createdAt:-1}`, `orderId`
 - `outbox`: `{status:1, nextAttemptAt:1}`, TTL on processed events · `idempotencykeys`: 24h TTL · `promotion_redemptions`: unique `orderId`, `{promotions.promotionId:1, status:1}`
 - `reviews`: unique `{productId:1, userId:1}` · `webhookevents`: unique `eventId` · `users`: unique email
