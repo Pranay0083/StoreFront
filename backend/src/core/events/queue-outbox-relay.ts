@@ -2,6 +2,7 @@ import type { Logger } from 'pino';
 import { requestContext } from '../observability/request-context';
 import type { PubSub } from '../pubsub';
 import type { JobContext, JobQueue } from '../queue/job-queue';
+import { backoffDelay } from '../resilience/retry';
 import type { EventBus } from './event-bus';
 import { DEFAULT_RELAY_OPTIONS, type OutboxRelay, type PollingRelayOptions } from './outbox-relay';
 import { OutboxStore } from './outbox.store';
@@ -124,7 +125,13 @@ export class QueueOutboxRelay implements OutboxRelay {
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
       this.logger.warn({ err, eventId: record._id }, 'Could not enqueue event handlers; will retry');
-      await this.store.reschedule(record._id, error, new Date(now.getTime() + this.options.baseBackoffMs * 2 ** (record.attempts - 1)));
+      await this.store.reschedule(
+        record._id,
+        error,
+        new Date(
+          now.getTime() + backoffDelay(record.attempts, { baseDelayMs: this.options.baseBackoffMs, maxDelayMs: Infinity, jitter: 'none' }),
+        ),
+      );
     }
   }
 }

@@ -3,12 +3,13 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { logger } from '../../core/logger';
 import type { Env } from '../../core/config/env';
+import { slugify } from '../../core/text';
 import { UserModel } from '../../modules/auth/user.model';
 import { ProductModel } from '../../modules/catalog/product.model';
 import { OrderModel } from '../../modules/orders/order.model';
 import { ReviewModel } from '../../modules/reviews/review.model';
 import { seedDemoExperiments } from './demo-experiments';
-import { DEMO_PRODUCTS, slugify } from './demo-products';
+import { DEMO_PRODUCTS } from './demo-products';
 import { seedDemoPromotions } from './demo-promotions';
 
 const rand = (n: number) => Math.floor(Math.random() * n);

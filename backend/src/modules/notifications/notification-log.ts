@@ -1,4 +1,5 @@
 import mongoose, { Schema } from 'mongoose';
+import { isDuplicateKeyError } from '../../core/persistence/mongo-errors';
 import type { Channel } from './channels';
 
 export const NOTIFICATION_STATUSES = ['sending', 'sent', 'failed'] as const;
@@ -45,8 +46,6 @@ schema.index({ createdAt: 1 }, { expireAfterSeconds: 180 * 24 * 3600 });
 
 export const NotificationLogModel = mongoose.model<NotificationLogRecord>('NotificationLog', schema, 'notification_log');
 
-const DUPLICATE_KEY = 11000;
-
 /** Idempotency ledger: one row per (key, channel). A row that reached `sent` is never sent again. */
 export class NotificationLogRepository {
   constructor(private readonly staleLockMs = 2 * 60_000) {}
@@ -57,7 +56,7 @@ export class NotificationLogRepository {
       await NotificationLogModel.create({ ...entry, status: 'sending', attempts: 1, lockedAt: now, createdAt: now });
       return true;
     } catch (e) {
-      if ((e as { code?: number }).code !== DUPLICATE_KEY) throw e;
+      if (!isDuplicateKeyError(e)) throw e;
     }
     const taken = await NotificationLogModel.findOneAndUpdate(
       {

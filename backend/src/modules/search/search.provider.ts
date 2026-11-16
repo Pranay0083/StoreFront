@@ -38,5 +38,3 @@ export interface SearchProvider {
   configure(): Promise<void>;
   ping(): Promise<boolean>;
 }
-
-export const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

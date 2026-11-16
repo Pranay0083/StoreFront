@@ -1,4 +1,4 @@
-import type { Redis } from '../redis';
+import { pingRedis, type Redis } from '../redis';
 
 /**
  * Values are stored serialized in both implementations, so callers always get a fresh copy and
@@ -100,12 +100,8 @@ export class RedisCache implements CacheProvider {
     return this.redis.incr(this.prefix + key);
   }
 
-  async ping(): Promise<boolean> {
-    try {
-      return (await this.redis.ping()) === 'PONG';
-    } catch {
-      return false;
-    }
+  ping(): Promise<boolean> {
+    return pingRedis(this.redis);
   }
 }
 

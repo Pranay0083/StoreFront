@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { safeEqual } from '../../../core/crypto';
 import { DemoGateway } from './demo.gateway';
 import { PermanentGatewayError } from './payment-gateway';
 import { PaymentGatewayFactory } from './payment-gateway.factory';
 import { RazorpayGateway, type RazorpayClient } from './razorpay.gateway';
-import { hmacSha256Hex, timingSafeEqualStr, verifyHmacSignature } from './signature';
+import { hmacSha256Hex, verifyHmacSignature } from './signature';
 
 const config = { keyId: 'rzp_test_key', keySecret: 'key-secret', webhookSecret: 'hook-secret' };
 
@@ -16,9 +17,9 @@ function fakeClient(overrides: Partial<{ create: unknown; refund: unknown }> = {
 
 describe('signature helpers', () => {
   it('compares in constant time and rejects mismatched lengths', () => {
-    expect(timingSafeEqualStr('abc', 'abc')).toBe(true);
-    expect(timingSafeEqualStr('abc', 'abd')).toBe(false);
-    expect(timingSafeEqualStr('abc', 'abcd')).toBe(false);
+    expect(safeEqual('abc', 'abc')).toBe(true);
+    expect(safeEqual('abc', 'abd')).toBe(false);
+    expect(safeEqual('abc', 'abcd')).toBe(false);
   });
 
   it('refuses to verify without a secret or signature', () => {

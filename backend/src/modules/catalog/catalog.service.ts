@@ -4,17 +4,12 @@ import { logger } from '../../core/logger';
 import { domainEvent } from '../../core/events/domain-events';
 import type { OutboxStore } from '../../core/events/outbox.store';
 import type { Session, TransactionRunner } from '../../core/persistence/transaction';
+import { slugify } from '../../core/text';
 import type { InventoryService } from '../inventory/inventory.service';
 import type { ProductRecord } from './product.model';
 import { encodeCursor } from './product-cursor';
 import { ProductQueryBuilder } from './product-query.builder';
 import type { ProductRepository } from './product.repository';
-
-export const slugify = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '');
 
 /** Full-text search port, implemented by the search module (Mongo text or Meilisearch). */
 export interface ProductSearch {

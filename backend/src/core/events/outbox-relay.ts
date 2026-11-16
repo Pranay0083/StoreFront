@@ -1,5 +1,6 @@
 import type { Logger } from 'pino';
 import { requestContext } from '../observability/request-context';
+import { backoffDelay } from '../resilience/retry';
 import type { EventBus } from './event-bus';
 import { OutboxStore } from './outbox.store';
 import type { OutboxRecord } from './outbox.model';
@@ -70,10 +71,6 @@ export class PollingOutboxRelay implements OutboxRelay {
     return this.draining;
   }
 
-  backoff(attempt: number): number {
-    return this.options.baseBackoffMs * 2 ** Math.max(0, attempt - 1);
-  }
-
   private async drainLoop(fixedNow?: Date): Promise<number> {
     let processed = 0;
     const claimedThisRun = new Set<string>();
@@ -108,6 +105,12 @@ export class PollingOutboxRelay implements OutboxRelay {
       this.logger.error({ eventId: record._id, event: record.name, error }, 'Event moved to dead letter after max attempts');
       return this.store.deadLetter(record._id, error, now);
     }
-    await this.store.reschedule(record._id, error, new Date(now.getTime() + this.backoff(record.attempts)));
+    await this.store.reschedule(
+      record._id,
+      error,
+      new Date(
+        now.getTime() + backoffDelay(record.attempts, { baseDelayMs: this.options.baseBackoffMs, maxDelayMs: Infinity, jitter: 'none' }),
+      ),
+    );
   }
 }

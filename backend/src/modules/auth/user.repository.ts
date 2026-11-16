@@ -1,5 +1,6 @@
 import type { Role } from '@storefront/contracts';
 import type { FilterQuery } from 'mongoose';
+import { escapeRegex } from '../../core/text';
 import { UserModel, type UserRecord } from './user.model';
 
 export interface NewUser {
@@ -39,7 +40,7 @@ export class UserRepository {
     const query: FilterQuery<UserRecord> = {};
     if (filter.role) query.role = filter.role;
     if (filter.q) {
-      const pattern = new RegExp(filter.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const pattern = new RegExp(escapeRegex(filter.q), 'i');
       query.$or = [{ email: pattern }, { name: pattern }];
     }
     const [users, total] = await Promise.all([

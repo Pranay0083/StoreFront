@@ -1,7 +1,7 @@
-import { timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import client from 'prom-client';
 import type { CacheObserver } from '../cache/cache';
+import { safeEqual } from '../crypto';
 import type { EventBus } from '../events/event-bus';
 import type { OutboxStore } from '../events/outbox.store';
 import type { JobObserver } from '../queue/job-runner';
@@ -258,11 +258,6 @@ function routeTemplate(req: Request, res: Response): string {
   return path === undefined ? 'unmatched' : `${req.baseUrl}${path}`;
 }
 
-const sameSecret = (a: string, b: string) => {
-  const [x, y] = [Buffer.from(a), Buffer.from(b)];
-  return x.length === y.length && timingSafeEqual(x, y);
-};
-
 const PRIVATE_ADDRESS = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|::ffff:127\.|::ffff:10\.|::ffff:192\.168\.|fc|fd)/;
 
 /**
@@ -272,7 +267,7 @@ const PRIVATE_ADDRESS = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|
 export function metricsHandler(metrics: Metrics, token?: string): RequestHandler {
   return async (req, res) => {
     const authorized = token
-      ? sameSecret(req.header('authorization') ?? '', `Bearer ${token}`)
+      ? safeEqual(req.header('authorization') ?? '', `Bearer ${token}`)
       : !req.header('x-forwarded-for') && PRIVATE_ADDRESS.test(req.socket.remoteAddress ?? '');
     if (!authorized) {
       res.status(403).json({ error: 'Metrics are not public' });

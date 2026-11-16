@@ -1,5 +1,6 @@
 import type { ProductListQuery, ProductSort } from '@storefront/contracts';
 import type { FilterQuery, SortOrder } from 'mongoose';
+import { escapeRegex } from '../../core/text';
 import { decodeCursor, keysetFilter, SORT_FIELDS } from './product-cursor';
 import type { ProductRecord } from './product.model';
 
@@ -17,8 +18,6 @@ const sortSpec = (sort: ProductSort): Record<string, SortOrder> => {
   const { field, direction } = SORT_FIELDS[sort];
   return { [field]: direction, _id: direction };
 };
-
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Fluent builder that turns catalog search criteria into a single Mongo query spec. */
 export class ProductQueryBuilder {

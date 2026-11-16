@@ -1,6 +1,5 @@
+import { isDuplicateKeyError } from '../../core/persistence/mongo-errors';
 import { WebhookEventModel } from './webhook-event.model';
-
-const DUPLICATE_KEY = 11000;
 
 export class WebhookEventRepository {
   /** Returns false when the event was already recorded (unique index on eventId). */
@@ -9,7 +8,7 @@ export class WebhookEventRepository {
       await WebhookEventModel.create({ eventId, event });
       return true;
     } catch (e) {
-      if ((e as { code?: number }).code === DUPLICATE_KEY) return false;
+      if (isDuplicateKeyError(e)) return false;
       throw e;
     }
   }

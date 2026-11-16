@@ -1,12 +1,8 @@
-import { rupeesToPaise as inr, type Paise } from '@storefront/contracts';
-
-/** The four departments the storefront navigation is built on. */
-export const DEMO_CATEGORIES = ['Men', 'Women', 'Footwear', 'Accessories'] as const;
-export type DemoCategory = (typeof DEMO_CATEGORIES)[number];
+import { rupeesToPaise as inr, type Paise, type ProductCategory } from '@storefront/contracts';
 
 export interface DemoProduct {
   title: string;
-  category: DemoCategory;
+  category: ProductCategory;
   price: Paise;
   compareAtPrice?: Paise;
   featured?: boolean;
@@ -25,12 +21,6 @@ const SHOES_FULL = ['UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11'];
 const ONE = ['One Size'];
 
 const sizes = (list: string[], stocks: number[]) => list.map((size, i) => ({ size, stock: stocks[i % stocks.length] }));
-
-export const slugify = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '');
 
 /**
  * The demo catalogue. The first 24 entries are the original launch catalogue (their slugs, prices and

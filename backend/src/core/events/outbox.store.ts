@@ -1,9 +1,8 @@
 import { requestContext } from '../observability/request-context';
+import { isDuplicateKeyError } from '../persistence/mongo-errors';
 import type { Session } from '../persistence/transaction';
 import type { AnyDomainEvent, DomainEvent } from './domain-events';
 import { OutboxModel, type OutboxRecord } from './outbox.model';
-
-const DUPLICATE_KEY = 11000;
 
 /** Write side of the transactional outbox: events are persisted in the same transaction as the state change. */
 export class OutboxStore {
@@ -31,8 +30,8 @@ export class OutboxStore {
     } catch (e) {
       // Deterministic event ids make re-publishing the same fact a no-op.
       const writeErrors = (e as { writeErrors?: Array<{ code?: number; err?: { code?: number } }> }).writeErrors ?? [];
-      const allDuplicates = writeErrors.length > 0 && writeErrors.every(w => (w.code ?? w.err?.code) === DUPLICATE_KEY);
-      if (!allDuplicates && (e as { code?: number }).code !== DUPLICATE_KEY) throw e;
+      const allDuplicates = writeErrors.length > 0 && writeErrors.every(w => isDuplicateKeyError(w) || isDuplicateKeyError(w.err));
+      if (!allDuplicates && !isDuplicateKeyError(e)) throw e;
     }
   }
 

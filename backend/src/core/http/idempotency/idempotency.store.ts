@@ -1,6 +1,5 @@
+import { isDuplicateKeyError } from '../../persistence/mongo-errors';
 import { IdempotencyModel, type IdempotencyRecord } from './idempotency.model';
-
-const DUPLICATE_KEY = 11000;
 
 export type BeginResult = { acquired: true } | { acquired: false; existing: IdempotencyRecord };
 
@@ -23,7 +22,7 @@ export class IdempotencyStore implements IdempotencyStorage {
       await IdempotencyModel.create({ _id: id, requestHash, status: 'in_progress', lockedAt: now, createdAt: now });
       return { acquired: true };
     } catch (e) {
-      if ((e as { code?: number }).code !== DUPLICATE_KEY) throw e;
+      if (!isDuplicateKeyError(e)) throw e;
     }
     const takenOver = await IdempotencyModel.findOneAndUpdate(
       { _id: id, requestHash, status: 'in_progress', lockedAt: { $lt: new Date(now.getTime() - this.lockTimeoutMs) } },

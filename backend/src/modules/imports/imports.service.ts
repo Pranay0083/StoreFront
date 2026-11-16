@@ -5,8 +5,10 @@ import mongoose, { Schema, Types } from 'mongoose';
 import { createHash } from 'node:crypto';
 import type { Logger } from 'pino';
 import { AppError, BadRequestError, NotFoundError } from '../../core/errors';
+import { isDuplicateKeyError } from '../../core/persistence/mongo-errors';
 import type { JobQueue } from '../../core/queue/job-queue';
-import { slugify, type CatalogService } from '../catalog/catalog.service';
+import { slugify } from '../../core/text';
+import type { CatalogService } from '../catalog/catalog.service';
 import { ProductModel } from '../catalog/product.model';
 import { IMPORT_COLUMNS, parseRow } from './import-row';
 
@@ -126,7 +128,7 @@ export class ImportsService {
       record = (await ProductImportModel.create({ ...stored, status: 'queued', createdBy: actor, rowErrors: [] })).toObject();
     } catch (e) {
       await this.bucket().delete(stored.fileId);
-      if ((e as { code?: number }).code === 11000) {
+      if (isDuplicateKeyError(e)) {
         const raced = await ProductImportModel.findOne({ sha256: stored.sha256 }).lean<ImportRecord>();
         return { import: view(raced!), duplicate: true };
       }

@@ -1,4 +1,5 @@
 import mongoose, { type ClientSession } from 'mongoose';
+import { backoffDelay } from '../resilience/retry';
 
 export type Session = ClientSession;
 
@@ -52,7 +53,7 @@ export class TransactionRunner {
           if (session.inTransaction()) await session.abortTransaction().catch(() => undefined);
           if (!hasLabel(err, TRANSIENT) || attempt >= this.policy.maxAttempts) throw err;
           this.retries++;
-          await sleep(this.delay(attempt));
+          await sleep(backoffDelay(attempt + 1, { ...this.policy, random: this.random }));
         }
       }
     } finally {
@@ -68,10 +69,5 @@ export class TransactionRunner {
         if (!hasLabel(err, UNKNOWN_COMMIT) || attempt >= this.policy.maxAttempts) throw err;
       }
     }
-  }
-
-  private delay(attempt: number): number {
-    const ceiling = Math.min(this.policy.maxDelayMs, this.policy.baseDelayMs * 2 ** attempt);
-    return Math.floor(this.random() * ceiling);
   }
 }

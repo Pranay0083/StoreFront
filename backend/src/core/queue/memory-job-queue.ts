@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Logger } from 'pino';
+import { backoffDelay } from '../resilience/retry';
 import type { DeadLetterStore } from './dead-letter.store';
 import {
   DEFAULT_ATTEMPTS,
@@ -178,7 +179,11 @@ export class MemoryJobQueue implements JobQueue {
           attempts: pending.attempt,
         });
       } else {
-        const backoff = (definition.backoffMs ?? DEFAULT_BACKOFF_MS) * 2 ** (pending.attempt - 1);
+        const backoff = backoffDelay(pending.attempt, {
+          baseDelayMs: definition.backoffMs ?? DEFAULT_BACKOFF_MS,
+          maxDelayMs: Infinity,
+          jitter: 'none',
+        });
         this.logger.warn({ err: error, job: pending.name, jobId: pending.id, attempt: pending.attempt }, 'Job failed, will retry');
         this.pending.push({ ...pending, attempt: pending.attempt + 1, runAt: this.clock() + backoff });
       }

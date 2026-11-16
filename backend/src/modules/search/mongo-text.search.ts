@@ -1,7 +1,8 @@
 import type { PipelineStage } from 'mongoose';
+import { escapeRegex } from '../../core/text';
 import { ProductModel } from '../catalog/product.model';
 import { ProductQueryBuilder } from '../catalog/product-query.builder';
-import { escapeRegex, type FacetCount, type SearchHits, type SearchProvider, type SearchQuery, type Suggestion } from './search.provider';
+import type { FacetCount, SearchHits, SearchProvider, SearchQuery, Suggestion } from './search.provider';
 
 interface FacetRow {
   items: Array<{ _id: unknown }>;

@@ -1,7 +1,9 @@
+import { PRODUCT_CATEGORIES } from '@storefront/contracts';
 import mongoose from 'mongoose';
 import { describe, expect, it } from 'vitest';
+import { slugify } from '../src/core/text';
 import { DEMO_PROMOTIONS } from '../src/db/seed/demo-promotions';
-import { DEMO_CATEGORIES, DEMO_PRODUCTS, slugify } from '../src/db/seed/demo-products';
+import { DEMO_PRODUCTS } from '../src/db/seed/demo-products';
 import { seedDemoData } from '../src/db/seed/demo-seeder';
 import { ProductModel } from '../src/modules/catalog/product.model';
 import { recordOpeningBalances } from '../src/modules/inventory/opening-balances';
@@ -76,10 +78,10 @@ const snapshot = async (slugs: string[]) =>
 
 describe('demo catalogue data', () => {
   it('has about fifteen products in each of the four departments', () => {
-    for (const category of DEMO_CATEGORIES) {
+    for (const category of PRODUCT_CATEGORIES) {
       expect(DEMO_PRODUCTS.filter(p => p.category === category).length, category).toBe(15);
     }
-    expect(new Set(DEMO_PRODUCTS.map(p => p.category))).toEqual(new Set(DEMO_CATEGORIES));
+    expect(new Set(DEMO_PRODUCTS.map(p => p.category))).toEqual(new Set(PRODUCT_CATEGORIES));
   });
 
   it('keeps the launch catalogue and gives every product a unique slug and its own photos', () => {

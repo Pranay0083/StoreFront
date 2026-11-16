@@ -1,5 +1,6 @@
 import type { mongo } from 'mongoose';
 import { logger } from '../core/logger';
+import { isDuplicateKeyError } from '../core/persistence/mongo-errors';
 import type { Migration } from './migration';
 
 interface AppliedMigration {
@@ -78,7 +79,7 @@ export class Migrator {
     try {
       await this.locks.insertOne({ _id: LOCK_ID, owner: this.owner, acquiredAt: new Date() });
     } catch (e) {
-      if ((e as { code?: number }).code === 11000) throw new MigrationLockedError('Another process is running migrations');
+      if (isDuplicateKeyError(e)) throw new MigrationLockedError('Another process is running migrations');
       throw e;
     }
   }
