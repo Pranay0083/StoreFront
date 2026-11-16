@@ -1,18 +1,6 @@
 import { ProductInputSchema, rupeesToPaise, type ProductInput } from '@storefront/contracts';
 import { z } from 'zod';
 
-export const IMPORT_COLUMNS = [
-  'title',
-  'slug',
-  'category',
-  'description',
-  'price',
-  'compare_at_price',
-  'images',
-  'sizes',
-  'featured',
-] as const;
-
 const rupees = (field: string) =>
   z
     .string()
@@ -35,44 +23,46 @@ const sizes = z
   .refine(list => new Set(list.map(s => s.size)).size === list.length, 'sizes must not repeat');
 
 /** One CSV row: rupee prices, `|`-separated image URLs and `SIZE:STOCK|SIZE:STOCK` stock levels. */
-export const CsvRowSchema = z
-  .object({
-    title: z.string().min(1, 'title is required'),
-    slug: z.string().optional(),
-    category: z.string().min(1, 'category is required'),
-    description: z.string().optional(),
-    price: rupees('price'),
-    compare_at_price: rupees('compare_at_price').optional(),
-    images: z
-      .string()
-      .min(1, 'images is required')
-      .transform(v =>
-        v
-          .split('|')
-          .map(s => s.trim())
-          .filter(Boolean),
-      ),
-    sizes,
-    featured: z
-      .enum(['true', 'false', 'yes', 'no', '1', '0', ''])
-      .optional()
-      .transform(v => v === 'true' || v === 'yes' || v === '1'),
-  })
-  .transform(row => {
-    const empty = (v?: string) => (v === undefined || v === '' ? undefined : v);
-    return {
-      title: row.title,
-      slug: empty(row.slug),
-      category: row.category,
-      description: row.description ?? '',
-      price: row.price,
-      compareAtPrice: row.compare_at_price,
-      images: row.images,
-      sizes: row.sizes,
-      featured: row.featured,
-    };
-  })
-  .pipe(ProductInputSchema);
+const CsvColumnsSchema = z.object({
+  title: z.string().min(1, 'title is required'),
+  slug: z.string().optional(),
+  category: z.string().min(1, 'category is required'),
+  description: z.string().optional(),
+  price: rupees('price'),
+  compare_at_price: rupees('compare_at_price').optional(),
+  images: z
+    .string()
+    .min(1, 'images is required')
+    .transform(v =>
+      v
+        .split('|')
+        .map(s => s.trim())
+        .filter(Boolean),
+    ),
+  sizes,
+  featured: z
+    .enum(['true', 'false', 'yes', 'no', '1', '0', ''])
+    .optional()
+    .transform(v => v === 'true' || v === 'yes' || v === '1'),
+});
+
+export const IMPORT_COLUMNS = Object.keys(CsvColumnsSchema.shape);
+export const REQUIRED_COLUMNS = IMPORT_COLUMNS.filter(c => !CsvColumnsSchema.shape[c as keyof typeof CsvColumnsSchema.shape].isOptional());
+
+const CsvRowSchema = CsvColumnsSchema.transform(row => {
+  const empty = (v?: string) => (v === undefined || v === '' ? undefined : v);
+  return {
+    title: row.title,
+    slug: empty(row.slug),
+    category: row.category,
+    description: row.description ?? '',
+    price: row.price,
+    compareAtPrice: row.compare_at_price,
+    images: row.images,
+    sizes: row.sizes,
+    featured: row.featured,
+  };
+}).pipe(ProductInputSchema);
 
 export type ParsedRow = { ok: true; product: ProductInput } | { ok: false; errors: string[] };
 

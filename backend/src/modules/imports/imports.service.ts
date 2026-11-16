@@ -1,24 +1,25 @@
 import busboy from 'busboy';
 import { parse } from 'csv-parse';
-import type { Request } from 'express';
 import mongoose, { Schema, Types } from 'mongoose';
 import { createHash } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
 import type { Logger } from 'pino';
 import { AppError, BadRequestError, NotFoundError } from '../../core/errors';
 import { isDuplicateKeyError } from '../../core/persistence/mongo-errors';
 import type { JobQueue } from '../../core/queue/job-queue';
 import { slugify } from '../../core/text';
 import type { CatalogService } from '../catalog/catalog.service';
-import { ProductModel } from '../catalog/product.model';
-import { IMPORT_COLUMNS, parseRow } from './import-row';
+import { IMPORT_COLUMNS, parseRow, REQUIRED_COLUMNS } from './import-row';
 
-export const PROCESS_IMPORT_JOB = 'catalog.import';
+const PROCESS_IMPORT_JOB = 'catalog.import';
 const BUCKET = 'imports';
 const MAX_STORED_ERRORS = 1_000;
 const PROGRESS_EVERY_ROWS = 25;
 
-export const IMPORT_STATUSES = ['queued', 'processing', 'completed', 'completed_with_errors', 'failed'] as const;
-export type ImportStatus = (typeof IMPORT_STATUSES)[number];
+const IMPORT_STATUSES = ['queued', 'processing', 'completed', 'completed_with_errors', 'failed'] as const;
+type ImportStatus = (typeof IMPORT_STATUSES)[number];
+/** An import in one of these states may (still) be processed; the rest are final. */
+const PENDING_STATUSES: readonly ImportStatus[] = ['queued', 'processing'];
 
 export interface ImportRowError {
   row: number;
@@ -71,7 +72,7 @@ const importSchema = new Schema<ImportRecord>(
 );
 importSchema.index({ sha256: 1 }, { unique: true });
 importSchema.index({ createdAt: -1 });
-export const ProductImportModel = mongoose.model<ImportRecord>('ProductImport', importSchema, 'product_imports');
+const ProductImportModel = mongoose.model<ImportRecord>('ProductImport', importSchema, 'product_imports');
 
 export interface ImportView extends Omit<ImportRecord, '_id' | 'fileId' | 'rowErrors'> {
   id: string;
@@ -81,7 +82,7 @@ export interface ImportView extends Omit<ImportRecord, '_id' | 'fileId' | 'rowEr
 
 const view = (r: ImportRecord): ImportView => {
   const { _id, fileId: _fileId, rowErrors, ...rest } = r;
-  const done = r.status === 'completed' || r.status === 'completed_with_errors' || r.status === 'failed';
+  const done = !PENDING_STATUSES.includes(r.status);
   return {
     ...rest,
     id: String(_id),
@@ -94,7 +95,7 @@ const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` 
 
 export class ImportsService {
   constructor(
-    private readonly catalog: CatalogService,
+    private readonly catalog: Pick<CatalogService, 'findBySlug' | 'create' | 'update'>,
     private readonly jobs: JobQueue,
     private readonly logger: Logger,
     private readonly options: { maxBytes: number; maxRows: number },
@@ -116,7 +117,7 @@ export class ImportsService {
   }
 
   /** Streams the upload into GridFS while hashing it; the same file content is only ever imported once. */
-  async upload(req: Request, actor: string): Promise<{ import: ImportView; duplicate: boolean }> {
+  async upload(req: IncomingMessage, actor: string): Promise<{ import: ImportView; duplicate: boolean }> {
     const stored = await this.receive(req);
     const existing = await ProductImportModel.findOne({ sha256: stored.sha256 }).lean<ImportRecord>();
     if (existing) {
@@ -138,7 +139,7 @@ export class ImportsService {
     return { import: view(record), duplicate: false };
   }
 
-  private receive(req: Request): Promise<{ fileId: Types.ObjectId; filename: string; size: number; sha256: string }> {
+  private receive(req: IncomingMessage): Promise<{ fileId: Types.ObjectId; filename: string; size: number; sha256: string }> {
     if (!req.headers['content-type']?.startsWith('multipart/form-data')) {
       return Promise.reject(new BadRequestError('Upload the CSV as multipart/form-data in a "file" field'));
     }
@@ -195,7 +196,7 @@ export class ImportsService {
   /** Validates and upserts rows by slug, so a retried job converges on the same catalog state. */
   async process(importId: string): Promise<ImportView> {
     const record = await ProductImportModel.findOneAndUpdate(
-      { _id: importId, status: { $in: ['queued', 'processing'] } },
+      { _id: importId, status: { $in: PENDING_STATUSES } },
       { $set: { status: 'processing', startedAt: new Date(), bytesRead: 0, rows: 0, created: 0, updated: 0, failed: 0, rowErrors: [] } },
       { new: true },
     ).lean<ImportRecord>();
@@ -207,7 +208,6 @@ export class ImportsService {
 
     const counters = { bytesRead: 0, rows: 0, created: 0, updated: 0, failed: 0 };
     const errors: ImportRowError[] = [];
-    const actor = record.createdBy.replace(/^admin:/, '');
     try {
       const download = this.bucket().openDownloadStream(record.fileId);
       download.on('data', (chunk: Buffer) => (counters.bytesRead += chunk.length));
@@ -215,9 +215,9 @@ export class ImportsService {
         parse({
           columns: (header: string[]) => {
             const columns = header.map(h => h.trim().toLowerCase().replace(/\s+/g, '_'));
-            const missing = ['title', 'category', 'price', 'images', 'sizes'].filter(c => !columns.includes(c));
+            const missing = REQUIRED_COLUMNS.filter(c => !columns.includes(c));
             if (missing.length) throw new Error(`Missing required columns: ${missing.join(', ')}`);
-            return columns.map(c => ((IMPORT_COLUMNS as readonly string[]).includes(c) ? c : false));
+            return columns.map(c => (IMPORT_COLUMNS.includes(c) ? c : false));
           },
           bom: true,
           skip_empty_lines: true,
@@ -236,13 +236,13 @@ export class ImportsService {
         } else {
           try {
             const slug = parsed.product.slug || slugify(parsed.product.title);
-            const existing = await ProductModel.findOne({ slug }, { _id: 1 }).lean<{ _id: Types.ObjectId }>();
+            const existing = await this.catalog.findBySlug(slug);
             if (existing) {
               const { slug: _slug, ...patch } = parsed.product;
-              await this.catalog.update(String(existing._id), patch, actor);
+              await this.catalog.update(String(existing._id), patch, record.createdBy);
               counters.updated++;
             } else {
-              await this.catalog.create({ ...parsed.product, slug }, actor);
+              await this.catalog.create({ ...parsed.product, slug }, record.createdBy);
               counters.created++;
             }
           } catch (e) {

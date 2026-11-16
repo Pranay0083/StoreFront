@@ -1,12 +1,11 @@
 import type { Category, ProductInput, ProductListQuery } from '@storefront/contracts';
 import { CacheNamespace, type CacheObserver, type CacheProvider } from '../../core/cache/cache';
 import type { EventBus } from '../../core/events/event-bus';
-import { NotFoundError } from '../../core/errors';
-import type { CatalogService } from './catalog.service';
+import type { CatalogService, ProductPage } from './catalog.service';
 import type { ProductRecord } from './product.model';
 
 /** What the HTTP layer needs from the catalog; implemented by the service and by its caching decorator. */
-export type Catalog = Pick<CatalogService, 'list' | 'categories' | 'getBySlug' | 'findBySlug' | 'search' | 'create' | 'update' | 'delete'>;
+export type Catalog = Pick<CatalogService, 'list' | 'categories' | 'findBySlug' | 'create' | 'update' | 'delete'>;
 
 const stableKey = (value: Record<string, unknown>) =>
   Object.keys(value)
@@ -32,7 +31,7 @@ export class CachingCatalog implements Catalog {
     this.namespace = new CacheNamespace(cache, 'catalog', ttlSeconds, observer);
   }
 
-  list(query: ProductListQuery): ReturnType<CatalogService['list']> {
+  list(query: ProductListQuery): Promise<ProductPage> {
     return this.namespace.getOrLoad(`list:${stableKey(query as Record<string, unknown>)}`, () => this.inner.list(query));
   }
 
@@ -40,34 +39,24 @@ export class CachingCatalog implements Catalog {
     return this.namespace.getOrLoad('categories', () => this.inner.categories());
   }
 
-  async getBySlug(slug: string): Promise<ProductRecord> {
-    const product = await this.findBySlug(slug);
-    if (!product) throw new NotFoundError('Product not found');
-    return product;
-  }
-
   findBySlug(slug: string): Promise<ProductRecord | null> {
     return this.namespace.getOrLoad(`slug:${slug}`, () => this.inner.findBySlug(slug));
   }
 
-  search(...args: Parameters<CatalogService['search']>): ReturnType<CatalogService['search']> {
-    return this.inner.search(...args);
-  }
-
-  async create(input: ProductInput, actorId: string): Promise<ProductRecord> {
-    const product = await this.inner.create(input, actorId);
+  async create(input: ProductInput, actor: string): Promise<ProductRecord> {
+    const product = await this.inner.create(input, actor);
     await this.invalidate();
     return product;
   }
 
-  async update(id: string, patch: Partial<ProductInput>, actorId: string): Promise<ProductRecord> {
-    const product = await this.inner.update(id, patch, actorId);
+  async update(id: string, patch: Partial<ProductInput>, actor: string): Promise<ProductRecord> {
+    const product = await this.inner.update(id, patch, actor);
     await this.invalidate();
     return product;
   }
 
-  async delete(id: string, actorId: string): Promise<void> {
-    await this.inner.delete(id, actorId);
+  async delete(id: string, actor: string): Promise<void> {
+    await this.inner.delete(id, actor);
     await this.invalidate();
   }
 
