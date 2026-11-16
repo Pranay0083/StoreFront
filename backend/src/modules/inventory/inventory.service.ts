@@ -1,21 +1,21 @@
+import { lineKey } from '@storefront/contracts';
 import { isValidObjectId } from 'mongoose';
 import { ConflictError, NotFoundError } from '../../core/errors';
-import { domainEvent } from '../../core/events/domain-events';
-import type { OutboxStore } from '../../core/events/outbox.store';
+import { domainEvent, type StockLine } from '../../core/events/domain-events';
+import { KeyedMutex } from '../../core/persistence/keyed-mutex';
 import type { Session } from '../../core/persistence/transaction';
+import type { OutboxStore } from '../../core/events/outbox.store';
 import type { ProductRepository } from '../catalog/product.repository';
-import type { InventoryMovementRecord } from './inventory-movement.model';
 import type { InventoryMovementRepository, NewMovement, StockReservationRepository } from './inventory.repository';
+import { openingBalance } from './opening-balances';
 
-export interface StockItem {
-  productId: string;
-  size: string;
-  qty: number;
-}
-
-export interface ReservableItem extends StockItem {
+interface ReservableLine extends StockLine {
   title: string;
 }
+
+/** Units in stock for one size of a product; undefined when the product or the size does not exist. */
+export const stockOf = (product: { sizes: ReadonlyArray<{ size: string; stock: number }> } | null | undefined, size: string) =>
+  product?.sizes.find(s => s.size === size)?.stock;
 
 export class InsufficientStockError extends ConflictError {
   constructor(
@@ -28,7 +28,7 @@ export class InsufficientStockError extends ConflictError {
   }
 }
 
-export interface ReconciliationMismatch {
+interface ReconciliationMismatch {
   productId: string;
   title: string;
   size: string;
@@ -36,11 +36,14 @@ export interface ReconciliationMismatch {
   ledger: number;
 }
 
-export interface ReconciliationReport {
+interface ReconciliationReport {
   ok: boolean;
   variantsChecked: number;
   mismatches: ReconciliationMismatch[];
 }
+
+/** Expired reservations handled per sweep; the next sweep picks up the rest. */
+const EXPIRED_BATCH = 100;
 
 /** Owns every change to sellable stock and records each one in the append-only ledger. */
 export class InventoryService {
@@ -51,34 +54,42 @@ export class InventoryService {
     private readonly outbox: OutboxStore,
   ) {}
 
+  private readonly variantLocks = new KeyedMutex();
+
   /**
-   * Snapshot check outside any transaction, so checkouts for a sold-out variant are refused before
-   * they contend for the product document. `reserve` remains the authoritative check.
+   * Runs a checkout for these lines once no other checkout in this process is working on the same
+   * variants, so they queue here instead of aborting each other in MongoDB. A sold-out variant is
+   * refused before the checkout opens a transaction; `reserve` inside it remains the authoritative check.
    */
-  async assertAvailable(items: readonly StockItem[]): Promise<void> {
-    for (const item of items) {
-      if (!isValidObjectId(item.productId)) continue;
-      const product = await this.products.findStockLevels(item.productId);
-      const variant = product?.sizes.find(s => s.size === item.size);
-      if (product && variant && variant.stock < item.qty) {
-        throw new InsufficientStockError(item.productId, item.size, variant.stock, product.title);
+  async whileAvailable<T>(lines: readonly StockLine[], checkout: () => Promise<T>): Promise<T> {
+    return this.variantLocks.run(lines.map(lineKey), async () => {
+      await this.assertAvailable(lines);
+      return checkout();
+    });
+  }
+
+  /** Unknown products and sizes are let through: pricing rejects them with a clearer message. */
+  private async assertAvailable(lines: readonly StockLine[]): Promise<void> {
+    for (const line of lines) {
+      if (!isValidObjectId(line.productId)) continue;
+      const product = await this.products.findStockLevels(line.productId);
+      const stock = stockOf(product, line.size);
+      if (product && stock !== undefined && stock < line.qty) {
+        throw new InsufficientStockError(line.productId, line.size, stock, product.title);
       }
     }
   }
 
   /** Takes stock for an order (all-or-nothing within the caller's transaction) and holds it until `expiresAt`. */
-  async reserve(orderId: string, items: ReservableItem[], expiresAt: Date, actor: string, session: Session): Promise<void> {
-    for (const item of items) {
-      if (!(await this.products.tryDecrementStock(item.productId, item.size, item.qty, session))) {
-        const current = await this.products.findStockLevels(item.productId, session);
-        const available = current?.sizes.find(s => s.size === item.size)?.stock ?? 0;
-        throw new InsufficientStockError(item.productId, item.size, available, item.title);
+  async reserve(orderId: string, lines: readonly ReservableLine[], expiresAt: Date, actor: string, session: Session): Promise<void> {
+    for (const line of lines) {
+      if (!(await this.products.tryDecrementStock(line.productId, line.size, line.qty, session))) {
+        const available = stockOf(await this.products.findStockLevels(line.productId, session), line.size) ?? 0;
+        throw new InsufficientStockError(line.productId, line.size, available, line.title);
       }
     }
-    await this.reservations.create(
-      { orderId, items: items.map(({ productId, size, qty }) => ({ productId, size, qty })), expiresAt },
-      session,
-    );
+    const items = lines.map(({ productId, size, qty }) => ({ productId, size, qty }));
+    await this.reservations.create({ orderId, items, expiresAt }, session);
     await this.record(
       items.map(i => this.movement(i, 'RESERVE', -i.qty, orderId, actor)),
       session,
@@ -112,17 +123,15 @@ export class InventoryService {
   }
 
   /**
-   * Puts refunded units of a sale back into stock: RELEASE for orders that never shipped, RETURN for
-   * goods coming back from the customer. Only sold reservations take units back, never more than were
+   * Puts refunded units of a sale back into stock: RETURN for goods coming back from the customer,
+   * RELEASE for orders that never shipped. Only sold reservations take units back, never more than were
    * sold per line, and the reservation becomes `returned` once every unit is back. Returns false when
    * the order has no sale to restock (e.g. its reservation was released before a late payment).
    */
-  async restockLines(
+  async restockRefund(
     orderId: string,
-    lines: readonly StockItem[],
-    kind: 'RELEASE' | 'RETURN',
-    actor: string,
-    note: string,
+    lines: readonly StockLine[],
+    refund: { shipped: boolean; actor: string; note: string },
     session: Session,
   ): Promise<boolean> {
     const reservation = await this.reservations.findByOrder(orderId, session);
@@ -140,35 +149,21 @@ export class InventoryService {
       throw new ConflictError(`Stock for order ${orderId} was returned concurrently, please retry`);
     }
     await this.restock(
-      lines.map(l => ({ productId: l.productId, size: l.size, qty: l.qty })),
-      kind,
+      lines.map(({ productId, size, qty }) => ({ productId, size, qty })),
+      refund.shipped ? 'RETURN' : 'RELEASE',
       orderId,
-      actor,
-      note,
+      refund.actor,
+      refund.note,
       session,
     );
     return true;
   }
 
-  /** Read-only availability check within the caller's snapshot; lets a caller decide before taking any stock. */
-  async canReserve(items: StockItem[], session: Session): Promise<boolean> {
-    for (const item of items) {
-      const product = await this.products.findStockLevels(item.productId, session);
-      const stock = product?.sizes.find(s => s.size === item.size)?.stock ?? 0;
-      if (stock < item.qty) return false;
-    }
-    return true;
+  /** Orders whose stock is still held although their payment window has closed, oldest first. */
+  expiredReservations(now: Date): Promise<string[]> {
+    return this.reservations.expiredOrderIds(now, EXPIRED_BATCH);
   }
 
-  async hasReservation(orderId: string, session?: Session): Promise<boolean> {
-    return (await this.reservations.findByOrder(orderId, session)) !== null;
-  }
-
-  expiredReservations(now: Date, limit = 100): Promise<string[]> {
-    return this.reservations.expiredOrderIds(now, limit);
-  }
-
-  /** Records the initial stock of a newly created product. */
   async recordOpeningStock(
     productId: string,
     sizes: Array<{ size: string; stock: number }>,
@@ -176,9 +171,7 @@ export class InventoryService {
     session: Session,
   ): Promise<void> {
     await this.record(
-      sizes
-        .filter(s => s.stock > 0)
-        .map(s => this.movement({ productId, size: s.size, qty: s.stock }, 'RESTOCK', s.stock, undefined, actor, 'Opening stock')),
+      sizes.filter(s => s.stock !== 0).map(s => openingBalance(productId, s.size, s.stock, actor)),
       session,
     );
   }
@@ -202,20 +195,16 @@ export class InventoryService {
     await this.record(movements, session);
   }
 
-  movementsFor(filter: { productId?: string; orderId?: string }, limit?: number): Promise<InventoryMovementRecord[]> {
-    return this.movements.list(filter, limit);
-  }
-
   /** Proves the ledger and the stock counters agree: for every variant, sum(delta) must equal stock. */
   async reconcile(): Promise<ReconciliationReport> {
     const [balances, products] = await Promise.all([this.movements.balances(), this.products.allStockLevels()]);
-    const ledger = new Map(balances.map(b => [`${b.productId}:${b.size}`, b.balance]));
+    const ledger = new Map(balances.map(b => [lineKey(b), b.balance]));
     const mismatches: ReconciliationMismatch[] = [];
     let variantsChecked = 0;
     for (const p of products) {
       for (const s of p.sizes) {
         variantsChecked++;
-        const balance = ledger.get(`${p._id}:${s.size}`) ?? 0;
+        const balance = ledger.get(lineKey({ productId: String(p._id), size: s.size })) ?? 0;
         if (balance !== s.stock)
           mismatches.push({ productId: String(p._id), title: p.title, size: s.size, stock: s.stock, ledger: balance });
       }
@@ -223,7 +212,7 @@ export class InventoryService {
     return { ok: mismatches.length === 0, variantsChecked, mismatches };
   }
 
-  private async restock(items: StockItem[], type: 'RELEASE' | 'RETURN', orderId: string, actor: string, note: string, session: Session) {
+  private async restock(items: StockLine[], type: 'RELEASE' | 'RETURN', orderId: string, actor: string, note: string, session: Session) {
     const movements: NewMovement[] = [];
     for (const item of items) {
       // A variant deleted since the sale cannot take stock back; nothing is recorded for it.
@@ -241,12 +230,12 @@ export class InventoryService {
     if (productIds.length) await this.outbox.append([domainEvent('StockChanged', productIds[0], { productIds })], session);
   }
 
-  private line(i: { productId: unknown; size: string; qty: number }): StockItem {
+  private line(i: { productId: unknown; size: string; qty: number }): StockLine {
     return { productId: String(i.productId), size: i.size, qty: i.qty };
   }
 
   private movement(
-    item: StockItem,
+    item: StockLine,
     type: NewMovement['type'],
     delta: number,
     orderId: string | undefined,

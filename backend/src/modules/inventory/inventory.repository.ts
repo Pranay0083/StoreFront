@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import type { StockLine } from '../../core/events/domain-events';
 import type { Session } from '../../core/persistence/transaction';
 import { InventoryMovementModel, type InventoryMovementRecord, type MovementType } from './inventory-movement.model';
 import { StockReservationModel, type ReservationStatus, type StockReservationRecord } from './stock-reservation.model';
@@ -14,7 +15,7 @@ export interface NewMovement {
   note?: string;
 }
 
-export interface LedgerBalance {
+interface LedgerBalance {
   productId: string;
   size: string;
   balance: number;
@@ -46,10 +47,7 @@ export class InventoryMovementRepository {
 }
 
 export class StockReservationRepository {
-  async create(
-    reservation: { orderId: string; items: Array<{ productId: string; size: string; qty: number }>; expiresAt: Date },
-    session: Session,
-  ): Promise<void> {
+  async create(reservation: { orderId: string; items: StockLine[]; expiresAt: Date }, session: Session): Promise<void> {
     await StockReservationModel.create([reservation], { session });
   }
 
@@ -72,7 +70,7 @@ export class StockReservationRepository {
   async recordReturns(
     orderId: string,
     from: ReservationStatus,
-    items: Array<{ productId: string; size: string; qty: number; returnedQty: number }>,
+    items: Array<StockLine & { returnedQty: number }>,
     to: ReservationStatus,
     session: Session,
   ): Promise<boolean> {

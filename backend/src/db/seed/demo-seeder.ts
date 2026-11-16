@@ -6,6 +6,7 @@ import type { Env } from '../../core/config/env';
 import { slugify } from '../../core/text';
 import { UserModel } from '../../modules/auth/user.model';
 import { ProductModel } from '../../modules/catalog/product.model';
+import { recordOpeningBalances } from '../../modules/inventory/opening-balances';
 import { OrderModel } from '../../modules/orders/order.model';
 import { ReviewModel } from '../../modules/reviews/review.model';
 import { seedDemoExperiments } from './demo-experiments';
@@ -61,30 +62,6 @@ function pickOrderPath(daysAgo: number): OrderPath {
 }
 
 /**
- * Appends one ADJUST "opening balance" movement per variant of the given, just-inserted products: the same
- * movements `recordOpeningBalances` writes, but scoped to these products. Running the store-wide version on a
- * live store would also "explain away" any genuine drift on existing products, which reconcile must keep showing.
- */
-async function recordSeedOpeningBalances(products: ReadonlyArray<{ _id: unknown; sizes: Array<{ size: string; stock: number }> }>) {
-  const createdAt = new Date();
-  const movements = products.flatMap(p =>
-    p.sizes
-      .filter(v => v.stock !== 0)
-      .map(v => ({
-        productId: p._id,
-        size: v.size,
-        type: 'ADJUST',
-        qty: Math.abs(v.stock),
-        delta: v.stock,
-        actor: 'system:seed',
-        note: 'Opening balance',
-        createdAt,
-      })),
-  );
-  if (movements.length) await mongoose.connection.db!.collection('inventorymovements').insertMany(movements);
-}
-
-/**
  * Inserts every demo product whose slug is not in the catalog yet, with its opening stock on the ledger.
  * Existing products are never read back or modified, so admin edits, sales and stock levels survive.
  */
@@ -94,7 +71,7 @@ async function topUpCatalog() {
   const missing = wanted.filter(p => !present.has(p.slug));
   if (!missing.length) return [];
   const inserted = await ProductModel.insertMany(missing);
-  await recordSeedOpeningBalances(inserted);
+  await recordOpeningBalances(mongoose.connection.db!, { actor: 'system:seed', productIds: inserted.map(p => p._id) });
   return inserted;
 }
 

@@ -1,6 +1,6 @@
 import { lineKey, MAX_CART_LINES, MAX_LINE_QTY, toCartLine, type CartItem, type CartLine } from '@storefront/contracts';
-import { logger } from '../../core/logger';
 import type { ProductRepository } from '../catalog/product.repository';
+import { stockOf } from '../inventory/inventory.service';
 import type { CartRepository } from './cart.repository';
 
 export class CartService {
@@ -9,7 +9,6 @@ export class CartService {
     private readonly products: ProductRepository,
   ) {}
 
-  /** Merges duplicate lines and enforces the per-line and per-cart caps. */
   static normalize(lines: CartLine[]): CartLine[] {
     const merged = new Map<string, CartLine>();
     for (const line of lines) {
@@ -27,7 +26,7 @@ export class CartService {
     return lines.flatMap(line => {
       const product = byId.get(String(line.productId));
       if (!product) return [];
-      const stock = product.sizes.find(s => s.size === line.size)?.stock ?? 0;
+      const stock = stockOf(product, line.size) ?? 0;
       return [
         {
           productId: String(product._id),
@@ -52,7 +51,6 @@ export class CartService {
   async replaceItems(userId: string, lines: CartLine[]): Promise<CartItem[]> {
     const items = await this.hydrate(CartService.normalize(lines));
     await this.carts.replaceLines(userId, items.map(toCartLine));
-    logger.debug({ userId, itemsCount: items.length }, 'Cart updated');
     return items;
   }
 

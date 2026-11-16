@@ -3,8 +3,9 @@ import { domainEvent } from '../../core/events/domain-events';
 import type { EventBus } from '../../core/events/event-bus';
 import type { OutboxStore } from '../../core/events/outbox.store';
 import type { ProductRepository } from '../catalog/product.repository';
+import { stockOf } from './inventory.service';
 
-export interface InventoryHandlerDeps {
+interface InventoryHandlerDeps {
   products: ProductRepository;
   outbox: OutboxStore;
   logger: Logger;
@@ -15,8 +16,7 @@ export function registerInventoryHandlers(bus: EventBus, deps: InventoryHandlerD
   bus.subscribe('OrderPaid', 'inventory.detect-low-stock', async event => {
     const low = [];
     for (const line of event.payload.items) {
-      const product = await deps.products.findStockLevels(line.productId);
-      const stock = product?.sizes.find(s => s.size === line.size)?.stock;
+      const stock = stockOf(await deps.products.findStockLevels(line.productId), line.size);
       if (stock !== undefined && stock < deps.lowStockThreshold) {
         // Deterministic id: a retried delivery re-publishes the same fact instead of a duplicate alert.
         low.push(

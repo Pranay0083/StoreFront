@@ -50,7 +50,7 @@ async function seedLaunchStore() {
   await ProductModel.insertMany(
     launch.map(p => ({ ...p, slug: slugify(p.title), images: ['https://images.unsplash.com/photo-1603189343302-e603f7add05a'] })),
   );
-  await recordOpeningBalances(mongoose.connection.db!, 'system:seed');
+  await recordOpeningBalances(mongoose.connection.db!, { actor: 'system:seed' });
   // The merchant reprices one product and sells two units of another, through the ledger.
   await ProductModel.updateOne({ slug: 'oxford-cotton-shirt' }, { $set: { price: 199_900, title: 'Oxford Shirt (Blue)' } });
   const jeans = await ProductModel.findOneAndUpdate(

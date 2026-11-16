@@ -1,6 +1,6 @@
 import mongoose, { Schema, type Types } from 'mongoose';
 
-export const MOVEMENT_TYPES = ['RESERVE', 'RELEASE', 'SALE', 'RESTOCK', 'RETURN', 'ADJUST'] as const;
+const MOVEMENT_TYPES = ['RESERVE', 'RELEASE', 'SALE', 'RESTOCK', 'RETURN', 'ADJUST'] as const;
 export type MovementType = (typeof MOVEMENT_TYPES)[number];
 
 /**

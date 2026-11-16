@@ -10,6 +10,6 @@ export const inventoryLedger: Migration = {
     await db.collection('inventorymovements').createIndex({ orderId: 1 });
     await db.collection('stockreservations').createIndex({ orderId: 1 }, { unique: true });
     await db.collection('stockreservations').createIndex({ status: 1, expiresAt: 1 });
-    await recordOpeningBalances(db, 'system:migration');
+    await recordOpeningBalances(db, { actor: 'system:migration' });
   },
 };
