@@ -10,12 +10,12 @@ import {
   type RefundResult,
 } from './payment-gateway';
 
-export type GatewayRetryPolicy = Omit<RetryOptions, 'shouldRetry'>;
+type GatewayRetryPolicy = Omit<RetryOptions, 'shouldRetry'>;
 
-export const DEFAULT_GATEWAY_RETRY: GatewayRetryPolicy = { retries: 2, baseDelayMs: 200, maxDelayMs: 2_000, jitter: 'full' };
+const DEFAULT_GATEWAY_RETRY: GatewayRetryPolicy = { retries: 2, baseDelayMs: 200, maxDelayMs: 2_000, jitter: 'full' };
 
 /** A rejection (bad request, auth, permanent refund error) means the provider is up; only outages trip the breaker. */
-export const isGatewayOutage = (err: unknown): boolean =>
+const isGatewayOutage = (err: unknown): boolean =>
   !(err instanceof PermanentGatewayError) && (isConnectionError(err) || isTransientError(err) || statusOf(err) === undefined);
 
 const statusOf = (err: unknown) => (err as { statusCode?: number })?.statusCode;
@@ -25,7 +25,7 @@ export function gatewayBreaker(name: string, onStateChange?: ConstructorParamete
 }
 
 /**
- * Decorator adding retries and a circuit breaker around provider calls. Order creation is safe to
+ * Retries and a circuit breaker around provider calls. Order creation is safe to
  * retry on any transient failure; refunds are not idempotent at the provider, so they are only
  * retried when the request provably never left this process (connection errors).
  */

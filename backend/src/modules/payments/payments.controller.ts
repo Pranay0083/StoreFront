@@ -1,12 +1,16 @@
 import type { Request, Response } from 'express';
 import type { AuthedReq } from '../../core/http/types';
+import type { PaymentGateway } from './gateways/payment-gateway';
 import type { PaymentsService, VerifyPaymentInput, WebhookInput } from './payments.service';
 
 export class PaymentsController {
-  constructor(private readonly payments: PaymentsService) {}
+  constructor(
+    private readonly payments: PaymentsService,
+    private readonly gateway: PaymentGateway,
+  ) {}
 
   config = (_req: Request, res: Response) => {
-    res.json(this.payments.publicConfig());
+    res.json(this.gateway.publicConfig());
   };
 
   create = async (req: AuthedReq<{ orderId: string }>, res: Response) => {

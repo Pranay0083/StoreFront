@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+/** The store sells in one currency; every amount is in its smallest unit. */
+export const CURRENCY = 'INR';
+export type Currency = typeof CURRENCY;
+
 /** Integer amount in the smallest currency unit (1 INR = 100 paise). */
 export type Paise = number;
 

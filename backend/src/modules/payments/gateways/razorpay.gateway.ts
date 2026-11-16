@@ -1,3 +1,4 @@
+import { CURRENCY } from '@storefront/contracts';
 import Razorpay from 'razorpay';
 import {
   PermanentGatewayError,
@@ -40,12 +41,12 @@ export class RazorpayGateway implements PaymentGateway {
   async createPayment(request: PaymentSessionRequest): Promise<PaymentSession> {
     const order = await this.client.orders.create({
       amount: request.amount,
-      currency: 'INR',
+      currency: CURRENCY,
       receipt: request.orderNumber.slice(0, 40),
       payment_capture: true,
       notes: { orderId: request.orderId },
     });
-    return { provider: this.name, gatewayOrderId: order.id, amount: Number(order.amount), currency: 'INR' };
+    return { provider: this.name, gatewayOrderId: order.id, amount: Number(order.amount), currency: CURRENCY };
   }
 
   verifyPayment(input: PaymentVerification): boolean {

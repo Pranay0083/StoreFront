@@ -1,45 +1,27 @@
-import {
-  ADMIN_ORDER_ACTIONS,
-  CUSTOMER_CANCELLABLE_STATUSES,
-  type CreateOrderInput,
-  type OrderPricing,
-  type OrderStatus,
-  type PriceBreakdown,
-  type RefundRequestInput,
-} from '@storefront/contracts';
-import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../core/errors';
+import type { CreateOrderInput, OrderPricing, OrderStatus, PriceBreakdown, RefundRequestInput } from '@storefront/contracts';
+import type { Logger } from 'pino';
+import { AppError, ForbiddenError, NotFoundError } from '../../core/errors';
 import type { OutboxRelay } from '../../core/events/outbox-relay';
 import type { OutboxStore } from '../../core/events/outbox.store';
 import type { AuthUser } from '../../core/http/types';
-import { logger } from '../../core/logger';
-import { KeyedMutex } from '../../core/persistence/keyed-mutex';
 import type { Session, TransactionRunner } from '../../core/persistence/transaction';
 import type { CartService } from '../cart/cart.service';
 import type { InventoryService } from '../inventory/inventory.service';
-import type { PricingCart, PricingEngine } from '../pricing/pricing.service';
+import type { PricingEngine } from '../pricing/pricing.service';
 import { generateOrderNumber } from './order-number';
-import { Order, type CapturedPayment } from './order.aggregate';
-import type { OrderRecord } from './order.model';
+import { Order, type CapturedPayment, type RefundDetails, type RefundSubmission } from './order.aggregate';
 import type { OrderRepository } from './order.repository';
 
-export interface OrdersConfig {
-  reservationTtlMs: number;
-  refundWindowDays: number;
-}
+export type OrderLocator = { orderId: string } | { gatewayOrderId: string } | { gatewayRefundId: string; paymentId?: string };
 
-export type OrderLocator = { orderId: string } | { gatewayOrderId: string } | { gatewayRefundId: string } | { paymentId: string };
-
-/** Returning `false` from a change means "nothing to do" and skips the write. */
-export type OrderChange = (order: Order, session: Session) => Promise<void | boolean> | void | boolean;
-
-export interface PaymentConfirmation {
+interface PaymentConfirmation {
   order: Order;
   alreadyProcessed: boolean;
 }
 
 const SWEEP_ACTOR = 'system:reservation-expiry';
 
-export class CodeRejectedError extends AppError {
+class CodeRejectedError extends AppError {
   constructor(rejected: PriceBreakdown['rejectedCodes']) {
     super(
       400,
@@ -51,7 +33,7 @@ export class CodeRejectedError extends AppError {
 }
 
 /** Turns a price breakdown into the order's lines and pricing snapshot. */
-export function orderPricingFrom(breakdown: PriceBreakdown, codes: readonly string[], quoteId?: string) {
+function orderPricingFrom(breakdown: PriceBreakdown, codes: readonly string[], quoteId?: string) {
   const items = breakdown.lines.map(l => ({
     productId: l.productId,
     title: l.title,
@@ -101,8 +83,8 @@ export class OrdersService {
     private readonly outbox: OutboxStore,
     private readonly relay: OutboxRelay,
     private readonly tx: TransactionRunner,
-    private readonly config: OrdersConfig,
-    private readonly stockLocks: KeyedMutex = new KeyedMutex(),
+    private readonly logger: Logger,
+    private readonly config: { reservationTtlMs: number },
   ) {}
 
   /**
@@ -111,68 +93,45 @@ export class OrdersService {
    * usage and record OrderPlaced. Either all of it commits or none of it does.
    */
   async create(input: CreateOrderInput, user: AuthUser): Promise<Order> {
-    const cart: PricingCart = {
-      items: input.items,
-      codes: input.codes ?? [],
-      ...(input.paymentMethod && { paymentMethod: input.paymentMethod }),
-    };
-    const caller = { userId: user.id };
-    const stockKeys = input.items.map(i => `${i.productId}:${i.size}`);
-
-    // Checkouts for the same variant queue here instead of aborting each other in MongoDB.
-    const order = await this.stockLocks.run(stockKeys, async () => {
-      await this.inventory.assertAvailable(input.items);
-      return this.place(input, cart, caller, user);
-    });
-
+    const order = await this.inventory.whileAvailable(input.items, () => this.place(input, user.id));
     await this.cart.clear(user.id);
     this.relay.notify();
-    logger.info(
-      {
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        userId: user.id,
-        total: order.total,
-        promotions: order.snapshot().pricing?.applied.map(a => a.promotionId) ?? [],
-      },
+    this.logger.info(
+      { orderId: order.id, orderNumber: order.orderNumber, userId: user.id, total: order.total, promotions: order.appliedPromotionIds },
       'Order created',
     );
     return order;
   }
 
-  private place(input: CreateOrderInput, cart: PricingCart, caller: { userId: string }, user: AuthUser): Promise<Order> {
+  private place(input: CreateOrderInput, userId: string): Promise<Order> {
+    const cart = { items: input.items, codes: input.codes, ...(input.paymentMethod && { paymentMethod: input.paymentMethod }) };
     return this.tx.run(async session => {
       const breakdown = input.quoteId
-        ? await this.pricing.verifyQuote(input.quoteId, cart, caller)
-        : await this.pricing.price(cart, caller);
+        ? await this.pricing.verifyQuote(input.quoteId, cart, { userId })
+        : await this.pricing.price(cart, { userId });
       if (breakdown.rejectedCodes.length) throw new CodeRejectedError(breakdown.rejectedCodes);
-      const priced = orderPricingFrom(breakdown, cart.codes ?? [], input.quoteId);
+      const priced = orderPricingFrom(breakdown, cart.codes, input.quoteId);
+      const reservedUntil = new Date(Date.now() + this.config.reservationTtlMs);
 
-      const placed = Order.place({
-        orderNumber: generateOrderNumber(),
-        userId: user.id,
-        address: input.address,
-        ...priced,
-        reservedUntil: new Date(Date.now() + this.config.reservationTtlMs),
-      });
+      const placed = Order.place({ orderNumber: generateOrderNumber(), userId, address: input.address, ...priced, reservedUntil });
       // The stock decrement is the write concurrent checkouts conflict on, so it goes first:
       // a losing attempt aborts before doing any other work.
-      await this.inventory.reserve(placed.id, priced.items, placed.snapshot().reservedUntil!, `user:${user.id}`, session);
+      await this.inventory.reserve(placed.id, priced.items, reservedUntil, `user:${userId}`, session);
       await this.orders.insert(placed, session);
-      await this.pricing.redeem({ orderId: placed.id, userId: user.id }, breakdown.applied, session);
+      await this.pricing.redeem({ orderId: placed.id, userId }, breakdown.applied, session);
       await this.outbox.append(placed.pullEvents(), session);
       return placed;
     });
   }
 
-  listForUser(userId: string): Promise<OrderRecord[]> {
-    return this.orders.listForUser(userId);
+  listForUser(userId: string): Promise<Order[]> {
+    return this.orders.loadForUser(userId);
   }
 
-  async getVisibleTo(id: string, user: AuthUser): Promise<OrderRecord> {
-    const order = await this.orders.findById(id);
+  async getVisibleTo(id: string, user: AuthUser): Promise<Order> {
+    const order = await this.orders.load(id);
     if (!order) throw new NotFoundError('Order not found');
-    if (String(order.userId) !== user.id && !user.permissions.includes('orders:read')) throw new ForbiddenError();
+    if (order.userId !== user.id && !user.permissions.includes('orders:read')) throw new ForbiddenError();
     return order;
   }
 
@@ -181,6 +140,11 @@ export class OrdersService {
     if (!order) throw new NotFoundError('Order not found');
     if (order.userId !== userId) throw new ForbiddenError();
     return order;
+  }
+
+  /** When an unpaid order's stock will be released; undefined once it is paid or cancelled, or if it does not exist. */
+  async reservedUntil(orderId: string): Promise<Date | undefined> {
+    return (await this.orders.load(orderId))?.reservedUntil;
   }
 
   async attachPaymentSession(orderId: string, provider: string, gatewayOrderId?: string): Promise<Order> {
@@ -195,31 +159,18 @@ export class OrdersService {
   async confirmPayment(locator: OrderLocator, payment: CapturedPayment): Promise<PaymentConfirmation> {
     const result = await this.tx.run(async session => {
       const order = await this.locate(locator, session);
-      if (!order) throw new NotFoundError('Order not found');
-
-      if (order.status === 'created') {
-        if (!(await this.inventory.commit(order.id, payment.by, session))) {
-          // Orders placed before reservations existed hold no stock yet.
-          const lines = [...order.items];
-          if (await this.inventory.canReserve(lines, session)) {
-            await this.inventory.reserve(order.id, lines, new Date(), payment.by, session);
-            await this.inventory.commit(order.id, payment.by, session);
-          } else {
-            order.cancel(payment.by, 'Stock no longer available');
-            order.acceptLatePayment(payment);
-            return this.persist(order, session);
-          }
+      if (order.isAwaitingPayment) {
+        if (await this.inventory.commit(order.id, payment.by, session)) {
+          order.pay(payment);
+        } else {
+          order.cancel(payment.by, 'Stock no longer available');
+          order.acceptLatePayment(payment);
         }
-        order.pay(payment);
-        return this.persist(order, session);
+      } else if (!order.acceptLatePayment(payment)) {
+        return { order, alreadyProcessed: true };
       }
-
-      if (order.status === 'cancelled' && !order.isPaymentCaptured) {
-        order.acceptLatePayment(payment);
-        return this.persist(order, session);
-      }
-
-      return { order, alreadyProcessed: true };
+      await this.persist(order, session);
+      return { order, alreadyProcessed: false };
     });
     if (!result.alreadyProcessed) this.relay.notify();
     return result;
@@ -229,9 +180,8 @@ export class OrdersService {
     const by = `user:${user.id}`;
     return this.mutate({ orderId: id }, async (order, session) => {
       if (order.userId !== user.id) throw new ForbiddenError();
-      if (!CUSTOMER_CANCELLABLE_STATUSES.includes(order.status)) throw new ConflictError(`Illegal transition: ${order.status} → cancelled`);
-      if (order.status === 'created') await this.cancelUnpaid(order, by, 'Cancelled by customer', session);
-      else order.requestRefund({ by, reason: 'Cancelled by customer', windowDays: this.config.refundWindowDays });
+      order.cancelByCustomer(by, 'Cancelled by customer');
+      await this.releaseIfCancelled(order, by, session);
     });
   }
 
@@ -239,7 +189,7 @@ export class OrdersService {
   async requestRefund(id: string, user: AuthUser, input: RefundRequestInput): Promise<Order> {
     return this.mutate({ orderId: id }, order => {
       if (order.userId !== user.id) throw new ForbiddenError();
-      order.requestRefund({ by: `user:${user.id}`, reason: input.reason, lines: input.lines, windowDays: this.config.refundWindowDays });
+      order.requestRefund({ by: `user:${user.id}`, reason: input.reason, lines: input.lines });
     });
   }
 
@@ -250,26 +200,11 @@ export class OrdersService {
     });
   }
 
-  /** Operator actions are limited to ADMIN_ORDER_ACTIONS; payment and refund settlement stay gateway-driven. */
   async adminTransition(id: string, to: OrderStatus, adminId: string, note = ''): Promise<Order> {
     const by = `admin:${adminId}`;
     return this.mutate({ orderId: id }, async (order, session) => {
-      if (!ADMIN_ORDER_ACTIONS[order.status].includes(to)) throw new ConflictError(`Illegal transition: ${order.status} → ${to}`);
-      switch (to) {
-        case 'packed':
-          return order.pack(by, note);
-        case 'shipped':
-          return order.ship(by, note);
-        case 'delivered':
-          return order.deliver(by, note);
-        case 'cancelled':
-          return this.cancelUnpaid(order, by, note || 'Cancelled by admin', session);
-        case 'refund_requested':
-          order.requestRefund({ by, reason: note || 'Refund issued by admin', windowDays: Number.POSITIVE_INFINITY });
-          return;
-        default:
-          throw new ConflictError(`Illegal transition: ${order.status} → ${to}`);
-      }
+      order.applyAdminAction(to, by, note);
+      await this.releaseIfCancelled(order, by, session);
     });
   }
 
@@ -277,7 +212,7 @@ export class OrdersService {
   async expireReservation(orderId: string): Promise<boolean> {
     const expired = await this.tx.run(async session => {
       const order = await this.orders.load(orderId, session);
-      if (!order || order.status !== 'created') return false;
+      if (!order?.isAwaitingPayment) return false;
       if (!(await this.inventory.release(order.id, SWEEP_ACTOR, 'Payment window expired', session))) return false;
       order.cancel(SWEEP_ACTOR, 'Payment window expired');
       await this.persist(order, session);
@@ -285,7 +220,7 @@ export class OrdersService {
     });
     if (expired) {
       this.relay.notify();
-      logger.info({ orderId }, 'Unpaid order expired and stock released');
+      this.logger.info({ orderId }, 'Unpaid order expired and stock released');
     }
     return expired;
   }
@@ -298,33 +233,82 @@ export class OrdersService {
     return expired;
   }
 
+  /** Claims the order's open refund for submission to the payment provider; null if there is none to claim. */
+  async claimRefundSubmission(orderId: string): Promise<RefundSubmission | null> {
+    const submission = await this.tx.run(async session => {
+      const order = await this.locate({ orderId }, session);
+      const claimed = order.beginRefundSubmission();
+      if (claimed) await this.persist(order, session);
+      return claimed;
+    });
+    if (submission) this.relay.notify();
+    return submission;
+  }
+
+  /** Returns a claimed refund to the queue after a transient gateway error. */
+  async retryRefundSubmission(orderId: string): Promise<void> {
+    await this.mutate({ orderId }, order => order.retryRefundSubmission());
+  }
+
+  /** The provider accepted the refund and will settle it later through a refund webhook. */
+  async markRefundPending(orderId: string, gatewayRefundId: string): Promise<void> {
+    await this.mutate({ orderId }, order => order.markRefundPending(gatewayRefundId));
+  }
+
+  /**
+   * Settles the open refund and puts exactly its units back into stock in the same transaction.
+   * Idempotent: returns null when there is nothing to settle (a webhook replay, or another refund).
+   */
+  async completeRefund(locator: OrderLocator, settlement: { by: string; gatewayRefundId?: string }): Promise<RefundDetails | null> {
+    const refund = await this.tx.run(async session => {
+      const order = await this.locate(locator, session);
+      const settled = order.completeRefund(settlement);
+      if (!settled) return null;
+      const note = `Refund ${order.orderNumber}`;
+      await this.inventory.restockRefund(order.id, settled.lines, { shipped: order.hasShipped, actor: settlement.by, note }, session);
+      await this.persist(order, session);
+      return settled;
+    });
+    if (refund) this.relay.notify();
+    return refund;
+  }
+
+  /** Compensation: the money could not be returned, so the order goes back to its pre-refund status. */
+  async failRefund(locator: OrderLocator, failure: { by: string; reason: string }): Promise<Order> {
+    return this.mutate(locator, order => order.failRefund(failure));
+  }
+
   /** Loads, changes and saves an order together with its domain events in one transaction. */
-  async mutate(locator: OrderLocator, change: OrderChange): Promise<Order> {
+  private async mutate(locator: OrderLocator, change: (order: Order, session: Session) => unknown): Promise<Order> {
     const order = await this.tx.run(async session => {
       const loaded = await this.locate(locator, session);
-      if (!loaded) throw new NotFoundError('Order not found');
-      if ((await change(loaded, session)) === false) return loaded;
-      return (await this.persist(loaded, session)).order;
+      await change(loaded, session);
+      await this.persist(loaded, session);
+      return loaded;
     });
     this.relay.notify();
     return order;
   }
 
-  locate(locator: OrderLocator, session?: Session): Promise<Order | null> {
-    if ('orderId' in locator) return this.orders.load(locator.orderId, session);
-    if ('gatewayOrderId' in locator) return this.orders.loadByGatewayOrderId(locator.gatewayOrderId, session);
-    if ('gatewayRefundId' in locator) return this.orders.loadByGatewayRefundId(locator.gatewayRefundId, session);
-    return this.orders.loadByPaymentId(locator.paymentId, session);
+  private async locate(locator: OrderLocator, session: Session): Promise<Order> {
+    const order =
+      'orderId' in locator
+        ? await this.orders.load(locator.orderId, session)
+        : 'gatewayOrderId' in locator
+          ? await this.orders.loadByGatewayOrderId(locator.gatewayOrderId, session)
+          : ((await this.orders.loadByGatewayRefundId(locator.gatewayRefundId, session)) ??
+            (locator.paymentId ? await this.orders.loadByPaymentId(locator.paymentId, session) : null));
+    if (!order) throw new NotFoundError('Order not found');
+    return order;
   }
 
-  private async persist(order: Order, session: Session): Promise<PaymentConfirmation> {
+  private async persist(order: Order, session: Session): Promise<void> {
     await this.orders.save(order, session);
     await this.outbox.append(order.pullEvents(), session);
-    return { order, alreadyProcessed: false };
   }
 
-  private async cancelUnpaid(order: Order, by: string, reason: string, session: Session): Promise<void> {
-    order.cancel(by, reason);
-    await this.inventory.release(order.id, by, reason, session);
+  /** An order cancelled before payment gives its reserved stock back in the same transaction. */
+  private async releaseIfCancelled(order: Order, by: string, session: Session): Promise<void> {
+    if (order.status === 'cancelled') await this.inventory.release(order.id, by, order.statusNote, session);
   }
 }
