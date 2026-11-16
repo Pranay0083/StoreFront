@@ -2,7 +2,7 @@ import type { AdminUsersQuery, AuditLogQuery, UpdateUserRoleInput } from '@store
 import type { Response } from 'express';
 import type { AuthedReq, IdParams, Req } from '../../core/http/types';
 import type { AdminUsersService } from './admin-users.service';
-import { annotateAudit } from './audit-trail';
+import { annotateAudit } from '../../core/http/audit-annotation';
 import type { AuditService } from './audit.service';
 
 export class StaffController {

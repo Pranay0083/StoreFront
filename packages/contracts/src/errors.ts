@@ -17,7 +17,7 @@ export const ERROR_CODES = {
   QUOTE_CART_MISMATCH: 'QUOTE_CART_MISMATCH',
   PROMOTION_EXHAUSTED: 'PROMOTION_EXHAUSTED',
 } as const;
-export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
+type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 
 /** Checkout failures that mean the quote is stale: fetch a new one and let the customer review it. */
 export const REQUOTE_ERROR_CODES: readonly ErrorCode[] = [

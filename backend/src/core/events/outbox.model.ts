@@ -1,7 +1,7 @@
 import mongoose, { Schema } from 'mongoose';
 
 /** `dispatched`: handed to the job queue, which now owns per-handler delivery and retries. */
-export const OUTBOX_STATUSES = ['pending', 'processing', 'dispatched', 'done', 'dead'] as const;
+const OUTBOX_STATUSES = ['pending', 'processing', 'dispatched', 'done', 'dead'] as const;
 export type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
 
 export interface OutboxRecord {

@@ -11,9 +11,9 @@ import { PurchasePanel } from '@/components/product/purchase-panel';
 import { ReviewsSection } from '@/components/product/reviews-section';
 import { Reveal } from '@/components/reveal';
 import { fmtDecimal } from '@/lib/format';
-import { serverApi, type Recommendation } from '@/lib/server-api';
+import { serverApi } from '@/lib/server-api';
 import { SITE_NAME, absoluteUrl } from '@/lib/site';
-import { formatINR, offerBadges, type BundleOffer, type Product, type Review } from '@storefront/contracts';
+import { formatINR, offerBadges, type BundleOffer, type Product, type RecommendedProduct, type Review } from '@storefront/contracts';
 import { PolicyHighlights } from '../../policies/_components/policy-highlights';
 
 export const revalidate = 300;
@@ -99,7 +99,7 @@ function productJsonLd(product: Product, reviews: Review[]) {
 
 async function bundleProducts(offers: BundleOffer[], current: Product): Promise<Record<string, Product>> {
   const slugs = [...new Set(offers.flatMap(o => o.components?.map(c => c.slug) ?? []))];
-  const loaded = await Promise.all(slugs.map(s => (s === current.slug ? current : serverApi.product(s).catch(() => null))));
+  const loaded = await Promise.all(slugs.map(s => (s === current.slug ? current : serverApi.productOrNone(s))));
   return Object.fromEntries(loaded.filter((p): p is Product => p !== null).map(p => [p.slug, p]));
 }
 
@@ -109,18 +109,18 @@ export default async function ProductDetailPage({ params }: Props) {
   if (!product) notFound();
 
   const [reviews, bundles, recommendations, { offers }] = await Promise.all([
-    serverApi.reviews(product._id).catch(() => []),
-    serverApi.bundles(product._id).catch(() => ({ offers: [] })),
-    serverApi.recommendations(product._id).catch(() => ({ items: [], source: 'none' })),
+    serverApi.reviewsOrNone(product._id),
+    serverApi.bundlesOrNone(product._id),
+    serverApi.recommendationsOrNone(product._id),
     serverApi.offersOrNone(),
   ]);
   const offerBadge = offerBadges(offers)[product._id];
-  const componentProducts = await bundleProducts(bundles.offers, product);
-  const related = recommendations.items.filter(p => p.slug !== product.slug);
+  const componentProducts = await bundleProducts(bundles, product);
+  const related = (recommendations?.items ?? []).filter(p => p.slug !== product.slug);
 
   const saving = product.compareAtPrice && product.compareAtPrice > product.price ? product.compareAtPrice - product.price : 0;
-  const hasBundles = bundles.offers.length > 0;
-  const recsHeading = recommendations.source === 'frequently-bought-together' ? 'Often bought with it' : `More in ${product.category}`;
+  const hasBundles = bundles.length > 0;
+  const recsHeading = recommendations?.source === 'frequently-bought-together' ? 'Often bought with it' : `More in ${product.category}`;
 
   return (
     <div className="mx-auto max-w-[1760px] px-4 pb-8 pt-6 sm:px-8" data-testid="product-detail-page">
@@ -223,7 +223,7 @@ export default async function ProductDetailPage({ params }: Props) {
           </div>
           <Reveal delay={160} className="min-w-0 lg:col-span-8">
             {hasBundles ? (
-              <BundleOffers offers={bundles.offers} products={componentProducts} />
+              <BundleOffers offers={bundles} products={componentProducts} />
             ) : (
               <Recommendations heading={recsHeading} items={related.slice(0, 4)} wide />
             )}
@@ -239,7 +239,7 @@ export default async function ProductDetailPage({ params }: Props) {
 }
 
 /** Other pieces people bought with this one, as rows of a small photograph, the name and the price. */
-function Recommendations({ heading, items, wide = false }: { heading: string; items: Recommendation[]; wide?: boolean }) {
+function Recommendations({ heading, items, wide = false }: { heading: string; items: RecommendedProduct[]; wide?: boolean }) {
   return (
     <div data-testid="recommendations">
       <h3 id="fbt-heading" className={wide ? 'sr-only' : 'text-xl font-bold'}>

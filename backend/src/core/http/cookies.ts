@@ -6,7 +6,7 @@ export const ACCESS_COOKIE = 'access_token';
 export const REFRESH_COOKIE = 'refresh_token';
 export const CSRF_COOKIE = 'csrf_token';
 /** The refresh token is only ever sent to the auth endpoints that consume it. */
-export const REFRESH_COOKIE_PATH = `${API_PREFIX}/auth`;
+const REFRESH_COOKIE_PATH = `${API_PREFIX}/auth`;
 
 type CookieEnv = Pick<Env, 'NODE_ENV' | 'COOKIE_SAMESITE' | 'COOKIE_SECURE' | 'COOKIE_DOMAIN'>;
 

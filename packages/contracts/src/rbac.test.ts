@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { hasPermission, isStaff, PERMISSIONS, permissionsFor, ROLE_PERMISSIONS, ROLES, STAFF_ROLES } from './rbac';
+import { hasPermission, isStaff, permissionsFor, ROLES, STAFF_ROLES } from './rbac';
 
 describe('rbac', () => {
   it('gives admins every permission and customers none', () => {
-    expect(permissionsFor('admin')).toEqual([...PERMISSIONS]);
+    for (const role of ROLES) for (const p of permissionsFor(role)) expect(hasPermission('admin', p)).toBe(true);
+    for (const p of ['users:manage', 'audit:read', 'jobs:manage', 'experiments:manage'] as const)
+      expect(hasPermission('admin', p)).toBe(true);
     expect(permissionsFor('customer')).toEqual([]);
   });
 
@@ -20,9 +22,7 @@ describe('rbac', () => {
     }
   });
 
-  it('maps every role and only known permissions', () => {
-    expect(Object.keys(ROLE_PERMISSIONS).sort()).toEqual([...ROLES].sort());
-    for (const perms of Object.values(ROLE_PERMISSIONS)) for (const p of perms) expect(PERMISSIONS).toContain(p);
+  it('counts every role but customer as staff', () => {
     expect(ROLES.filter(isStaff)).toEqual(STAFF_ROLES);
   });
 });

@@ -20,7 +20,7 @@ import type { EventBus } from '../../core/events/event-bus';
 import { handler } from '../../core/http/handler';
 import type { AuthedReq, Req } from '../../core/http/types';
 import { validate } from '../../core/http/validate';
-import { annotateAudit } from '../admin/audit-trail';
+import { annotateAudit } from '../../core/http/audit-annotation';
 import type { AuthGuards } from '../auth/auth.guards';
 import type { ExperimentsService } from './experiments.service';
 

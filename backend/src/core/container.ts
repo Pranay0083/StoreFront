@@ -8,12 +8,11 @@ import { AuditService } from '../modules/admin/audit.service';
 import { StaffController } from '../modules/admin/staff.controller';
 import { AgentController } from '../modules/agent/agent.controller';
 import { adminAgentRoutes, agentRoutes } from '../modules/agent/agent.routes';
-import { AgentService } from '../modules/agent/agent.service';
+import { AGENT_MAX_REPLY_TOKENS, AgentService } from '../modules/agent/agent.service';
 import { PendingActionService } from '../modules/agent/actions/pending-action.service';
 import { ContextWindow } from '../modules/agent/context/context-window';
 import { createLLMProvider } from '../modules/agent/llm/llm-provider.factory';
 import type { LLMProvider } from '../modules/agent/llm/llm.types';
-import { ResilientLLMProvider } from '../modules/agent/llm/resilient.provider';
 import { ModelPricing } from '../modules/agent/llm/model-pricing';
 import { buildToolRegistry } from '../modules/agent/tools';
 import { AgentUsageService } from '../modules/agent/usage/agent-usage.service';
@@ -42,7 +41,7 @@ import {
   experimentsRoutes,
   registerExperimentHandlers,
 } from '../modules/experiments/experiments.routes';
-import { ExperimentsService } from '../modules/experiments/experiments.service';
+import { EXPERIMENT_DEFINITIONS_TTL_SECONDS, ExperimentsService } from '../modules/experiments/experiments.service';
 import {
   adminRecommendationsRoutes,
   RecommendationsController,
@@ -50,7 +49,7 @@ import {
 } from '../modules/recommendations/recommendations.routes';
 import { RecommendationRepository } from '../modules/recommendations/recommendation.model';
 import { RecommendationsService } from '../modules/recommendations/recommendations.service';
-import { RealtimeHub } from '../modules/realtime/realtime.hub';
+import { REALTIME_REPLAY_BUFFER, RealtimeHub } from '../modules/realtime/realtime.hub';
 import { RealtimeController, realtimeRoutes, registerRealtimeHandlers } from '../modules/realtime/realtime.routes';
 import { ImportsController, importsRoutes } from '../modules/imports/imports.routes';
 import { ImportsService } from '../modules/imports/imports.service';
@@ -106,8 +105,9 @@ import { PromotionsService } from '../modules/pricing/promotions.service';
 import { QuoteRepository } from '../modules/pricing/quote.model';
 import type { Env } from './config/env';
 import { EventBus } from './events/event-bus';
-import { DirectDelivery, OutboxRelay, QueuedDelivery } from './events/outbox-relay';
 import { OutboxStore } from './events/outbox.store';
+import { DirectDelivery, QueuedDelivery } from './outbox/delivery';
+import { OutboxRelay } from './outbox/relay';
 import { CookiePolicy } from './http/cookies';
 import { CsrfProtection } from './http/csrf';
 import { idempotent } from './http/idempotency/idempotency.middleware';
@@ -151,13 +151,9 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const tx = new TransactionRunner();
   const outbox = new OutboxStore();
   const eventBus = new EventBus();
-  const relayOptions = { pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS };
   // With a shared durable queue, each handler becomes its own job that any worker can run.
-  const delivery =
-    infra.kind === 'redis'
-      ? new QueuedDelivery(outbox, eventBus, jobs, logger, relayOptions)
-      : new DirectDelivery(outbox, eventBus, logger, relayOptions);
-  const relay = new OutboxRelay(outbox, delivery, infra.pubsub, logger, relayOptions);
+  const delivery = infra.sharedQueue ? new QueuedDelivery(outbox, eventBus, jobs, logger) : new DirectDelivery(outbox, eventBus, logger);
+  const relay = new OutboxRelay(outbox, delivery, infra.pubsub, logger, { pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS });
   const businessMetrics = new BusinessMetrics(metrics.registry);
 
   const tokens = new TokenService({ access: env.JWT_ACCESS_SECRET, refresh: env.JWT_REFRESH_SECRET });
@@ -182,7 +178,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, relay, tx, logger, {
     reservationTtlMs: env.RESERVATION_TTL_MINUTES * 60_000,
   });
-  const llm = overrides.llm !== undefined ? overrides.llm : createLLMProvider(env);
+  const configuredLlm = overrides.llm === undefined ? createLLMProvider(env) : null;
+  const llm = configuredLlm ?? overrides.llm ?? null;
   const reviews = new ReviewsService(repositories.reviews, catalog, orderQueries, tx);
   const agentActions = new PendingActionService(cart, orders, env.AGENT_ACTION_TTL_MINUTES * 60_000);
   const agentTools = buildToolRegistry({
@@ -201,11 +198,11 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   });
   const paymentGateway = new ResilientPaymentGateway(rawGateway, gatewayBreaker(`payment-gateway:${rawGateway.name}`));
   metrics.trackQueue(jobs).trackOutbox(outbox).trackCircuit(paymentGateway.breaker);
-  if (llm instanceof ResilientLLMProvider) metrics.trackCircuit(llm.breaker);
+  if (configuredLlm) metrics.trackCircuit(configuredLlm.breaker);
 
   const refunds = new RefundSaga(orders, paymentGateway, logger);
   const payments = new PaymentsService(paymentGateway, orders, repositories.webhookEvents, refunds, jobs, logger);
-  const experiments = new ExperimentsService(infra.cache, 30, metrics.cacheObserver());
+  const experiments = new ExperimentsService(infra.cache, EXPERIMENT_DEFINITIONS_TTL_SECONDS, metrics.cacheObserver());
   const recommendations = new RecommendationsService(
     { products: repositories.products, orders: orderQueries, recommendations: new RecommendationRepository() },
     infra.cache,
@@ -214,7 +211,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     { rebuildIntervalMs: env.RECOMMENDATIONS_REBUILD_INTERVAL_MS, lookbackDays: env.RECOMMENDATIONS_LOOKBACK_DAYS },
     metrics.cacheObserver(),
   );
-  const realtime = new RealtimeHub(infra.pubsub, logger, { bufferSize: 100, heartbeatMs: env.REALTIME_HEARTBEAT_MS });
+  const realtime = new RealtimeHub(infra.pubsub, logger, { bufferSize: REALTIME_REPLAY_BUFFER, heartbeatMs: env.REALTIME_HEARTBEAT_MS });
   const imports = new ImportsService(catalog, jobs, logger, { maxBytes: env.IMPORT_MAX_BYTES, maxRows: env.IMPORT_MAX_ROWS });
   const storefront = env.STOREFRONT_REVALIDATE_SECRET
     ? new StorefrontRevalidator(
@@ -279,12 +276,11 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     cart,
     new ContextWindow(env.AGENT_HISTORY_TOKEN_BUDGET),
     ModelPricing.fromEnv(env.AGENT_MODEL_PRICING),
-    { maxToolTurns: env.AGENT_MAX_TOOL_TURNS, maxTokens: 2048 },
+    { maxToolTurns: env.AGENT_MAX_TOOL_TURNS, maxTokens: AGENT_MAX_REPLY_TOKENS },
     businessMetrics,
   );
 
   const services = {
-    tokens,
     audit,
     adminUsers: new AdminUsersService(repositories.users),
     auth: new AuthService(repositories.users, new LoginThrottle(repositories.loginAttempts), repositories.authSessions, tokens),
@@ -295,10 +291,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     reviews,
     cart,
     orders,
-    refunds,
     payments,
     paymentGateway,
-    outbox,
     relay,
     reservations,
     agentTools,
@@ -310,12 +304,10 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     pricing,
     promotions: new PromotionsService(repositories.promotions, promotionCache, pricing, tx, outbox, logger),
     offers,
-    storefront,
     jobsAdmin: new JobsAdminService(jobs, infra.deadLetters, outbox, relay),
     emailProvider,
     smsProvider,
     notifications,
-    notificationDispatcher,
     abandonedCarts,
     experiments,
     recommendations,

@@ -2,8 +2,13 @@ import {
   ADMIN_ORDER_ACTIONS,
   AWAITING_FULFILMENT_STATUSES,
   PAID_STATUSES,
+  type DashboardStats,
+  type DayRevenue,
+  type FunnelStage,
+  type LowStockRow,
   type OrderStatus,
   type RefundRequestInput,
+  type TopProduct,
 } from '@storefront/contracts';
 import { AppError, NotFoundError } from '../../core/errors';
 import { logger } from '../../core/logger';
@@ -30,7 +35,7 @@ export class AdminService {
     private readonly conversations: Pick<ConversationRepository, 'recentTranscripts'>,
   ) {}
 
-  async stats() {
+  async stats(): Promise<DashboardStats> {
     const [summary, counts, customers] = await Promise.all([
       this.orders.revenueSummary(),
       this.orders.countByStatus(),
@@ -46,11 +51,11 @@ export class AdminService {
     };
   }
 
-  revenueByDay(days: number) {
+  revenueByDay(days: number): Promise<DayRevenue[]> {
     return this.orders.revenueByDay(new Date(Date.now() - days * DAY_MS));
   }
 
-  async funnel() {
+  async funnel(): Promise<FunnelStage[]> {
     const [carts, counts] = await Promise.all([this.carts.countNonEmpty(), this.orders.countByStatus()]);
     const placed = sum(counts, Object.keys(counts) as OrderStatus[]);
     return [
@@ -61,11 +66,11 @@ export class AdminService {
     ];
   }
 
-  topProducts() {
+  topProducts(): Promise<TopProduct[]> {
     return this.orders.topProducts(6);
   }
 
-  lowStock(threshold: number) {
+  lowStock(threshold: number): Promise<LowStockRow[]> {
     return this.stock.lowStock(threshold);
   }
 

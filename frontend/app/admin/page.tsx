@@ -15,7 +15,7 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { RevenueBars, fillDays, type DayRevenue } from '@/components/admin/charts';
+import { RevenueBars, fillDays } from '@/components/admin/charts';
 import { BlockError, Empty, KpiStrip, LiveDot, LoadingBar, LoadingRows, PageHeader, Panel, Pill, Thumb } from '@/components/admin/ledger';
 import { useAuth } from '@/components/providers';
 import { Button } from '@/components/ui/button';
@@ -24,38 +24,16 @@ import { api } from '@/lib/api';
 import { useLiveEvents } from '@/lib/live';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
-import { capitalise, formatINR } from '@storefront/contracts';
+import {
+  capitalise,
+  formatINR,
+  type DashboardStats,
+  type DayRevenue,
+  type FunnelStage,
+  type LowStockRow,
+  type TopProduct,
+} from '@storefront/contracts';
 import { fmtAge, fmtCount, fmtDay, fmtRupees, plural } from '@/lib/format';
-
-interface Stats {
-  revenue: number;
-  paidOrders: number;
-  avgOrderValue: number;
-  totalOrders: number;
-  customers: number;
-  pendingOrders: number;
-}
-
-interface FunnelStage {
-  stage: string;
-  count: number;
-}
-
-interface TopProduct {
-  _id: string;
-  title: string;
-  image?: string;
-  units: number;
-  revenue: number;
-}
-
-interface LowStockRow {
-  _id: string;
-  title: string;
-  image?: string;
-  size: string;
-  stock: number;
-}
 
 const DAYS = 30;
 
@@ -76,7 +54,7 @@ export default function AdminOverview() {
   const { can } = useAuth();
   const canOrders = can('orders:read');
 
-  const statsQuery = useQuery({ queryKey: queryKeys.admin.stats, queryFn: () => api<Stats>('/admin/stats') });
+  const statsQuery = useQuery({ queryKey: queryKeys.admin.stats, queryFn: () => api<DashboardStats>('/admin/stats') });
   const stats = statsQuery.data ?? null;
   const revenue = useAdminList<DayRevenue>(`/admin/revenue-by-day?days=${DAYS}`);
   const funnel = useAdminList<FunnelStage>('/admin/funnel');

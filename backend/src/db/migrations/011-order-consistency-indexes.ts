@@ -1,5 +1,4 @@
 import type { mongo } from 'mongoose';
-import { IDEMPOTENCY_TTL_SECONDS } from '../../core/http/idempotency/idempotency.model';
 import type { Migration } from '../migration';
 
 export const orderConsistencyIndexes: Migration = {
@@ -11,7 +10,7 @@ export const orderConsistencyIndexes: Migration = {
     await db
       .collection('outbox')
       .createIndex({ processedAt: 1 }, { expireAfterSeconds: 7 * 24 * 3600, partialFilterExpression: { status: 'done' } });
-    await db.collection('idempotencykeys').createIndex({ createdAt: 1 }, { expireAfterSeconds: IDEMPOTENCY_TTL_SECONDS });
+    await db.collection('idempotencykeys').createIndex({ createdAt: 1 }, { expireAfterSeconds: 24 * 3600 });
     await db.collection('couponredemptions').createIndex({ orderId: 1 }, { unique: true });
     await db.collection('couponredemptions').createIndex({ couponCode: 1, userId: 1 });
     await db.collection('orders').createIndex({ 'payment.razorpayPaymentId': 1 }, { sparse: true });

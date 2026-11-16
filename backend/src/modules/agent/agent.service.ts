@@ -33,6 +33,9 @@ export interface AgentMetrics {
   }): void;
 }
 
+/** Cap on one model response, tool calls included. */
+export const AGENT_MAX_REPLY_TOKENS = 2048;
+
 interface AgentConfig {
   /** Model round trips per customer message. Tool calls are capped at a couple more than this, since one round trip may call several. */
   maxToolTurns: number;

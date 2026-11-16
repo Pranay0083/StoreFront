@@ -17,7 +17,7 @@ export interface NewAuditLog {
   userAgent?: string;
 }
 
-export interface AuditLogFilter {
+interface AuditLogFilter {
   actorId?: string;
   target?: string;
   before?: string;

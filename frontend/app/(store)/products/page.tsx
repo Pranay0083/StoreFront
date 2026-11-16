@@ -96,7 +96,7 @@ async function Results({ f }: { f: Filters }) {
   const qs = apiQuery(f);
   const [first, categories, { offers }] = await Promise.all([
     serverApi.products(qs),
-    serverApi.categories().catch(() => []),
+    serverApi.categoriesOrNone(),
     serverApi.offersOrNone(),
   ]);
   const categoryFacets: FacetCount[] = first.facets?.categories ?? categories.map(c => ({ value: c.name, count: c.count }));

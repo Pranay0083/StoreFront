@@ -1,5 +1,5 @@
 import mongoose, { type ClientSession } from 'mongoose';
-import { backoffDelay } from '../resilience/retry';
+import { withRetry } from '../resilience/retry';
 
 export type Session = ClientSession;
 
@@ -9,7 +9,7 @@ export interface TransactionRetryPolicy {
   maxDelayMs: number;
 }
 
-export const DEFAULT_RETRY_POLICY: TransactionRetryPolicy = { maxAttempts: 25, baseDelayMs: 4, maxDelayMs: 250 };
+const DEFAULT_RETRY_POLICY: TransactionRetryPolicy = { maxAttempts: 25, baseDelayMs: 8, maxDelayMs: 250 };
 
 const TRANSIENT = 'TransientTransactionError';
 const UNKNOWN_COMMIT = 'UnknownTransactionCommitResult';
@@ -17,8 +17,6 @@ const UNKNOWN_COMMIT = 'UnknownTransactionCommitResult';
 const hasLabel = (err: unknown, label: string) =>
   typeof (err as { hasErrorLabel?: unknown })?.hasErrorLabel === 'function' &&
   (err as { hasErrorLabel(l: string): boolean }).hasErrorLabel(label);
-
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
  * Runs work inside a MongoDB multi-document transaction, retrying transient failures such as write
@@ -33,20 +31,23 @@ export class TransactionRunner {
   ) {}
 
   async run<T>(work: (session: Session) => Promise<T>): Promise<T> {
+    const { maxAttempts, baseDelayMs, maxDelayMs } = this.policy;
     const session = await mongoose.startSession();
     try {
-      for (let attempt = 1; ; attempt++) {
-        session.startTransaction({ readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
-        try {
-          const result = await work(session);
-          await this.commit(session);
-          return result;
-        } catch (err) {
-          if (session.inTransaction()) await session.abortTransaction().catch(() => undefined);
-          if (!hasLabel(err, TRANSIENT) || attempt >= this.policy.maxAttempts) throw err;
-          await sleep(backoffDelay(attempt + 1, { ...this.policy, random: this.random }));
-        }
-      }
+      return await withRetry(
+        async () => {
+          session.startTransaction({ readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
+          try {
+            const result = await work(session);
+            await this.commit(session);
+            return result;
+          } catch (err) {
+            if (session.inTransaction()) await session.abortTransaction().catch(() => undefined);
+            throw err;
+          }
+        },
+        { retries: maxAttempts - 1, baseDelayMs, maxDelayMs, random: this.random, shouldRetry: err => hasLabel(err, TRANSIENT) },
+      );
     } finally {
       await session.endSession();
     }

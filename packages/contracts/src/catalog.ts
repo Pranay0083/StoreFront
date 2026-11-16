@@ -8,11 +8,11 @@ export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
 export const PRODUCT_SORTS = ['price-asc', 'price-desc', 'newest', 'rating'] as const;
 export type ProductSort = (typeof PRODUCT_SORTS)[number];
 
-export const SizeVariantSchema = z.object({
+const SizeVariantSchema = z.object({
   size: z.string({ required_error: 'Size name is required' }),
   stock: z.number({ required_error: 'Stock quantity is required' }).int('Stock must be a whole number').min(0, 'Stock cannot be negative'),
 });
-export type SizeVariant = z.infer<typeof SizeVariantSchema>;
+type SizeVariant = z.infer<typeof SizeVariantSchema>;
 
 export const ProductInputSchema = z
   .object({

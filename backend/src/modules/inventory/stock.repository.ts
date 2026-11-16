@@ -1,4 +1,4 @@
-import { isObjectId } from '@storefront/contracts';
+import { isObjectId, type LowStockRow } from '@storefront/contracts';
 import mongoose, { type mongo } from 'mongoose';
 import type { Session } from '../../core/persistence/transaction';
 
@@ -12,15 +12,6 @@ interface StockLevels {
   _id: mongo.ObjectId;
   title: string;
   sizes: Array<{ size: string; stock: number }>;
-}
-
-export interface LowStockRow {
-  _id: string;
-  title: string;
-  slug: string;
-  image?: string;
-  size: string;
-  stock: number;
 }
 
 const products = () => mongoose.connection.collection<StockLevels & { slug: string; images?: string[] }>(PRODUCTS_COLLECTION);

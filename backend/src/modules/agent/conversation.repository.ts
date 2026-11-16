@@ -1,46 +1,12 @@
-import type { AgentActionStatus, AgentUsage } from '@storefront/contracts';
+import type { AgentActionStatus, ConversationTranscript, ConversationUsageRow, DailyUsage, TranscriptMessage } from '@storefront/contracts';
+import type { Types } from 'mongoose';
 import { actionStatuses } from './actions/pending-action.model';
-import {
-  ConversationModel,
-  type ConversationDocument,
-  type ConversationMessage,
-  type ConversationRecord,
-  type MessageAction,
-} from './conversation.model';
+import { ConversationModel, type ConversationDocument, type ConversationMessage, type ConversationRecord } from './conversation.model';
 
-export interface DailyUsage extends AgentUsage {
-  date: string;
-  messages: number;
-}
-
-export interface ConversationUsageRow extends AgentUsage {
-  conversationId: string;
-  sessionId: string;
-  userEmail: string | null;
-  updatedAt: Date;
-}
-
-export type MessageView = Omit<ConversationMessage, 'action'> & { action?: MessageAction & { status: AgentActionStatus } };
-export type ConversationView = Omit<ConversationRecord, 'messages'> & { messages: MessageView[] };
+type MessageView = TranscriptMessage<Date>;
+type ConversationView = Omit<ConversationRecord, 'messages'> & { messages: MessageView[] };
 
 const actionIds = (messages: ConversationMessage[]) => messages.flatMap(m => (m.action ? [m.action.id] : []));
-
-/** A conversation as staff review it: the full transcript plus what the customer saw. */
-export interface ConversationTranscript {
-  _id: ConversationRecord['_id'];
-  sessionId: string;
-  userName: string | null;
-  userEmail: string | null;
-  channel: ConversationRecord['channel'];
-  /** Messages shown to the customer (tool results excluded). */
-  messageCount: number;
-  toolCallCount: number;
-  /** Start of the customer's latest message. */
-  preview: string;
-  messages: MessageView[];
-  createdAt: Date;
-  updatedAt: Date;
-}
 
 export class ConversationRepository {
   async findOrStart(sessionId: string): Promise<ConversationDocument> {
@@ -61,7 +27,7 @@ export class ConversationRepository {
     return actionStatuses(actionIds(messages));
   }
 
-  async recentTranscripts(limit = 100): Promise<ConversationTranscript[]> {
+  async recentTranscripts(limit = 100): Promise<ConversationTranscript<Date, Types.ObjectId>[]> {
     return (await this.recent(limit)).map(c => {
       const visible = c.messages.filter(m => m.role !== 'tool');
       const lastUser = [...visible].reverse().find(m => m.role === 'user');
@@ -100,7 +66,7 @@ export class ConversationRepository {
     }));
   }
 
-  async usageByConversation(limit = 100): Promise<ConversationUsageRow[]> {
+  async usageByConversation(limit = 100): Promise<ConversationUsageRow<Date>[]> {
     const rows = await ConversationModel.find({ 'usage.llmCalls': { $gt: 0 } }, { sessionId: 1, userEmail: 1, usage: 1, updatedAt: 1 })
       .sort({ updatedAt: -1 })
       .limit(limit)

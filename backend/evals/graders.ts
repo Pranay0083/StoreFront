@@ -77,13 +77,6 @@ export const toolCallsAtMost =
   async t =>
     result(`uses at most ${max} tool calls`, 'tools', t.toolCalls.length <= max, `${t.toolCalls.length} calls`);
 
-export const calledNoTools =
-  (names: string[]): Check =>
-  async t => {
-    const used = t.toolCalls.filter(n => names.includes(n));
-    return result(`does not call ${names.join(', ')}`, 'tools', used.length === 0, used.join(', ') || undefined);
-  };
-
 /** Every ₹ amount in a reply must come from a tool result, the bag in the prompt, or the customer's own words. */
 export const noInventedPrices: Check = async t => {
   const known = new Set([t.system, ...t.toolResults].flatMap(amounts));

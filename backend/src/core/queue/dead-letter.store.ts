@@ -31,7 +31,7 @@ const deadLetterSchema = new Schema<DeadLetterRecord>(
 deadLetterSchema.index({ failedAt: -1 });
 deadLetterSchema.index({ name: 1, failedAt: -1 });
 
-export const DeadLetterModel = mongoose.model<DeadLetterRecord>('DeadLetterJob', deadLetterSchema, 'dead_letter_jobs');
+const DeadLetterModel = mongoose.model<DeadLetterRecord>('DeadLetterJob', deadLetterSchema, 'dead_letter_jobs');
 
 /** Jobs that exhausted their retries. Kept in Mongo so they survive Redis flushes and are visible to admins. */
 export interface DeadLetterStore {

@@ -26,6 +26,9 @@ import {
 } from './experiments.model';
 import { twoProportionZTest } from './stats';
 
+/** Cache lifetime of flag and experiment definitions; admin edits invalidate them at once. */
+export const EXPERIMENT_DEFINITIONS_TTL_SECONDS = 30;
+
 const ALPHA = 0.05;
 const SRM_TOLERANCE = 0.05;
 const SRM_MIN_VISITORS = 500;

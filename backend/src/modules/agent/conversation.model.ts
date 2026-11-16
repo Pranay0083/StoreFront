@@ -4,7 +4,7 @@ import mongoose, { Schema, type HydratedDocument, type Types } from 'mongoose';
 type MessageRole = 'user' | 'assistant' | 'tool';
 
 /** The proposal an assistant message made. Its status lives on the pending action, not here. */
-export interface MessageAction {
+interface MessageAction {
   id: string;
   type: AgentActionType;
   summary: string;

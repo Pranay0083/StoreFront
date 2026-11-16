@@ -1,4 +1,4 @@
-import { isObjectId, lineKey } from '@storefront/contracts';
+import { isObjectId, lineKey, type StockReconciliation } from '@storefront/contracts';
 import { ConflictError, NotFoundError } from '../../core/errors';
 import { domainEvent, type StockLine } from '../../core/events/domain-events';
 import { KeyedMutex } from '../../core/persistence/keyed-mutex';
@@ -22,20 +22,6 @@ export class InsufficientStockError extends ConflictError {
   ) {
     super(`Only ${available} left of ${title} (${size})`);
   }
-}
-
-interface ReconciliationMismatch {
-  productId: string;
-  title: string;
-  size: string;
-  stock: number;
-  ledger: number;
-}
-
-interface ReconciliationReport {
-  ok: boolean;
-  variantsChecked: number;
-  mismatches: ReconciliationMismatch[];
 }
 
 /** Expired reservations handled per sweep; the next sweep picks up the rest. */
@@ -192,10 +178,10 @@ export class InventoryService {
   }
 
   /** Proves the ledger and the stock counters agree: for every variant, sum(delta) must equal stock. */
-  async reconcile(): Promise<ReconciliationReport> {
+  async reconcile(): Promise<StockReconciliation> {
     const [balances, products] = await Promise.all([this.movements.balances(), this.stock.allStockLevels()]);
     const ledger = new Map(balances.map(b => [lineKey(b), b.balance]));
-    const mismatches: ReconciliationMismatch[] = [];
+    const mismatches: StockReconciliation['mismatches'] = [];
     let variantsChecked = 0;
     for (const p of products) {
       for (const s of p.sizes) {

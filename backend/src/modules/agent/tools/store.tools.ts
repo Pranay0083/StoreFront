@@ -1,13 +1,6 @@
-import { CURRENCY, POLICIES, STORE_NAME, getPolicy, policyDigest, policyPath, type PolicySlug } from '@storefront/contracts';
+import { CURRENCY, POLICIES, STORE_NAME, policyDigest, policyPath, policySectionText } from '@storefront/contracts';
 import { z } from 'zod';
 import { AgentTool, type ToolResult } from './agent-tool';
-
-/** The paragraphs of one policy section, as plain sentences. */
-function sectionText(slug: PolicySlug, sectionId: string): string {
-  const section = getPolicy(slug)?.sections.find(s => s.id === sectionId);
-  if (!section) throw new Error(`Policy ${slug} has no section ${sectionId}`);
-  return section.blocks.flatMap(b => (b.type === 'paragraph' ? [b.text] : b.type === 'list' ? b.items : [])).join(' ');
-}
 
 /**
  * Every policy string is read from the store policies in `@storefront/contracts`, the same text the
@@ -21,7 +14,7 @@ export const STORE_INFO = {
   payments: policyDigest('payments'),
   returns: policyDigest('returns'),
   cancellations: policyDigest('cancellations'),
-  offers: sectionText('help', 'offers'),
+  offers: policySectionText('help', 'offers'),
   sizes: policyDigest('size-guide'),
   privacy: policyDigest('privacy'),
   support: policyDigest('help'),

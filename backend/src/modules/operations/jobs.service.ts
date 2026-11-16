@@ -1,31 +1,10 @@
-import type { OutboxRelay } from '../../core/events/outbox-relay';
+import type { DeadLetterSource, DeadLetterView, JobsOverview } from '@storefront/contracts';
+import type { OutboxRelay } from '../../core/outbox/relay';
 import type { OutboxStore } from '../../core/events/outbox.store';
 import { NotFoundError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import type { DeadLetterStore } from '../../core/queue/dead-letter.store';
-import type { JobQueue, QueueCounts } from '../../core/queue/job-queue';
-
-export const DEAD_LETTER_SOURCES = ['job', 'event'] as const;
-export type DeadLetterSource = (typeof DEAD_LETTER_SOURCES)[number];
-
-export interface DeadLetterView {
-  source: DeadLetterSource;
-  id: string;
-  name: string;
-  queue: string;
-  error: string;
-  attempts: number;
-  failedAt: Date | null;
-  requestId?: string;
-  data: unknown;
-}
-
-export interface JobsOverview {
-  backend: JobQueue['kind'];
-  queues: QueueCounts[];
-  outbox: Record<string, number>;
-  deadLetters: { jobs: number; events: number };
-}
+import type { JobQueue } from '../../core/queue/job-queue';
 
 /**
  * Operator view over both places work can get stuck: queue jobs that exhausted their retries and
@@ -44,12 +23,12 @@ export class JobsAdminService {
     return { backend: this.queue.kind, queues, outbox, deadLetters: { jobs, events: outbox.dead ?? 0 } };
   }
 
-  async list(filter: { source?: DeadLetterSource; limit: number }): Promise<DeadLetterView[]> {
+  async list(filter: { source?: DeadLetterSource; limit: number }): Promise<DeadLetterView<Date>[]> {
     const [jobs, events] = await Promise.all([
       filter.source === 'event' ? [] : this.deadLetters.list({ limit: filter.limit }),
       filter.source === 'job' ? [] : this.outbox.listDead(filter.limit),
     ]);
-    const views: DeadLetterView[] = [
+    const views: DeadLetterView<Date>[] = [
       ...jobs.map(j => ({
         source: 'job' as const,
         id: String(j._id),

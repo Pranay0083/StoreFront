@@ -1,19 +1,8 @@
 import { ObjectIdSchema } from '@storefront/contracts';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { auditAnnotationOf } from '../../core/http/audit-annotation';
 import { logger } from '../../core/logger';
 import type { AuditService } from './audit.service';
-
-export interface AuditAnnotation {
-  targets?: string[];
-  changes?: Record<string, unknown>;
-}
-
-const annotations = new WeakMap<Response, AuditAnnotation>();
-
-/** Replaces the targets and/or changes the audit trail would derive from the request, e.g. with a before/after diff. */
-export function annotateAudit(res: Response, annotation: AuditAnnotation): void {
-  annotations.set(res, annotation);
-}
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const SENSITIVE_KEY = /pass|secret|token|signature|otp|cvv|card/i;
@@ -64,7 +53,7 @@ export function auditTrail(audit: AuditService): RequestHandler {
     res.on('finish', () => {
       if (!req.user || !req.authz) return;
       const path = req.originalUrl.split('?')[0];
-      const annotation = annotations.get(res) ?? {};
+      const annotation = auditAnnotationOf(res) ?? {};
       const changes = annotation.changes ?? (redact(req.body ?? {}) as Record<string, unknown>);
       const changedKeys = Object.keys(changes);
       audit

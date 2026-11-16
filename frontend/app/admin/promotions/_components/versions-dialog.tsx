@@ -6,15 +6,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { api } from '@/lib/api';
 import { fmtWhen } from '@/lib/format';
 import { queryKeys } from '@/lib/query';
-import type { Promotion } from '@storefront/contracts';
+import type { Promotion, PromotionVersion } from '@storefront/contracts';
 import { diffSnapshots } from './version-diff';
-
-interface PromotionVersion {
-  version: number;
-  changedBy?: string | null;
-  createdAt: string;
-  snapshot: Record<string, unknown>;
-}
 
 export function VersionsDialog({ promotion, onClose }: { promotion: Promotion; onClose: () => void }) {
   const query = useQuery({
