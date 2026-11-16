@@ -1,6 +1,6 @@
 import { register } from 'node:module';
-import path from 'node:path';
 import './core/config/dotenv';
+import { PROBE_PATHS } from './core/service';
 
 /**
  * Loaded with `--import` before the application so modules are patched as they load. Tracing is
@@ -10,14 +10,16 @@ import './core/config/dotenv';
  */
 const endpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
 const toConsole = process.env.OTEL_TRACES_EXPORTER === 'console';
-const IGNORED_PATHS = new Set(['/health', '/ready', '/metrics']);
+const IGNORED_PATHS = new Set<string>(Object.values(PROBE_PATHS));
 
 let shutdown: () => Promise<void> = async () => {};
 
-/** This runs before the entry module, so the process role is read from the entry script's name. */
-function defaultServiceName(): string {
-  return path.basename(process.argv[1] ?? '').startsWith('worker') ? 'storefront-worker' : 'storefront-api';
-}
+/**
+ * This runs before the entry module, so the entry point names the service later; spans wait for
+ * the name before they are exported.
+ */
+let resolveServiceName: (name: string) => void = () => {};
+const serviceName = process.env.OTEL_SERVICE_NAME ?? new Promise<string>(resolve => (resolveServiceName = resolve));
 
 if (endpoint || toConsole) {
   const { createAddHookMessageChannel } = await import('import-in-the-middle');
@@ -38,7 +40,7 @@ if (endpoint || toConsole) {
 
   const sdk = new NodeSDK({
     resource: resourceFromAttributes({
-      'service.name': process.env.OTEL_SERVICE_NAME ?? defaultServiceName(),
+      'service.name': serviceName,
       'deployment.environment.name': process.env.NODE_ENV ?? 'development',
     }),
     traceExporter: toConsole ? new ConsoleSpanExporter() : new OTLPTraceExporter(),
@@ -53,6 +55,11 @@ if (endpoint || toConsole) {
   await waitForAllMessagesAcknowledged();
   shutdown = () => sdk.shutdown();
   console.info(`[otel] tracing enabled (${toConsole ? 'console' : endpoint})`);
+}
+
+/** Called by the entry point with its role's name; OTEL_SERVICE_NAME, when set, takes precedence. */
+export function nameTracedService(name: string): void {
+  resolveServiceName(name);
 }
 
 /** Flushes buffered spans; registered as the last graceful-shutdown step. */

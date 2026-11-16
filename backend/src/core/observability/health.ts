@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import { PROBE_PATHS } from '../service';
 
 export interface ReadinessCheck {
   name: string;
@@ -53,8 +54,8 @@ export class HealthMonitor {
 
   routes(): Router {
     const router = Router();
-    router.get('/health', (_req, res) => void res.json(this.liveness()));
-    router.get('/ready', async (_req, res) => {
+    router.get(PROBE_PATHS.liveness, (_req, res) => void res.json(this.liveness()));
+    router.get(PROBE_PATHS.readiness, async (_req, res) => {
       const readiness = await this.readiness();
       res.status(readiness.status === 'ready' || readiness.status === 'degraded' ? 200 : 503).json(readiness);
     });
