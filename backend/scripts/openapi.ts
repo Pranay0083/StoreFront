@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from '../src/core/config/env';
 import { buildContainer, buildHttp } from '../src/core/container';
@@ -19,12 +19,7 @@ logger.level = env.LOG_LEVEL;
 const spec = `${JSON.stringify(apiSpec(buildHttp(buildContainer(env)).routes.mounts), null, 2)}\n`;
 
 if (check) {
-  let committed = '';
-  try {
-    committed = readFileSync(target, 'utf8');
-  } catch {
-    // treated as out of date below
-  }
+  const committed = existsSync(target) ? readFileSync(target, 'utf8') : '';
   if (committed !== spec) {
     console.error('backend/openapi.json is out of date. Run `npm run openapi:generate -w backend` and commit the result.');
     process.exit(1);

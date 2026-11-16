@@ -1,3 +1,4 @@
+import { logger } from '../logger';
 import type { Redis } from '../redis';
 
 /**
@@ -119,7 +120,11 @@ export class CacheNamespace {
     if (pending) return pending;
     const loading = load()
       .then(async value => {
-        if (value !== undefined && value !== null) await this.cache.set(fullKey, value, this.ttlSeconds).catch(() => undefined);
+        if (value !== undefined && value !== null) {
+          await this.cache
+            .set(fullKey, value, this.ttlSeconds)
+            .catch(err => logger.warn({ err, cache: this.name }, 'Cache write failed; the value is served uncached'));
+        }
         return value;
       })
       .finally(() => this.inflight.delete(fullKey));
@@ -134,7 +139,8 @@ export class CacheNamespace {
   private async generation(): Promise<number> {
     try {
       return (await this.cache.get<number>(`${this.name}:gen`)) ?? 0;
-    } catch {
+    } catch (err) {
+      logger.warn({ err, cache: this.name }, 'Cache generation read failed; using generation 0');
       return 0;
     }
   }
@@ -143,7 +149,8 @@ export class CacheNamespace {
   private async safeGet<T>(key: string): Promise<T | undefined> {
     try {
       return await this.cache.get<T>(key);
-    } catch {
+    } catch (err) {
+      logger.warn({ err, cache: this.name }, 'Cache read failed; treating it as a miss');
       return undefined;
     }
   }
