@@ -1,15 +1,11 @@
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { connectDB, disconnectDB } from '../../core/config/db';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useDatabase } from '../../../test/helpers/db';
 import { allocate, lineRefunds } from './042-line-refunds';
 
 describe('042-line-refunds', () => {
-  beforeAll(() => connectDB(process.env.MONGO_URL!, process.env.DB_NAME!));
+  useDatabase();
   beforeEach(() => mongoose.connection.db!.dropDatabase());
-  afterAll(async () => {
-    await mongoose.connection.db!.dropDatabase();
-    await disconnectDB();
-  });
 
   it('allocates to the paisa by largest remainder', () => {
     expect(allocate(100, [1, 1, 1])).toEqual([34, 33, 33]);

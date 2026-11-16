@@ -33,7 +33,7 @@ async function quote(slugs: string[], codes: string[] = []): Promise<PriceBreakd
 
 describe('demo promotions seed', () => {
   it('seeds every demo promotion once, each with a version-1 snapshot', async () => {
-    await seedDemoPromotions(mongoose.connection.db!);
+    await seedDemoPromotions();
     const db = mongoose.connection.db!;
     expect(await db.collection('promotions').countDocuments()).toBe(DEMO_PROMOTIONS.length);
     expect(await db.collection('promotion_versions').countDocuments({ version: 1 })).toBe(DEMO_PROMOTIONS.length);

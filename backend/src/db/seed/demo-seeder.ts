@@ -4,8 +4,12 @@ import mongoose from 'mongoose';
 import { logger } from '../../core/logger';
 import type { Env } from '../../core/config/env';
 import { slugify } from '../../core/text';
+import { hashPassword } from '../../modules/auth/auth.service';
 import { UserModel } from '../../modules/auth/user.model';
 import { ProductModel } from '../../modules/catalog/product.model';
+import { ProductRepository } from '../../modules/catalog/product.repository';
+import { recordOpeningBalances } from '../../modules/inventory/opening-balances';
+import { generateOrderNumber } from '../../modules/orders/order-number';
 import { OrderModel } from '../../modules/orders/order.model';
 import { ReviewModel } from '../../modules/reviews/review.model';
 import { seedDemoExperiments } from './demo-experiments';
@@ -26,18 +30,18 @@ async function seedAdmin(env: Pick<Env, 'ADMIN_EMAIL' | 'ADMIN_PASSWORD'>) {
       email: env.ADMIN_EMAIL,
       name: 'Store Admin',
       role: 'admin',
-      passwordHash: await bcrypt.hash(env.ADMIN_PASSWORD, 10),
+      passwordHash: await hashPassword(env.ADMIN_PASSWORD),
     });
     logger.info('Seeded admin account');
   } else if (!(await bcrypt.compare(env.ADMIN_PASSWORD, existing.passwordHash))) {
-    existing.passwordHash = await bcrypt.hash(env.ADMIN_PASSWORD, 10);
+    existing.passwordHash = await hashPassword(env.ADMIN_PASSWORD);
     await existing.save();
     logger.info('Rotated admin password to match ADMIN_PASSWORD');
   }
 }
 
 async function seedCustomer(email: string, name: string, password: string) {
-  return (await UserModel.findOne({ email })) ?? (await UserModel.create({ email, name, passwordHash: await bcrypt.hash(password, 10) }));
+  return (await UserModel.findOne({ email })) ?? (await UserModel.create({ email, name, passwordHash: await hashPassword(password) }));
 }
 
 type OrderPath = OrderStatus[];
@@ -61,30 +65,6 @@ function pickOrderPath(daysAgo: number): OrderPath {
 }
 
 /**
- * Appends one ADJUST "opening balance" movement per variant of the given, just-inserted products: the same
- * movements `recordOpeningBalances` writes, but scoped to these products. Running the store-wide version on a
- * live store would also "explain away" any genuine drift on existing products, which reconcile must keep showing.
- */
-async function recordSeedOpeningBalances(products: ReadonlyArray<{ _id: unknown; sizes: Array<{ size: string; stock: number }> }>) {
-  const createdAt = new Date();
-  const movements = products.flatMap(p =>
-    p.sizes
-      .filter(v => v.stock !== 0)
-      .map(v => ({
-        productId: p._id,
-        size: v.size,
-        type: 'ADJUST',
-        qty: Math.abs(v.stock),
-        delta: v.stock,
-        actor: 'system:seed',
-        note: 'Opening balance',
-        createdAt,
-      })),
-  );
-  if (movements.length) await mongoose.connection.db!.collection('inventorymovements').insertMany(movements);
-}
-
-/**
  * Inserts every demo product whose slug is not in the catalog yet, with its opening stock on the ledger.
  * Existing products are never read back or modified, so admin edits, sales and stock levels survive.
  */
@@ -94,7 +74,11 @@ async function topUpCatalog() {
   const missing = wanted.filter(p => !present.has(p.slug));
   if (!missing.length) return [];
   const inserted = await ProductModel.insertMany(missing);
-  await recordSeedOpeningBalances(inserted);
+  await recordOpeningBalances(
+    mongoose.connection.db!,
+    'system:seed',
+    inserted.map(p => p._id),
+  );
   return inserted;
 }
 
@@ -113,7 +97,7 @@ export interface SeedResult {
 export async function seedDemoData(env: Pick<Env, 'ADMIN_EMAIL' | 'ADMIN_PASSWORD'>): Promise<SeedResult> {
   await seedAdmin(env);
   const customer = await seedCustomer('customer@storefront.dev', 'Demo Customer', 'Customer@123');
-  await seedDemoPromotions(mongoose.connection.db!);
+  await seedDemoPromotions();
   await seedDemoExperiments(mongoose.connection.db!);
   const freshCatalog = (await ProductModel.countDocuments()) === 0;
   const products = await topUpCatalog();
@@ -171,7 +155,7 @@ export async function seedDemoData(env: Pick<Env, 'ADMIN_EMAIL' | 'ADMIN_PASSWOR
       t += 3_600_000 * (4 + rand(20));
     }
     orders.push({
-      orderNumber: `SF-${createdAt.getTime().toString(36).toUpperCase()}${100 + i}`,
+      orderNumber: generateOrderNumber(createdAt.getTime()),
       userId: buyer._id,
       items,
       address: {
@@ -196,6 +180,7 @@ export async function seedDemoData(env: Pick<Env, 'ADMIN_EMAIL' | 'ADMIN_PASSWOR
   }
   await OrderModel.insertMany(orders);
 
+  const productRepository = new ProductRepository();
   const comments = [
     'Exceptional quality — the fabric feels far above this price point.',
     'Fits true to size and the finishing is immaculate.',
@@ -211,10 +196,7 @@ export async function seedDemoData(env: Pick<Env, 'ADMIN_EMAIL' | 'ADMIN_PASSWOR
       total += rating;
       await ReviewModel.create({ productId: p._id, userId: b._id, userName: b.name, rating, comment: pick(comments) });
     }
-    p.rating = Math.round((total / reviewers.length) * 10) / 10;
-    p.numReviews = reviewers.length;
-    p.ratingSum = total;
-    await p.save();
+    await productRepository.applyRatingDelta(String(p._id), total, reviewers.length);
   }
   logger.info({ products: products.length, orders: orders.length }, 'Seeded demo catalog, orders and reviews');
   return { catalogSeeded: true, productsAdded: products.length };

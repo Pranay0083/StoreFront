@@ -1,6 +1,5 @@
 import '../core/config/dotenv';
 import mongoose from 'mongoose';
-import { connectDB, disconnectDB } from '../core/config/db';
 import { loadEnv } from '../core/config/env';
 import { logger } from '../core/logger';
 import { migrations } from './migrations';
@@ -12,7 +11,7 @@ type Command = (typeof COMMANDS)[number];
 
 async function run(command: Command) {
   const env = loadEnv();
-  await connectDB(env.MONGO_URL, env.DB_NAME);
+  await mongoose.connect(env.MONGO_URL, { dbName: env.DB_NAME });
   try {
     const migrator = new Migrator(mongoose.connection.db!, migrations);
     if (command === 'status') {
@@ -27,7 +26,7 @@ async function run(command: Command) {
       await seedDemoData(env);
     }
   } finally {
-    await disconnectDB();
+    await mongoose.disconnect();
   }
 }
 

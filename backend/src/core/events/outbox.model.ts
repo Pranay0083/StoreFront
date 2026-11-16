@@ -43,6 +43,7 @@ const outboxSchema = new Schema<OutboxRecord>(
 
 outboxSchema.index({ status: 1, nextAttemptAt: 1 });
 outboxSchema.index({ aggregateId: 1, occurredAt: 1 });
+outboxSchema.index({ status: 1, dispatchedAt: 1 });
 outboxSchema.index({ processedAt: 1 }, { expireAfterSeconds: 7 * 24 * 3600, partialFilterExpression: { status: 'done' } });
 
 export const OutboxModel = mongoose.model<OutboxRecord>('OutboxEvent', outboxSchema, 'outbox');

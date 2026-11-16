@@ -19,4 +19,6 @@ const cartSchema = new Schema(
 
 export type CartRecord = InferSchemaType<typeof cartSchema> & { _id: Types.ObjectId };
 
+cartSchema.index({ updatedAt: 1 }, { partialFilterExpression: { 'items.0': { $exists: true } } });
+
 export const CartModel = mongoose.model('Cart', cartSchema);

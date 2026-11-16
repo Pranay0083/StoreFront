@@ -1,14 +1,14 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { startReplicaSet } from '../test/helpers/replica-set';
 
 /**
- * Boots the API for end-to-end tests: an in-memory replica set (transactions need one), migrations
+ * Boots the API for end-to-end tests: an in-memory replica set, migrations
  * plus the demo seed, and in-process jobs, so no Redis or real database is required.
  */
 const backendDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const replSet = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
+const replSet = await startReplicaSet();
 
 const env = {
   ...process.env,

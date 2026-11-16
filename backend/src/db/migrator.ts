@@ -21,7 +21,6 @@ const STALE_LOCK_MS = 10 * 60 * 1000;
 
 export class MigrationLockedError extends Error {}
 
-/** Applies versioned migrations exactly once, in id order, guarded by a lock document. */
 export class Migrator {
   private readonly owner = `${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
 

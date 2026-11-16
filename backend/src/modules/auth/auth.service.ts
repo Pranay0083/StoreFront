@@ -11,6 +11,8 @@ import type { UserRecord } from './user.model';
 import type { UserRepository } from './user.repository';
 
 const BCRYPT_ROUNDS = 10;
+
+export const hashPassword = (password: string) => bcrypt.hash(password, BCRYPT_ROUNDS);
 /** Absolute lifetime of a login, however often its refresh token is rotated. */
 export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 /** A just-rotated token replayed within this window is a benign race between tabs, not theft. */
@@ -51,7 +53,7 @@ export class AuthService {
   async register(input: RegisterInput, meta: ClientMeta = {}): Promise<Session> {
     const email = input.email.toLowerCase();
     if (await this.users.existsByEmail(email)) throw new ConflictError('An account with this email already exists');
-    const user = await this.users.create({ email, name: input.name, passwordHash: await bcrypt.hash(input.password, BCRYPT_ROUNDS) });
+    const user = await this.users.create({ email, name: input.name, passwordHash: await hashPassword(input.password) });
     logger.info({ userId: user._id }, 'New user registered');
     return this.startSession(user, meta);
   }
