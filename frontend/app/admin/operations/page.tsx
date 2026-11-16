@@ -26,66 +26,26 @@ import { useLiveEvents } from '@/lib/live';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { fmtCount, fmtTime, fmtWhen, plural } from '@/lib/format';
-
-interface QueueCounts {
-  queue: string;
-  waiting: number;
-  active: number;
-  delayed: number;
-  failed: number;
-}
-
-interface JobsOverview {
-  backend: 'memory' | 'bullmq';
-  queues: QueueCounts[];
-  outbox: Record<string, number>;
-  deadLetters: { jobs: number; events: number };
-}
-
-interface DeadLetter {
-  source: 'job' | 'event';
-  id: string;
-  name: string;
-  queue: string;
-  error: string;
-  attempts: number;
-  failedAt: string | null;
-  requestId?: string;
-  data: unknown;
-}
-
-interface Reconciliation {
-  ok: boolean;
-  variantsChecked: number;
-  mismatches: Array<{ productId: string; title: string; size: string; stock: number; ledger: number }>;
-}
-
-interface StockAlert {
-  productId: string;
-  size: string;
-  stock: number;
-  threshold: number;
-  at: string;
-}
+import type { DeadLetterSource, DeadLetterView, JobsOverview, StockAlert, StockReconciliation } from '@storefront/contracts';
 
 const CAP = 8;
 const humanQueue = (q: string) => q.replace(/[-_.]/g, ' ').replace(/^\w/, c => c.toUpperCase());
 
 function DeadLetters() {
   const queryClient = useQueryClient();
-  const [source, setSource] = useState<'all' | 'job' | 'event'>('all');
+  const [source, setSource] = useState<DeadLetterSource | 'all'>('all');
   const [inspect, setInspect] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
 
   const query = useQuery({
     queryKey: queryKeys.admin.deadLetters(source),
-    queryFn: () => api<{ items: DeadLetter[] }>(`/admin/jobs/dead-letters${source === 'all' ? '' : `?source=${source}`}`),
+    queryFn: () => api<{ items: DeadLetterView[] }>(`/admin/jobs/dead-letters${source === 'all' ? '' : `?source=${source}`}`),
   });
   const items = query.data?.items ?? null;
   const failed = query.isError;
   const load = () => void query.refetch();
 
-  const act = async (d: DeadLetter, action: 'retry' | 'discard') => {
+  const act = async (d: DeadLetterView, action: 'retry' | 'discard') => {
     try {
       await api(`/admin/jobs/dead-letters/${d.source}/${d.id}${action === 'retry' ? '/retry' : ''}`, {
         method: action === 'retry' ? 'POST' : 'DELETE',
@@ -277,7 +237,7 @@ function Queues({ overview, failed, onRetry }: { overview: JobsOverview | null; 
 function Inventory() {
   const reconcile = useQuery({
     queryKey: queryKeys.admin.reconcile,
-    queryFn: () => api<Reconciliation>('/admin/inventory/reconcile'),
+    queryFn: () => api<StockReconciliation>('/admin/inventory/reconcile'),
     staleTime: 0,
   });
   const report = reconcile.data ?? null;
@@ -285,9 +245,9 @@ function Inventory() {
   const running = reconcile.isFetching;
   const checkedAt = reconcile.dataUpdatedAt ? new Date(reconcile.dataUpdatedAt) : null;
   const run = () => void reconcile.refetch();
-  const [alerts, setAlerts] = useState<StockAlert[]>([]);
+  const [alerts, setAlerts] = useState<Array<StockAlert & { at: string }>>([]);
 
-  const live = useLiveEvents<Omit<StockAlert, 'at'>>(['stock'], e => {
+  const live = useLiveEvents<StockAlert>(['stock'], e => {
     const alert = { ...e.data, at: new Date().toISOString() };
     setAlerts(prev => [alert, ...prev].slice(0, 20));
     toast.warning(`Low stock: size ${alert.size} has ${alert.stock} left`);

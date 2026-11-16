@@ -1,4 +1,4 @@
-import { REVENUE_STATUSES, type OrderStatus } from '@storefront/contracts';
+import { REVENUE_STATUSES, type DayRevenue, type OrderStatus, type TopProduct } from '@storefront/contracts';
 import type { FilterQuery, Types } from 'mongoose';
 import { ConflictError } from '../../core/errors';
 import type { Session } from '../../core/persistence/transaction';
@@ -9,14 +9,6 @@ interface RevenueSummary {
   revenue: number;
   orders: number;
   avg: number;
-}
-
-interface TopProductRow {
-  _id: Types.ObjectId;
-  title: string;
-  image?: string;
-  units: number;
-  revenue: number;
 }
 
 class OrderConcurrencyError extends ConflictError {
@@ -180,7 +172,7 @@ export class OrderRepository {
     return row ?? { revenue: 0, orders: 0, avg: 0 };
   }
 
-  revenueByDay(since: Date): Promise<Array<{ date: string; revenue: number; orders: number }>> {
+  revenueByDay(since: Date): Promise<DayRevenue[]> {
     return OrderModel.aggregate([
       { $match: { status: { $in: REVENUE_STATUSES }, paidAt: { $gte: since } } },
       {
@@ -200,8 +192,8 @@ export class OrderRepository {
     return Object.fromEntries(rows.map(r => [r._id, r.count]));
   }
 
-  topProducts(limit = 6): Promise<TopProductRow[]> {
-    return OrderModel.aggregate<TopProductRow>([
+  topProducts(limit = 6): Promise<TopProduct[]> {
+    return OrderModel.aggregate<TopProduct>([
       { $match: { status: { $in: REVENUE_STATUSES } } },
       { $unwind: '$items' },
       {

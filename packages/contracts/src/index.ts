@@ -1,4 +1,5 @@
 export * from './actors';
+export * from './admin';
 export * from './agent';
 export * from './audit';
 export * from './auth';
@@ -10,6 +11,7 @@ export * from './ids';
 export * from './imports';
 export * from './money';
 export * from './offers';
+export * from './operations';
 export * from './orders';
 export * from './policies';
 export * from './pricing';

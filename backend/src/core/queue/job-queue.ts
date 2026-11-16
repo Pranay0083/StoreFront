@@ -1,3 +1,5 @@
+import type { QueueBackend, QueueCounts } from '@storefront/contracts';
+
 export interface JobContext {
   jobId: string;
   name: string;
@@ -27,14 +29,6 @@ export interface EnqueueOptions {
   jobId?: string;
 }
 
-export interface QueueCounts {
-  queue: string;
-  waiting: number;
-  active: number;
-  delayed: number;
-  failed: number;
-}
-
 /** Correlation metadata carried with every job so its logs join the request that caused it. */
 export interface JobMeta {
   requestId?: string;
@@ -51,7 +45,7 @@ export interface JobEnvelope<T = unknown> {
  * `start()` consume. Definitions are fixed once the queue starts.
  */
 export interface JobQueue {
-  readonly kind: 'memory' | 'bullmq';
+  readonly kind: QueueBackend;
   /** Throws once the queue has started: a worker pool is sized from the definitions it starts with. */
   register<T>(definition: JobDefinition<T>): void;
   enqueue<T>(name: string, data: T, options?: EnqueueOptions): Promise<void>;
