@@ -8,13 +8,10 @@ import { Button } from '@/components/ui/button';
 import { usePriceQuote } from '@/lib/use-price-quote';
 import { lineKey } from '@storefront/contracts';
 
-const NO_CODES: string[] = [];
-
 export default function CartPage() {
   const { items, count } = useCart();
-  const { quote, loading, error, refresh } = usePriceQuote(items, NO_CODES);
+  const { quote, loading, error, refresh } = usePriceQuote(items);
   const breakdown = quote?.breakdown ?? null;
-  const pricedLines = new Map((breakdown?.lines ?? []).map(l => [lineKey(l), l]));
 
   return (
     <div className="mx-auto max-w-7xl px-5 pb-24 pt-10 sm:px-8 sm:pt-14" data-testid="cart-page">
@@ -38,7 +35,6 @@ export default function CartPage() {
                 <BagLine
                   key={lineKey(item)}
                   item={item}
-                  priced={pricedLines.get(lineKey(item))}
                   breakdown={breakdown}
                   testIds={{ remove: `cart-page-remove-${item.slug}`, price: `cart-line-price-${item.slug}` }}
                 />

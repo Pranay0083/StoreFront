@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { formatINR, maxLineQty, type CartItem, type PriceBreakdown, type PricedLine } from '@storefront/contracts';
+import { formatINR, lineKey, maxLineQty, type CartItem, type PriceBreakdown } from '@storefront/contracts';
 import { QtyStepper } from '@/components/checkout/qty-stepper';
 import { LinePrice } from '@/components/price-breakdown';
 import { useCart } from '@/components/providers';
@@ -29,18 +29,16 @@ function StockNote({ item }: { item: Pick<CartItem, 'qty' | 'stock' | 'available
 
 /**
  * One piece in the bag: its photograph, name and size, a stepper, and what it costs after the offers
- * the optimizer allocated to it. `dense` is the drawer's version.
+ * the optimizer allocated to it in `breakdown`. `dense` is the drawer's version.
  */
 export function BagLine({
   item,
-  priced,
   breakdown,
   dense = false,
   testIds,
   onNavigate,
 }: {
   item: CartItem;
-  priced?: PricedLine;
   breakdown?: PriceBreakdown | null;
   dense?: boolean;
   testIds?: BagLineTestIds;
@@ -48,6 +46,7 @@ export function BagLine({
 }) {
   const { updateQty, removeItem } = useCart();
   const href = `/products/${item.slug}`;
+  const priced = breakdown?.lines.find(l => lineKey(l) === lineKey(item));
   // Rendered once: beside the name in the drawer, beside the stepper on the page.
   const price = <LinePrice listTotal={item.price * item.qty} line={priced} breakdown={breakdown} testId={testIds?.price} />;
   return (

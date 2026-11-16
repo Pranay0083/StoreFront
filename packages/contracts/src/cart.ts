@@ -48,14 +48,32 @@ export const lineKey = (l: { productId: string; size: string }) => `${l.productI
 
 export const toCartLine = ({ productId, size, qty }: CartLine): CartLine => ({ productId, size, qty });
 
-/** A bag line for `qty` of one size of a product, with the catalog details the bag shows until the server reprices it. */
-export const cartItemFor = (product: Product, size: string, qty = 1): CartItem => ({
-  productId: product._id,
+/** The catalog details a bag line shows for a piece until the server reprices it. */
+type CartPiece = Pick<CartItem, 'productId' | 'title' | 'price' | 'slug' | 'stock'> & { image?: string };
+
+/** A bag line for `qty` of one size of a piece (its `stock` is that size's). */
+export const cartItemOf = (piece: CartPiece, size: string, qty = 1): CartItem => ({
+  productId: piece.productId,
   size,
   qty,
-  title: product.title,
-  image: product.images[0],
-  price: product.price,
-  slug: product.slug,
-  stock: product.sizes.find(s => s.size === size)?.stock,
+  title: piece.title,
+  image: piece.image ?? '',
+  price: piece.price,
+  slug: piece.slug,
+  stock: piece.stock,
 });
+
+/** A bag line for `qty` of one size of a product. */
+export const cartItemFor = (product: Product, size: string, qty = 1): CartItem =>
+  cartItemOf(
+    {
+      productId: product._id,
+      title: product.title,
+      image: product.images[0],
+      price: product.price,
+      slug: product.slug,
+      stock: product.sizes.find(s => s.size === size)?.stock,
+    },
+    size,
+    qty,
+  );

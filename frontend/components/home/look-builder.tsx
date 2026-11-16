@@ -5,12 +5,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useCart } from '@/components/providers';
-import { ReceiptLine } from '@/components/receipt';
+import { ReceiptLine, ReceiptTotals } from '@/components/receipt';
 import { Button } from '@/components/ui/button';
 import { usePriceQuote } from '@/lib/use-price-quote';
 import { cn } from '@/lib/utils';
 import type { CartLine, PriceBreakdown, PriceQuote } from '@storefront/contracts';
-import { formatINR, shippingCharged, STORE_NAME } from '@storefront/contracts';
+import { cartItemOf, formatINR, STORE_NAME } from '@storefront/contracts';
 
 export interface LookPiece {
   id: string;
@@ -22,8 +22,6 @@ export interface LookPiece {
   size: string;
   stock: number;
 }
-
-const NO_CODES: string[] = [];
 
 /**
  * The live thing: tap real pieces and a receipt prints beside them, priced by the same
@@ -42,7 +40,7 @@ export function LookBuilder({
   const [selected, setSelected] = useState<string[]>(initialSelected);
   const chosen = useMemo(() => pieces.filter(p => selected.includes(p.id)), [pieces, selected]);
   const lines = useMemo<CartLine[]>(() => chosen.map(p => ({ productId: p.id, size: p.size, qty: 1 })), [chosen]);
-  const { quote, loading, error } = usePriceQuote(lines, NO_CODES);
+  const { quote, loading, error } = usePriceQuote(lines);
 
   // Until the first live quote lands, the receipt printed on the server stands in.
   const breakdown: PriceBreakdown | null = chosen.length ? ((quote ?? initialQuote)?.breakdown ?? null) : null;
@@ -50,9 +48,7 @@ export function LookBuilder({
   const toggle = (id: string) => setSelected(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id]));
 
   const addAll = () => {
-    for (const p of chosen) {
-      addItem({ productId: p.id, title: p.title, image: p.image, price: p.price, size: p.size, qty: 1, slug: p.slug, stock: p.stock });
-    }
+    for (const p of chosen) addItem(cartItemOf({ ...p, productId: p.id }, p.size));
   };
 
   return (
@@ -111,14 +107,7 @@ export function LookBuilder({
       </div>
 
       <div className="min-w-0 lg:col-span-5">
-        <Receipt
-          count={chosen.length}
-          breakdown={breakdown}
-          loading={loading}
-          error={error}
-          sizes={new Map(chosen.map(p => [p.id, p.size]))}
-          onAddAll={addAll}
-        />
+        <Receipt count={chosen.length} breakdown={breakdown} loading={loading} error={error} onAddAll={addAll} />
       </div>
     </div>
   );
@@ -129,23 +118,17 @@ function Receipt({
   breakdown,
   loading,
   error,
-  sizes,
   onAddAll,
 }: {
   count: number;
   breakdown: PriceBreakdown | null;
   loading: boolean;
   error: string | null;
-  sizes: Map<string, string>;
   onAddAll: () => void;
 }) {
   // A new set of lines prints in again; the same lines re-quoted stay put.
   const printKey = breakdown ? `${breakdown.lines.map(l => l.productId).join()}:${breakdown.total}` : 'empty';
-  const shipping = breakdown ? shippingCharged(breakdown) : 0;
-  // Pieces print at list price and every offer the optimizer applied below them, so the column adds
-  // up to the total; a free-delivery offer is named on the shipping line instead.
-  const offers = breakdown?.applied.filter(a => a.stage !== 'shipping') ?? [];
-  const delivery = breakdown?.applied.filter(a => a.stage === 'shipping') ?? [];
+  // Pieces print at list price and every offer the optimizer applied below them, so the column adds up to the total.
 
   return (
     <div
@@ -173,44 +156,12 @@ function Receipt({
           <ul className="space-y-2.5">
             {breakdown.lines.map((l, i) => (
               <li key={l.productId} className="animate-print" style={{ animationDelay: `${i * 40}ms` }}>
-                <ReceiptLine label={l.title} note={`Size ${sizes.get(l.productId) ?? l.size}`} value={formatINR(l.unitPrice * l.qty)} />
+                <ReceiptLine label={l.title} note={`Size ${l.size}`} value={formatINR(l.unitPrice * l.qty)} />
               </li>
             ))}
           </ul>
 
-          {offers.length > 0 && (
-            <ul className="mt-7 space-y-2.5" aria-label="Offers the optimizer applied">
-              {offers.map((a, i) => (
-                <li key={a.promotionId} className="animate-print" style={{ animationDelay: `${(breakdown.lines.length + i) * 40}ms` }}>
-                  <ReceiptLine
-                    label={<span className="font-semibold">{a.name}</span>}
-                    note={a.description}
-                    value={`−${formatINR(a.amount)}`}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <div className="mt-7 space-y-1.5">
-            <ReceiptLine
-              label="Shipping"
-              note={delivery.map(a => a.name).join(', ') || undefined}
-              value={shipping === 0 ? 'Free' : formatINR(shipping)}
-            />
-          </div>
-
-          <div className="mt-6 flex items-end justify-between gap-6">
-            <span className="text-lg font-semibold">Total</span>
-            <span data-testid="look-total" className="text-display-md font-extrabold">
-              {formatINR(breakdown.total)}
-            </span>
-          </div>
-          {breakdown.totalSavings > 0 && (
-            <p className="mt-3 text-right text-xl font-bold">
-              You save <span className="highlight px-1">{formatINR(breakdown.totalSavings)}</span>
-            </p>
-          )}
+          <ReceiptTotals figures={breakdown} variant="look" printedBefore={breakdown.lines.length} testIds={{ total: 'look-total' }} />
         </div>
       )}
 

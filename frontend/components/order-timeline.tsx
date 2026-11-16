@@ -113,7 +113,7 @@ export function OrderTimeline({ order }: { order: Order }) {
         </p>
       )}
 
-      {(order.status === 'cancelled' || order.status === 'refunded') && (
+      {STOPPED_STATUSES.includes(order.status) && (
         <p data-testid="order-terminal-banner" className="mt-6 flex items-center gap-3 bg-secondary px-5 py-4 text-[15px]">
           <span aria-hidden className="h-2 w-2 shrink-0 bg-destructive" />
           {order.status === 'cancelled' ? 'This order was cancelled.' : 'This order was refunded in full.'}

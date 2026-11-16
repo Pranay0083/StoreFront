@@ -22,7 +22,7 @@ import { Mark } from '@/components/admin/shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ReceiptLine, discountGroups } from '@/components/receipt';
+import { ReceiptLine, ReceiptTotals, TABULAR_ROW } from '@/components/receipt';
 import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { inWords } from '@/lib/words';
@@ -35,7 +35,6 @@ import {
   MAX_PROMO_CODES,
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
-  shippingCharged,
   STORE_NAME,
   toCartLine,
   type CustomerSegment,
@@ -67,9 +66,6 @@ const STAGE_LABEL: Record<PricingStageName, string> = {
   shipping: 'Shipping',
 };
 
-/** The simulator's receipt prints in columns: tabular figures, a tighter gutter. */
-const ROW = 'gap-4 tabular-nums';
-
 /** The optimizer's receipt: the shop's paper, perforated top and bottom, the saving struck in brass. */
 function Receipt({ breakdown, running, context }: { breakdown: PriceBreakdown | null; running: boolean; context: string }) {
   if (!breakdown) {
@@ -88,8 +84,6 @@ function Receipt({ breakdown, running, context }: { breakdown: PriceBreakdown | 
       </div>
     );
   }
-  const shipping = shippingCharged(breakdown);
-
   return (
     <div
       className={cn('edge-perforated bg-card px-6 py-8 text-sm', running && 'opacity-60')}
@@ -109,7 +103,7 @@ function Receipt({ breakdown, running, context }: { breakdown: PriceBreakdown | 
         {breakdown.lines.map((l, i) => (
           <li key={`${l.productId}:${l.size}:${i}`}>
             <ReceiptLine
-              className={ROW}
+              className={TABULAR_ROW}
               label={
                 <>
                   {l.title}{' '}
@@ -128,7 +122,7 @@ function Receipt({ breakdown, running, context }: { breakdown: PriceBreakdown | 
             />
             {l.lineTotal !== l.lineSubtotal && (
               <ReceiptLine
-                className={ROW}
+                className={TABULAR_ROW}
                 label={<span className="text-muted-foreground">after offers</span>}
                 value={fmtMoney(l.lineTotal)}
               />
@@ -137,23 +131,7 @@ function Receipt({ breakdown, running, context }: { breakdown: PriceBreakdown | 
         ))}
       </ul>
 
-      <div className="mt-4 space-y-1.5 border-t border-dashed border-foreground/25 pt-4">
-        <ReceiptLine className={ROW} label="List subtotal" value={fmtMoney(breakdown.listSubtotal)} />
-        {discountGroups(breakdown).map(g => (
-          <ReceiptLine className={ROW} key={g.stage} label={g.label} value={`−${fmtMoney(g.total)}`} />
-        ))}
-        <ReceiptLine className={ROW} label="Shipping" value={shipping === 0 ? 'Free' : fmtMoney(shipping)} />
-      </div>
-      <div className="mt-4 space-y-2 border-t border-dashed border-foreground/25 pt-4">
-        <ReceiptLine className={cn(ROW, 'text-base font-bold')} label="Total" value={fmtMoney(breakdown.total)} />
-        {breakdown.totalSavings > 0 && (
-          <ReceiptLine
-            className={ROW}
-            label={<span className="highlight font-semibold">You save</span>}
-            value={<span className="highlight font-semibold">{fmtMoney(breakdown.totalSavings)}</span>}
-          />
-        )}
-      </div>
+      <ReceiptTotals figures={breakdown} variant="simulator" />
     </div>
   );
 }

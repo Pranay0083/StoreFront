@@ -5,6 +5,7 @@ import { toCartLine, type CartLine, type PriceQuote } from '@storefront/contract
 import { api, ApiError } from '@/lib/api';
 
 const DEBOUNCE_MS = 300;
+const NO_CODES: readonly string[] = [];
 
 interface State {
   quote: PriceQuote | null;
@@ -16,7 +17,7 @@ interface State {
  * Keeps a server price quote in sync with the cart. Requests are debounced and only the latest
  * response is kept, so fast quantity changes never show an out-of-date total.
  */
-export function usePriceQuote(lines: readonly CartLine[], codes: readonly string[]) {
+export function usePriceQuote(lines: readonly CartLine[], codes: readonly string[] = NO_CODES) {
   const [state, setState] = useState<State>({ quote: null, loading: false, error: null });
   const seq = useRef(0);
   const body = useMemo(() => JSON.stringify({ items: lines.map(toCartLine), codes: [...codes] }), [lines, codes]);

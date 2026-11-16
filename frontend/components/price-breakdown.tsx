@@ -8,8 +8,6 @@ import {
   lineKey,
   MAX_PROMO_CODES,
   NEAR_MISS_EXPERIMENT_KEY,
-  shippingCharged,
-  type AppliedPromotion,
   type OptimizerReport,
   type PriceBreakdown as Breakdown,
   type PricedLine,
@@ -17,7 +15,7 @@ import {
   type Product,
 } from '@storefront/contracts';
 import { useCart } from '@/components/providers';
-import { discountGroups, ReceiptLine, type ReceiptFigures } from '@/components/receipt';
+import { printDelay, ReceiptLine, ReceiptTotals, type FiguresTestIds, type ReceiptFigures } from '@/components/receipt';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -39,21 +37,7 @@ export type ReceiptData = ReceiptFigures & {
   optimizer?: Pick<OptimizerReport, 'nodesExplored'>;
 };
 
-/** Lines print in one after another, 30ms apart, and only lines whose figure changed print again. */
-const printDelay = (index: number) => ({ animationDelay: `${Math.min(index, 8) * 30}ms` });
-
-interface SummaryTestIds {
-  root?: string;
-  subtotal?: string;
-  total?: string;
-  savings?: string;
-  /** The promo-code stage's amount. */
-  codeDiscount?: string;
-  /** Wraps every discount group. */
-  discounts?: string;
-  /** Wraps the named offers. */
-  offers?: string;
-}
+type SummaryTestIds = FiguresTestIds & { root?: string };
 
 const DEFAULT_TEST_IDS: SummaryTestIds = {
   root: 'price-summary',
@@ -62,27 +46,6 @@ const DEFAULT_TEST_IDS: SummaryTestIds = {
   savings: 'summary-savings',
   codeDiscount: 'checkout-discount',
 };
-
-function Row({
-  label,
-  value,
-  testId,
-  index,
-  children,
-}: {
-  label: ReactNode;
-  value: ReactNode;
-  testId?: string;
-  index: number;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="animate-print" style={printDelay(index)}>
-      <ReceiptLine label={label} value={value} testId={testId} />
-      {children}
-    </div>
-  );
-}
 
 /** The final layout with grey bars where the figures will land, so nothing moves when they do. */
 function SummarySkeleton({ compact }: { compact?: boolean }) {
@@ -146,92 +109,11 @@ function PriceSummary({
     return <p className="text-[15px] text-muted-foreground">Add a piece to see your total.</p>;
   }
 
-  const groups = discountGroups(breakdown);
-  const shipping = shippingCharged(breakdown);
-  const shippingOffers = breakdown.applied.filter(a => a.stage === 'shipping');
-  let index = 0;
-
   return (
     <div data-testid={ids.root} aria-busy={loading || undefined} className="text-[15px]">
-      <div className={compact ? 'space-y-2' : 'space-y-3'}>
-        <div>
-          <Row
-            key={`subtotal:${breakdown.listSubtotal}`}
-            index={index++}
-            label="Subtotal"
-            value={formatINR(breakdown.listSubtotal)}
-            testId={ids.subtotal}
-          />
-        </div>
-        {groups.length > 0 && (
-          <div data-testid={ids.discounts}>
-            <div data-testid={ids.offers} className={compact ? 'space-y-2' : 'space-y-3'}>
-              {groups.map(g => (
-                <Row
-                  key={`${g.stage}:${g.total}:${g.promos.map(p => p.promotionId).join(',')}`}
-                  index={index++}
-                  label={g.label}
-                  value={`−${formatINR(g.total)}`}
-                  testId={g.stage === 'code' ? ids.codeDiscount : undefined}
-                >
-                  {g.promos.length > 0 && <OfferLines promos={g.promos} compact={compact} />}
-                </Row>
-              ))}
-            </div>
-          </div>
-        )}
-        <div>
-          <Row key={`shipping:${shipping}`} index={index++} label="Shipping" value={shipping === 0 ? 'Free' : formatINR(shipping)}>
-            {shippingOffers.length > 0 && <OfferLines promos={shippingOffers} compact={compact} />}
-          </Row>
-        </div>
-      </div>
-
-      <div
-        key={`total:${breakdown.total}`}
-        className={cn('flex animate-print items-baseline justify-between gap-6', compact ? 'mt-4' : 'mt-7')}
-        style={printDelay(index++)}
-      >
-        <span className="text-lg font-bold">Total</span>
-        <span
-          data-testid={ids.total}
-          className={cn('font-extrabold leading-none tracking-[-0.04em]', compact ? 'text-[1.75rem]' : 'text-[2.5rem] sm:text-[2.75rem]')}
-        >
-          {formatINR(breakdown.total)}
-        </span>
-      </div>
-      {breakdown.totalSavings > 0 && (
-        <p
-          key={`savings:${breakdown.totalSavings}`}
-          data-testid={ids.savings}
-          className="mt-3 animate-print text-right"
-          style={printDelay(index++)}
-        >
-          <span className="highlight px-1.5 py-0.5 font-semibold text-brass-foreground">You save {formatINR(breakdown.totalSavings)}</span>
-        </p>
-      )}
+      <ReceiptTotals figures={breakdown} variant="bag" compact={compact} testIds={ids} />
       {children}
     </div>
-  );
-}
-
-function OfferLines({ promos, compact }: { promos: AppliedPromotion[]; compact?: boolean }) {
-  return (
-    <ul className={cn('pl-4', compact ? 'mt-1 space-y-1' : 'mt-2 space-y-2')}>
-      {promos.map(a => (
-        <li key={a.promotionId} data-testid={`applied-offer-${a.promotionId}`}>
-          <div className="flex items-baseline justify-between gap-6">
-            <span className="font-medium">
-              {a.name}
-              {a.code && a.code !== a.name && <span className="font-normal text-muted-foreground"> with {a.code}</span>}
-              {a.times > 1 && <span className="font-normal text-muted-foreground"> × {a.times}</span>}
-            </span>
-            {promos.length > 1 && <span className="shrink-0 text-muted-foreground">−{formatINR(a.amount)}</span>}
-          </div>
-          {!compact && a.description && <p className="mt-0.5 text-sm text-muted-foreground">{a.description}</p>}
-        </li>
-      ))}
-    </ul>
   );
 }
 

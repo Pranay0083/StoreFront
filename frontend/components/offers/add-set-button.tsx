@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { useCart } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { OfferExampleLine } from '@storefront/contracts';
+import { cartItemOf, type OfferExampleLine } from '@storefront/contracts';
 
 /**
  * Puts the worked example's pieces in the bag, each in its first size in stock (the sizes the
@@ -25,18 +25,7 @@ export function AddSetButton({
 }) {
   const { addItem } = useCart();
   const add = () => {
-    for (const l of lines) {
-      addItem({
-        productId: l.productId,
-        title: l.title,
-        image: l.image ?? '',
-        price: l.price,
-        size: l.size,
-        qty: l.qty,
-        slug: l.slug,
-        stock: l.stock,
-      });
-    }
+    for (const l of lines) addItem(cartItemOf(l, l.size, l.qty));
     toast.success(`${name} added. The offer applies in your bag; change sizes there.`);
   };
   return (

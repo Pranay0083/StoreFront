@@ -11,16 +11,14 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { usePriceQuote } from '@/lib/use-price-quote';
 
 const NO_ITEMS: CartItem[] = [];
-const NO_CODES: string[] = [];
 
 /** The bag drawer: the pieces on the ground, the receipt on paper beneath them, and one way on. */
 export function CartSheet() {
   const { items, subtotal, open, setOpen } = useCart();
   const router = useRouter();
   // Price the bag only while the drawer is open, so the receipt shows the offers the optimizer found.
-  const { quote, loading, error, refresh } = usePriceQuote(open ? items : NO_ITEMS, NO_CODES);
+  const { quote, loading, error, refresh } = usePriceQuote(open ? items : NO_ITEMS);
   const breakdown = quote?.breakdown ?? null;
-  const priced = new Map((breakdown?.lines ?? []).map(l => [lineKey(l), l]));
   // A free-delivery offer in the quote makes shipping free below the threshold too.
   const shipsFree = (breakdown ? shippingCharged(breakdown) : shippingFor(subtotal)) === 0;
   const toFreeShipping = FREE_SHIPPING_THRESHOLD - subtotal;
@@ -62,7 +60,6 @@ export function CartSheet() {
                 <BagLine
                   key={lineKey(item)}
                   item={item}
-                  priced={priced.get(lineKey(item))}
                   breakdown={breakdown}
                   dense
                   onNavigate={close}
