@@ -45,9 +45,9 @@ function toOrderProps(r: OrderRecord): OrderProps {
     status: r.status,
     statusHistory: r.statusHistory.map(e => ({ from: e.from ?? null, to: e.to, by: e.by, note: e.note ?? '', at: e.at })),
     payment: compact({
-      provider: r.payment.provider,
-      razorpayOrderId: r.payment.razorpayOrderId ?? undefined,
-      razorpayPaymentId: r.payment.razorpayPaymentId ?? undefined,
+      provider: r.payment.provider ?? undefined,
+      gatewayOrderId: r.payment.gatewayOrderId ?? undefined,
+      gatewayPaymentId: r.payment.gatewayPaymentId ?? undefined,
       status: r.payment.status === 'captured' ? ('captured' as const) : ('pending' as const),
       capturedAt: r.payment.capturedAt ?? undefined,
     }),
@@ -73,7 +73,7 @@ export class OrderRepository {
   }
 
   loadByGatewayOrderId(gatewayOrderId: string, session?: Session): Promise<Order | null> {
-    return this.loadOne({ 'payment.razorpayOrderId': gatewayOrderId }, session);
+    return this.loadOne({ 'payment.gatewayOrderId': gatewayOrderId }, session);
   }
 
   loadByGatewayRefundId(gatewayRefundId: string, session?: Session): Promise<Order | null> {
@@ -81,7 +81,7 @@ export class OrderRepository {
   }
 
   loadByPaymentId(paymentId: string, session?: Session): Promise<Order | null> {
-    return this.loadOne({ 'payment.razorpayPaymentId': paymentId }, session);
+    return this.loadOne({ 'payment.gatewayPaymentId': paymentId }, session);
   }
 
   /** Persists the aggregate only if nobody else changed it since it was loaded (optimistic concurrency). */

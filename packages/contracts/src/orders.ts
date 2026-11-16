@@ -235,9 +235,10 @@ export interface StatusEvent {
 }
 
 interface OrderPayment {
-  provider: string;
-  razorpayOrderId?: string;
-  razorpayPaymentId?: string;
+  /** Set once a payment session is started with a provider. */
+  provider?: string;
+  gatewayOrderId?: string;
+  gatewayPaymentId?: string;
   status: string;
   capturedAt?: string;
 }

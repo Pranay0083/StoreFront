@@ -5,6 +5,7 @@ import { verifyHmacSignature } from './signature';
 /** Keyless gateway that exercises the same order, payment and refund lifecycle as a real provider. */
 export class DemoGateway implements PaymentGateway {
   readonly name = 'demo' as const;
+  readonly mode = 'simulated' as const;
 
   constructor(private readonly webhookSecret = '') {}
 

@@ -47,6 +47,7 @@ async function advance(orderId: string, ...steps: Array<'packed' | 'shipped' | '
 function fakeGateway(refund: () => Promise<RefundResult>): PaymentGateway {
   return {
     name: 'razorpay',
+    mode: 'hosted',
     publicConfig: () => ({ mode: 'razorpay', keyId: 'rzp_test' }),
     createPayment: vi.fn(),
     verifyPayment: () => true,
@@ -154,7 +155,7 @@ describe('refund saga (demo gateway)', () => {
 describe('refund saga (asynchronous gateway)', () => {
   it('waits for the refund webhook, then settles and restocks exactly once', async () => {
     const { buyer, product, order } = await paidOrder(2);
-    await Order.updateOne({ _id: order._id }, { $set: { 'payment.razorpayPaymentId': 'pay_async' } });
+    await Order.updateOne({ _id: order._id }, { $set: { 'payment.gatewayPaymentId': 'pay_async' } });
     const gateway = fakeGateway(async () => ({ refundId: 'rfnd_async', status: 'pending' }));
     const saga = sagaWith(gateway);
 

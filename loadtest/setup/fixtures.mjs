@@ -93,7 +93,7 @@ if (mode === 'snapshot') {
   const result = mongo(`
     const pairs = ${JSON.stringify(pairs)};
     let n = 0;
-    for (const [id, gw] of pairs) n += db.orders.updateOne({ _id: ObjectId(id) }, { $set: { 'payment.razorpayOrderId': gw } }).modifiedCount;
+    for (const [id, gw] of pairs) n += db.orders.updateOne({ _id: ObjectId(id) }, { $set: { 'payment.gatewayOrderId': gw } }).modifiedCount;
     print(JSON.stringify({ n }));
   `);
   writeData('webhooks.json', {

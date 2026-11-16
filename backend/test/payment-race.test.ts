@@ -17,7 +17,7 @@ const t = useTestApp();
 
 const hmac = (secret: string, data: string) => crypto.createHmac('sha256', secret).update(data).digest('hex');
 
-async function placeRazorpayOrder(razorpayOrderId: string, qty = 2) {
+async function placeRazorpayOrder(gatewayOrderId: string, qty = 2) {
   const buyer = await createUser();
   const product = await createProduct({ sizes: [{ size: 'M', stock: 10 }] });
   await recordOpeningBalances(mongoose.connection.db!);
@@ -29,7 +29,7 @@ async function placeRazorpayOrder(razorpayOrderId: string, qty = 2) {
       .send({ address: ADDRESS, items: [{ productId: String(product._id), size: 'M', qty }] })
       .expect(201)
   ).body;
-  await Order.updateOne({ _id: order._id }, { $set: { 'payment.provider': 'razorpay', 'payment.razorpayOrderId': razorpayOrderId } });
+  await Order.updateOne({ _id: order._id }, { $set: { 'payment.provider': 'razorpay', 'payment.gatewayOrderId': gatewayOrderId } });
   return { buyer, product, order };
 }
 
@@ -64,7 +64,7 @@ describe('payment confirmation races (Razorpay mode)', () => {
     const saved = (await Order.findById(order._id).lean())!;
     expect(saved.status).toBe('paid');
     expect(saved.statusHistory.filter(e => e.to === 'paid')).toHaveLength(1);
-    expect(saved.payment).toMatchObject({ status: 'captured', razorpayPaymentId: 'pay_race' });
+    expect(saved.payment).toMatchObject({ status: 'captured', gatewayPaymentId: 'pay_race' });
 
     expect(await Movement.countDocuments({ orderId: order._id, type: 'SALE' })).toBe(1);
     expect(await OutboxModel.countDocuments({ aggregateId: order._id, name: 'OrderPaid' })).toBe(1);
@@ -108,7 +108,7 @@ describe('payment confirmation races (Razorpay mode)', () => {
 
     const saved = (await Order.findById(order._id).lean())!;
     expect(saved.status).toBe('refund_requested');
-    expect(saved.payment).toMatchObject({ status: 'captured', razorpayPaymentId: 'pay_late' });
+    expect(saved.payment).toMatchObject({ status: 'captured', gatewayPaymentId: 'pay_late' });
     expect(saved.refunds).toEqual([expect.objectContaining({ previousStatus: 'cancelled', status: 'requested', kind: 'full' })]);
     expect((await Product.findById(product._id).lean())!.sizes[0].stock).toBe(10);
   });

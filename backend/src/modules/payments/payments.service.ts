@@ -1,4 +1,4 @@
-import { systemActor } from '@storefront/contracts';
+import { paymentActor } from '@storefront/contracts';
 import crypto from 'node:crypto';
 import type { Logger } from 'pino';
 import type { Wiring } from '../../core/lifecycle';
@@ -10,7 +10,7 @@ import type { PaymentGateway } from './gateways/payment-gateway';
 import type { RefundSaga } from './refund.saga';
 import type { WebhookEventRepository } from './webhook-event.repository';
 
-const WEBHOOK = systemActor('webhook');
+const WEBHOOK = paymentActor('webhook');
 
 export interface VerifyPaymentInput {
   orderId: string;
@@ -74,9 +74,9 @@ export class PaymentsService {
 
     const session = await this.gateway.createPayment({ orderId: order.id, orderNumber: order.orderNumber, amount: order.total });
     await this.orders.attachPaymentSession(order.id, session.provider, session.gatewayOrderId);
-    if (session.provider === 'demo') return { mode: 'demo' as const, orderId: order.id, amount: order.total };
+    if (this.gateway.mode === 'simulated') return { mode: 'demo' as const, orderId: order.id, amount: order.total };
 
-    this.logger.info({ orderId: order.id, razorpayOrderId: session.gatewayOrderId }, 'Payment session created');
+    this.logger.info({ orderId: order.id, gatewayOrderId: session.gatewayOrderId }, 'Payment session created');
     return {
       mode: 'razorpay' as const,
       keyId: this.gateway.publicConfig().keyId,
@@ -90,7 +90,7 @@ export class PaymentsService {
   async verify(input: VerifyPaymentInput, user: AuthUser) {
     const order = await this.orders.getOwned(input.orderId, user.id);
     const valid =
-      order.payment.razorpayOrderId === input.razorpay_order_id &&
+      order.payment.gatewayOrderId === input.razorpay_order_id &&
       this.gateway.verifyPayment({
         gatewayOrderId: input.razorpay_order_id,
         paymentId: input.razorpay_payment_id,
@@ -102,20 +102,20 @@ export class PaymentsService {
     }
     const result = await this.orders.confirmPayment(
       { orderId: order.id },
-      { by: systemActor('razorpay-verify'), paymentId: input.razorpay_payment_id, provider: this.gateway.name },
+      { by: paymentActor('razorpay-verify'), paymentId: input.razorpay_payment_id, provider: this.gateway.name },
     );
     this.logger.info({ orderId: order.id, alreadyProcessed: result.alreadyProcessed }, 'Payment verified');
     return { ok: true, alreadyProcessed: result.alreadyProcessed, order: result.order };
   }
 
   async demoConfirm(orderId: string, user: AuthUser) {
-    if (this.gateway.name !== 'demo') throw new BadRequestError('Demo payments are disabled');
+    if (this.gateway.mode !== 'simulated') throw new BadRequestError('Demo payments are disabled');
     const order = await this.orders.getOwned(orderId, user.id);
     // A replayed confirmation reports the capture it already made, like a real provider's verify would.
     if (!order.isPaymentCaptured) order.assertPayable();
     const result = await this.orders.confirmPayment(
       { orderId },
-      { by: systemActor('demo-pay'), paymentId: `demo_pay_${orderId}`, provider: 'demo' },
+      { by: paymentActor('demo-pay'), paymentId: `demo_pay_${orderId}`, provider: this.gateway.name },
     );
     return { ok: true, alreadyProcessed: result.alreadyProcessed, order: result.order };
   }
@@ -167,7 +167,7 @@ export class PaymentsService {
       { by: WEBHOOK, paymentId: payment.id, provider: this.gateway.name },
     );
     this.logger.info(
-      { orderId: result.order.id, razorpayPaymentId: payment.id, alreadyProcessed: result.alreadyProcessed },
+      { orderId: result.order.id, gatewayPaymentId: payment.id, alreadyProcessed: result.alreadyProcessed },
       'Payment captured via webhook',
     );
   }

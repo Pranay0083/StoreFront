@@ -66,7 +66,7 @@ describe('payment webhook', () => {
 
   it('rejects bad signatures and processes each event once', async () => {
     const { order } = await setupOrder();
-    await Order.updateOne({ _id: order._id }, { $set: { 'payment.razorpayOrderId': 'order_rzp_1' } });
+    await Order.updateOne({ _id: order._id }, { $set: { 'payment.gatewayOrderId': 'order_rzp_1' } });
     const payload = JSON.stringify({
       event: 'payment.captured',
       payload: { payment: { entity: { id: 'pay_1', order_id: 'order_rzp_1' } } },

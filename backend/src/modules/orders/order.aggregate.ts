@@ -48,9 +48,10 @@ export interface StatusEvent {
 }
 
 interface PaymentState {
-  provider: string;
-  razorpayOrderId?: string;
-  razorpayPaymentId?: string;
+  /** Set once a payment session is started with a provider. */
+  provider?: string;
+  gatewayOrderId?: string;
+  gatewayPaymentId?: string;
   status: 'pending' | 'captured';
   capturedAt?: Date;
 }
@@ -165,7 +166,7 @@ export class Order {
       refundedAmount: 0,
       status: 'created',
       statusHistory: [{ from: null, to: 'created', by: customerActor(input.userId), note: 'Order placed', at: now }],
-      payment: { provider: 'demo', status: 'pending' },
+      payment: { status: 'pending' },
       version: 0,
     });
     order.record('OrderPlaced', {
@@ -261,7 +262,7 @@ export class Order {
 
   attachPaymentSession(provider: string, gatewayOrderId?: string): void {
     if (!this.isAwaitingPayment) throw new ConflictError(`Order is already ${this.status}`);
-    this.props.payment = { ...this.props.payment, provider, ...(gatewayOrderId && { razorpayOrderId: gatewayOrderId }) };
+    this.props.payment = { ...this.props.payment, provider, ...(gatewayOrderId && { gatewayOrderId }) };
   }
 
   pay(payment: CapturedPayment, now = new Date()): void {
@@ -274,7 +275,7 @@ export class Order {
       orderNumber: this.orderNumber,
       userId: this.userId,
       total: this.total,
-      provider: this.props.payment.provider,
+      provider: payment.provider,
       items: this.stockLines(),
       paymentId: payment.paymentId,
     });
@@ -412,7 +413,7 @@ export class Order {
       orderId: this.id,
       orderNumber: this.orderNumber,
       refundId: refund.id,
-      paymentId: this.props.payment.razorpayPaymentId ?? '',
+      paymentId: this.props.payment.gatewayPaymentId ?? '',
       amount: refund.amount,
     };
   }
@@ -507,7 +508,7 @@ export class Order {
     this.props.payment = {
       ...this.props.payment,
       provider: payment.provider,
-      razorpayPaymentId: payment.paymentId,
+      gatewayPaymentId: payment.paymentId,
       status: 'captured',
       capturedAt: now,
     };
