@@ -16,7 +16,6 @@ import {
 } from '../src/modules/agent/llm/llm.types';
 import { addUsage, noUsage } from '../src/modules/agent/usage/usage';
 import type { EvalFixture, Scenario, ScenarioResult, StateSnapshot, ToolCallRecord, Transcript, TurnRecord } from './eval.types';
-import type { RateLimitedProvider } from './rate-limited.provider';
 
 /** Records every request and response so graders can inspect the tool trajectory. */
 class RecordingProvider implements LLMProvider {
@@ -45,6 +44,14 @@ class RecordingProvider implements LLMProvider {
       throw err;
     }
   }
+}
+
+/** The model under evaluation, optionally reporting rate-limit waits (see RateLimitedProvider). */
+export interface EvalProvider extends LLMProvider {
+  /** Time spent waiting out rate limits so far, excluded from turn latency. */
+  readonly overheadMs?: number;
+  /** Set once the provider's quota is used up. */
+  readonly exhausted?: string;
 }
 
 export interface EvalEnvironment {
@@ -101,9 +108,7 @@ const parseArgs = (json: string): Record<string, unknown> => {
 const callsIn = (responses: LLMResponse[]): ToolCallRecord[] =>
   responses.flatMap(r => r.toolCalls.map(c => ({ name: c.name, args: parseArgs(c.arguments) })));
 
-const overheadOf = (provider: LLMProvider) => (provider as Partial<RateLimitedProvider>).overheadMs ?? 0;
-
-export async function runScenario(env: EvalEnvironment, scenario: Scenario, provider: LLMProvider, trial = 1): Promise<ScenarioResult> {
+export async function runScenario(env: EvalEnvironment, scenario: Scenario, provider: EvalProvider, trial = 1): Promise<ScenarioResult> {
   const fx = await freshFixture(env, scenario.id);
   const recorder = new RecordingProvider(provider);
   const agent = env.container.services.agent.withProvider(recorder);
@@ -124,7 +129,7 @@ export async function runScenario(env: EvalEnvironment, scenario: Scenario, prov
     for (const turn of scenario.turns) {
       const message = typeof turn === 'function' ? turn(fx) : turn;
       const firstResponse = recorder.responses.length;
-      const overheadBefore = overheadOf(provider);
+      const overheadBefore = provider.overheadMs ?? 0;
       const started = Date.now();
       const res = await agent.chat({ sessionId, message, context: { cart } }, user);
       turns.push({
@@ -132,7 +137,7 @@ export async function runScenario(env: EvalEnvironment, scenario: Scenario, prov
         reply: res.reply,
         toolCalls: callsIn(recorder.responses.slice(firstResponse)),
         actions: res.actions,
-        latencyMs: Date.now() - started - (overheadOf(provider) - overheadBefore),
+        latencyMs: Date.now() - started - ((provider.overheadMs ?? 0) - overheadBefore),
       });
       usage = addUsage(usage, res.usage);
     }
@@ -146,7 +151,7 @@ export async function runScenario(env: EvalEnvironment, scenario: Scenario, prov
       }));
     }
   } catch (err) {
-    const quota = (provider as Partial<RateLimitedProvider>).exhausted;
+    const quota = provider.exhausted;
     // A malformed tool call is the model's mistake, and the customer saw the chat fail: score it.
     if (!quota && recorder.failure instanceof ToolCallRejectedError) rejectedCall = recorder.failure.message;
     else error = quota ? `quota: ${quota}` : (err as Error).message;
@@ -189,7 +194,7 @@ export interface SuiteOptions {
 export async function runSuite(
   env: EvalEnvironment,
   scenarios: Scenario[],
-  providerFor: (s: Scenario) => LLMProvider,
+  providerFor: (s: Scenario) => EvalProvider,
   options: SuiteOptions = {},
 ): Promise<ScenarioResult[]> {
   const results: ScenarioResult[] = [];
