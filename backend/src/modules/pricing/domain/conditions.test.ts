@@ -1,7 +1,7 @@
 import type { ConditionSpec } from '@storefront/contracts';
 import { describe, expect, it } from 'vitest';
 import { buildCondition, subtotalThresholds } from './condition.factory';
-import { CartContains, MinSubtotal } from './conditions';
+import { AllOf, CartContains, MinSubtotal, Not } from './conditions';
 import { context, line } from './test-fixtures';
 
 const shirt = line({ slug: 'oxford-cotton-shirt', qty: 2, unitPrice: 249_900 });
@@ -21,7 +21,7 @@ describe('leaf conditions', () => {
   });
 
   it('distinguishes customer segments', () => {
-    const first = context([shirt], { customer: { id: 'u', signedIn: true, isFirstOrder: true } });
+    const first = context([shirt], { customer: { signedIn: true, isFirstOrder: true } });
     const guest = context([shirt], { customer: { signedIn: false, isFirstOrder: false } });
     const firstOrder = buildCondition({ type: 'customerSegment', segment: 'firstOrder' });
     expect(firstOrder.evaluate(first).ok).toBe(true);
@@ -70,7 +70,7 @@ describe('composite conditions', () => {
   });
 
   it('supports the fluent specification API', () => {
-    const rule = new MinSubtotal(100_000).and(new CartContains({ categories: ['Accessories'] }, 1).not());
+    const rule = new AllOf([new MinSubtotal(100_000), new Not(new CartContains({ categories: ['Accessories'] }, 1))]);
     expect(rule.isSatisfiedBy(context([shirt]))).toBe(true);
     expect(rule.isSatisfiedBy(ctx)).toBe(false);
     expect(buildCondition(undefined).isSatisfiedBy(ctx)).toBe(true);

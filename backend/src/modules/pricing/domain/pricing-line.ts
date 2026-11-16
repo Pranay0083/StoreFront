@@ -1,4 +1,4 @@
-import type { Paise, PaymentMethod } from '@storefront/contracts';
+import type { CustomerSegment, Paise, PaymentMethod } from '@storefront/contracts';
 
 /** A cart line hydrated with authoritative catalog data. Prices are integer paise. */
 export interface PricingLine {
@@ -21,7 +21,6 @@ export interface EffectiveLine extends PricingLine {
 }
 
 export interface CustomerProfile {
-  id?: string;
   signedIn: boolean;
   isFirstOrder: boolean;
 }
@@ -35,6 +34,14 @@ export interface PricingContext {
 }
 
 export const GUEST: CustomerProfile = { signedIn: false, isFirstOrder: false };
+
+/** A customer of each segment, for pricing a cart as that kind of customer would see it. */
+export const SEGMENT_PROFILES: Record<CustomerSegment, CustomerProfile> = {
+  guest: GUEST,
+  signedIn: { signedIn: true, isFirstOrder: false },
+  returning: { signedIn: true, isFirstOrder: false },
+  firstOrder: { signedIn: true, isFirstOrder: true },
+};
 
 export const listSubtotal = (lines: readonly PricingLine[]): Paise => lines.reduce((s, l) => s + l.unitPrice * l.qty, 0);
 

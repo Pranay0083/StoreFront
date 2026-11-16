@@ -15,7 +15,6 @@ import {
 export function pricingRoutes(controller: PricingController, guards: AuthGuards): Router {
   const router = Router();
   router.post('/quote', guards.optionalAuth, validate({ body: PricingQuoteRequestSchema }), handler(controller.quote));
-  router.get('/products/:id/bundles', validate({ params: IdParamsSchema }), handler(controller.bundles));
   return router;
 }
 

@@ -1,70 +1,47 @@
 import {
+  ACTIVATION_CODE_MESSAGE,
+  activationMatchesCode,
   defaultShowOnStorefront,
-  type CustomerSegment,
+  WINDOW_ORDER_MESSAGE,
+  windowIsOrdered,
   type PriceBreakdown,
   type Promotion,
   type PromotionInput,
   type PromotionSimulationInput,
   type PromotionStatus,
   type PromotionUpdate,
+  type PromotionVersion,
 } from '@storefront/contracts';
+import type { Logger } from 'pino';
 import { domainEvent, type DomainEventMap } from '../../core/events/domain-events';
 import type { OutboxStore } from '../../core/events/outbox.store';
 import { BadRequestError, ConflictError, NotFoundError } from '../../core/errors';
-import { logger } from '../../core/logger';
 import type { Session, TransactionRunner } from '../../core/persistence/transaction';
-import type { ActivePromotionCache } from './active-promotion.cache';
-import { type CustomerProfile, GUEST } from './domain/pricing-line';
-import { CompiledPromotion } from './domain/promotion';
-import type { PricingService } from './pricing.service';
+import type { PricingEngine } from './pricing.service';
+import type { PromotionCache } from './promotion.cache';
 import type { PromotionRecord } from './promotion.model';
-import { isAdvertised, type PromotionRepository, toDefinition } from './promotion.repository';
+import { type PromotionRepository, toDefinition } from './promotion.repository';
 
-export interface PromotionVersionView {
-  version: number;
-  changedBy?: string | null;
-  createdAt: string;
-  snapshot: Record<string, unknown>;
-}
-
-const SEGMENT_PROFILES: Record<CustomerSegment, CustomerProfile> = {
-  guest: GUEST,
-  signedIn: { id: 'simulated', signedIn: true, isFirstOrder: false },
-  returning: { id: 'simulated', signedIn: true, isFirstOrder: false },
-  firstOrder: { id: 'simulated', signedIn: true, isFirstOrder: true },
-};
-
-export function toPromotion(r: PromotionRecord): Promotion {
+function toPromotion(r: PromotionRecord): Promotion {
+  const { id, startsAt, endsAt, ...definition } = toDefinition(r);
   return {
-    _id: String(r._id),
-    name: r.name,
-    description: r.description ?? '',
-    status: r.status as PromotionStatus,
-    activation: r.activation as Promotion['activation'],
-    priority: r.priority,
-    exclusive: r.exclusive,
-    action: r.action,
-    usedCount: r.usedCount,
-    version: r.version,
-    showOnStorefront: isAdvertised(r),
+    _id: id,
+    ...definition,
+    ...(startsAt && { startsAt: startsAt.toISOString() }),
+    ...(endsAt && { endsAt: endsAt.toISOString() }),
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
-    ...(r.code && { code: r.code }),
-    ...(r.stackGroup && { stackGroup: r.stackGroup }),
-    ...(r.conditions && { conditions: r.conditions }),
-    ...(r.startsAt && { startsAt: r.startsAt.toISOString() }),
-    ...(r.endsAt && { endsAt: r.endsAt.toISOString() }),
-    ...(r.usageLimit != null && { usageLimit: r.usageLimit }),
   };
 }
 
 export class PromotionsService {
   constructor(
     private readonly repo: PromotionRepository,
-    private readonly cache: ActivePromotionCache,
-    private readonly pricing: PricingService,
+    private readonly cache: Pick<PromotionCache, 'invalidate'>,
+    private readonly pricing: Pick<PricingEngine, 'price'>,
     private readonly tx: TransactionRunner,
     private readonly outbox: OutboxStore,
+    private readonly logger: Pick<Logger, 'info'>,
   ) {}
 
   /** Every saved version is announced through the outbox, in the same transaction as the write. */
@@ -91,7 +68,7 @@ export class PromotionsService {
     return toPromotion(await this.require(id));
   }
 
-  async versions(id: string): Promise<PromotionVersionView[]> {
+  async versions(id: string): Promise<PromotionVersion[]> {
     await this.require(id);
     return (await this.repo.versions(id)).map(v => ({
       version: v.version,
@@ -109,7 +86,7 @@ export class PromotionsService {
       return created;
     });
     this.cache.invalidate();
-    logger.info({ adminId, promotionId: record._id, name: record.name }, 'Promotion created');
+    this.logger.info({ adminId, promotionId: record._id, name: record.name }, 'Promotion created');
     return toPromotion(record);
   }
 
@@ -117,12 +94,10 @@ export class PromotionsService {
     const existing = await this.require(id);
     const activation = patch.activation ?? existing.activation;
     const dropCode = activation === 'auto' && patch.code === undefined && Boolean(existing.code);
-    const code = dropCode ? undefined : (patch.code ?? existing.code ?? undefined);
-    if ((activation === 'code') !== Boolean(code))
-      throw new BadRequestError('Code promotions need a code, and automatic promotions must not have one');
-    const startsAt = patch.startsAt ? new Date(patch.startsAt) : existing.startsAt;
-    const endsAt = patch.endsAt ? new Date(patch.endsAt) : existing.endsAt;
-    if (startsAt && endsAt && startsAt >= endsAt) throw new BadRequestError('endsAt must be after startsAt');
+    const code = dropCode ? undefined : (patch.code ?? existing.code);
+    if (!activationMatchesCode({ activation, code })) throw new BadRequestError(ACTIVATION_CODE_MESSAGE);
+    if (!windowIsOrdered({ startsAt: patch.startsAt ?? existing.startsAt, endsAt: patch.endsAt ?? existing.endsAt }))
+      throw new BadRequestError(WINDOW_ORDER_MESSAGE);
     if (patch.code && (await this.repo.codeTaken(patch.code, id))) throw new ConflictError(`Code ${patch.code} is already in use`);
     // Switching between automatic and code resets visibility to the new activation's default unless
     // the admin chose one, so turning an advertised offer into a code never publishes the code.
@@ -133,20 +108,16 @@ export class PromotionsService {
     const onlyStatus = Object.keys(patch).every(k => k === 'status');
 
     const record = await this.tx.run(async session => {
-      const updated = await this.repo.update(
-        id,
-        { ...patch, ...visibility },
-        `user:${adminId}`,
+      const updated = await this.repo.update(id, { ...patch, ...visibility }, `user:${adminId}`, session, {
         expectedVersion,
-        dropCode ? ['code'] : [],
-        session,
-      );
+        unset: dropCode ? ['code'] : [],
+      });
       if (updated) await this.changed(updated, onlyStatus ? 'status' : 'updated', session);
       return updated;
     });
     if (!record) throw new ConflictError('This promotion was changed by someone else. Reload it and try again.');
     this.cache.invalidate();
-    logger.info({ adminId, promotionId: id, version: record.version }, 'Promotion updated');
+    this.logger.info({ adminId, promotionId: id, version: record.version }, 'Promotion updated');
     return toPromotion(record);
   }
 
@@ -155,14 +126,11 @@ export class PromotionsService {
   }
 
   /** Prices an arbitrary cart as a given kind of customer at a given moment, optionally including drafts. */
-  async simulate(input: PromotionSimulationInput): Promise<PriceBreakdown> {
-    const promotions = input.includeDrafts
-      ? (await this.repo.findByStatuses(['active', 'draft'])).map(r => new CompiledPromotion({ ...toDefinition(r), status: 'active' }))
-      : undefined;
+  simulate(input: PromotionSimulationInput): Promise<PriceBreakdown> {
     return this.pricing.price(
       { items: input.items, codes: input.codes, paymentMethod: input.paymentMethod },
       {},
-      { promotions, customer: SEGMENT_PROFILES[input.segment], now: input.at ? new Date(input.at) : undefined },
+      { segment: input.segment, includeDrafts: input.includeDrafts, ...(input.at && { now: new Date(input.at) }) },
     );
   }
 

@@ -1,4 +1,4 @@
-import { MAX_LINE_QTY, type Paise, type PricingItem } from '@storefront/contracts';
+import { MAX_LINE_QTY, type OfferProduct, type Paise, type PricingItem } from '@storefront/contracts';
 import type { CatalogProduct } from '../pricing/pricing.ports';
 
 /**
@@ -14,8 +14,25 @@ export interface ExampleLine {
 export type ExampleCart = ExampleLine[];
 
 /** The first size with at least `minStock` units. */
-export function firstSize(product: CatalogProduct, minStock = 1): { size: string; stock: number } | undefined {
+function firstSize(product: CatalogProduct, minStock = 1): { size: string; stock: number } | undefined {
   return product.sizes.find(s => s.stock >= Math.max(1, minStock));
+}
+
+export const toPiece = (p: CatalogProduct, size: { size: string; stock: number }): OfferProduct => ({
+  productId: p.id,
+  slug: p.slug,
+  title: p.title,
+  ...(p.image && { image: p.image }),
+  category: p.category,
+  price: p.price,
+  size: size.size,
+  stock: size.stock,
+});
+
+/** The piece in its first size with at least `minStock` units, if it has one. */
+export function inStockPiece(p: CatalogProduct, minStock = 1): OfferProduct | undefined {
+  const size = firstSize(p, minStock);
+  return size && toPiece(p, size);
 }
 
 const listTotal = (cart: ExampleCart) => cart.reduce((s, l) => s + l.product.price * l.qty, 0);
@@ -116,4 +133,10 @@ export function singleCarts(
   const qty = Math.ceil(minSpend / dearest.price);
   const l = qty <= MAX_LINE_QTY ? line(dearest, qty, minStock) : undefined;
   return l ? [[l]] : [];
+}
+
+/** `units` of one piece in its first size in stock, as a product page prices a multi-buy on that piece. */
+export function repeatCart(product: CatalogProduct, units: number): ExampleCart[] {
+  const size = firstSize(product);
+  return size ? [[{ product, size: size.size, stock: size.stock, qty: Math.min(units, MAX_LINE_QTY) }]] : [];
 }

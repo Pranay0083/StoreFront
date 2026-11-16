@@ -27,7 +27,7 @@ export function context(lines: PricingLine[], overrides: Partial<PricingContext>
     now: new Date('2026-10-30T06:30:00Z'),
     lines,
     merchandiseSubtotal: listSubtotal(lines),
-    customer: { id: 'u1', signedIn: true, isFirstOrder: false },
+    customer: { signedIn: true, isFirstOrder: false },
     ...overrides,
   };
 }
