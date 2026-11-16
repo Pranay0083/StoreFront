@@ -42,6 +42,10 @@ export class ProductRepository {
     return ProductModel.find({ _id: { $in: ids } }).lean<ProductRecord[]>();
   }
 
+  topRatedInCategory(category: string, limit: number): Promise<ProductRecord[]> {
+    return this.find(new ProductQueryBuilder().inCategory(category).sortBy('rating').page(1, limit).build());
+  }
+
   findBySlug(slug: string): Promise<ProductRecord | null> {
     return ProductModel.findOne({ slug }).lean<ProductRecord>();
   }
@@ -141,7 +145,7 @@ export class ProductRepository {
 
   /**
    * Adjusts the rating aggregate in one atomic document update, so concurrent reviews never
-   * overwrite each other. Products created before `ratingSum` existed seed it from rating × count.
+   * overwrite each other.
    */
   async applyRatingDelta(
     id: string,
@@ -149,11 +153,10 @@ export class ProductRepository {
     countDelta: number,
     session?: Session,
   ): Promise<{ rating: number; numReviews: number }> {
-    const sum = { $ifNull: ['$ratingSum', { $multiply: [{ $ifNull: ['$rating', 0] }, { $ifNull: ['$numReviews', 0] }] }] };
     const updated = await ProductModel.findOneAndUpdate(
       { _id: id },
       [
-        { $set: { ratingSum: { $add: [sum, sumDelta] }, numReviews: { $add: [{ $ifNull: ['$numReviews', 0] }, countDelta] } } },
+        { $set: { ratingSum: { $add: ['$ratingSum', sumDelta] }, numReviews: { $add: ['$numReviews', countDelta] } } },
         {
           $set: {
             rating: { $cond: [{ $gt: ['$numReviews', 0] }, { $round: [{ $divide: ['$ratingSum', '$numReviews'] }, 1] }, 0] },

@@ -5,7 +5,6 @@ import { NotFoundError } from '../../core/errors';
 import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
 import type { ProductRecord } from '../catalog/product.model';
-import { ProductQueryBuilder } from '../catalog/product-query.builder';
 import type { ProductRepository } from '../catalog/product.repository';
 import { isInStock } from '../inventory/stock';
 import type { OrderQueries } from '../orders/order-queries';
@@ -27,7 +26,7 @@ interface RebuildStats {
 }
 
 interface RecommendationSources {
-  products: Pick<ProductRepository, 'findById' | 'findManyByIds' | 'find'>;
+  products: Pick<ProductRepository, 'findById' | 'findManyByIds' | 'topRatedInCategory'>;
   orders: Pick<OrderQueries, 'paidBaskets' | 'bestSellingProductIds'>;
   recommendations: RecommendationRepository;
 }
@@ -133,7 +132,7 @@ export class RecommendationsService {
     const rank = new Map(sold.map((id, i) => [id, i]));
     const [bestSellers, topRated] = await Promise.all([
       this.sources.products.findManyByIds(sold),
-      this.sources.products.find(new ProductQueryBuilder().inCategory(category).sortBy('rating').page(1, BESTSELLER_POOL).build()),
+      this.sources.products.topRatedInCategory(category, BESTSELLER_POOL),
     ]);
     const candidates = new Map([...bestSellers.filter(p => p.category === category), ...topRated].map(p => [String(p._id), p]));
     return [...candidates.values()]

@@ -16,7 +16,7 @@ const productSchema = new Schema(
     rating: { type: Number, default: 0 },
     numReviews: { type: Number, default: 0 },
     /** Sum of all review ratings, so the average can be maintained incrementally. */
-    ratingSum: { type: Number },
+    ratingSum: { type: Number, default: 0 },
   },
   { timestamps: true },
 );
