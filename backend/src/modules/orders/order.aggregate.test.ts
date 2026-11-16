@@ -29,6 +29,9 @@ const input = (overrides: Partial<PlaceOrderInput> = {}): PlaceOrderInput => ({
   ...overrides,
 });
 
+/** The specific events, without the OrderStatusChanged that accompanies every transition. */
+const specificEvents = (order: Order) => order.pullEvents().filter(e => e.name !== 'OrderStatusChanged');
+
 const paidOrder = () => {
   const order = Order.place(input(), t0);
   order.pay({ by: 'system:test', paymentId: 'pay_1', provider: 'razorpay' }, at(1_000));
@@ -48,7 +51,7 @@ describe('Order aggregate', () => {
       aggregateId: order.id,
       payload: { orderNumber: 'SF-TEST1', total: 189_900, items: [{ productId: 'p1', size: 'M', qty: 2 }] },
     });
-    expect(order.pullEvents()).toEqual([]);
+    expect(specificEvents(order)).toEqual([]);
   });
 
   it('refuses lines that do not add up to the discounted subtotal', () => {
@@ -63,7 +66,7 @@ describe('Order aggregate', () => {
     expect(order.payment).toMatchObject({ status: 'captured', razorpayPaymentId: 'pay_9', provider: 'razorpay', capturedAt: at(5_000) });
     expect(order.snapshot().paidAt).toEqual(at(5_000));
     expect(order.snapshot().reservedUntil).toBeUndefined();
-    expect(order.pullEvents().map(e => e.name)).toEqual(['OrderPaid']);
+    expect(specificEvents(order).map(e => e.name)).toEqual(['OrderPaid']);
     expect(() => order.pay({ by: 'again', paymentId: 'pay_9', provider: 'razorpay' })).toThrowError(ConflictError);
   });
 
@@ -87,11 +90,21 @@ describe('Order aggregate', () => {
     expect(order.snapshot().deliveredAt).toEqual(at(DAY));
     expect(order.snapshot().statusHistory.map(e => e.to)).toEqual(['created', 'paid', 'packed', 'shipped', 'delivered']);
     expect(
-      order
-        .pullEvents()
+      specificEvents(order)
         .map(e => e.name)
         .slice(-2),
     ).toEqual(['OrderShipped', 'OrderDelivered']);
+  });
+
+  it('announces every transition with OrderStatusChanged, including packing', () => {
+    const order = paidOrder();
+    order.pack('admin:a');
+    expect(order.pullEvents()).toEqual([
+      expect.objectContaining({
+        name: 'OrderStatusChanged',
+        payload: { orderId: order.id, orderNumber: 'SF-TEST1', userId: 'u1', from: 'paid', to: 'packed', by: 'admin:a' },
+      }),
+    ]);
   });
 
   it('runs the refund saga to completion', () => {
@@ -107,7 +120,7 @@ describe('Order aggregate', () => {
       previousStatus: 'paid',
       requestedBy: 'user:u1',
     });
-    expect(order.pullEvents()).toEqual([
+    expect(specificEvents(order)).toEqual([
       expect.objectContaining({ name: 'RefundRequested', payload: expect.objectContaining({ previousStatus: 'paid' }) }),
     ]);
 
@@ -124,7 +137,7 @@ describe('Order aggregate', () => {
     expect(order.status).toBe('refunded');
     expect(order.refunds.at(-1)).toMatchObject({ status: 'processed', gatewayRefundId: 'rfnd_1', completedAt: at(2 * DAY) });
     expect(order.snapshot()).toMatchObject({ refundedAmount: 189_900, items: [{ refundedQty: 2, refundedAmount: 180_000 }] });
-    expect(order.pullEvents()).toEqual([
+    expect(specificEvents(order)).toEqual([
       expect.objectContaining({ name: 'RefundCompleted', payload: expect.objectContaining({ fullyRefunded: true, amount: 189_900 }) }),
     ]);
     expect(order.completeRefund({ by: 'system:webhook' })).toBeNull();
@@ -144,7 +157,7 @@ describe('Order aggregate', () => {
       to: 'packed',
       note: 'Refund failed: Bank rejected',
     });
-    expect(order.pullEvents()).toEqual([
+    expect(specificEvents(order)).toEqual([
       expect.objectContaining({ name: 'RefundFailed', payload: expect.objectContaining({ restoredStatus: 'packed' }) }),
     ]);
     expect(order.failRefund({ by: 'x', reason: 'again' })).toBe(false);
@@ -187,7 +200,7 @@ describe('Order aggregate', () => {
       previousStatus: 'cancelled',
       reason: 'Payment received after the order was cancelled',
     });
-    expect(order.pullEvents().map(e => e.name)).toEqual(['RefundRequested']);
+    expect(specificEvents(order).map(e => e.name)).toEqual(['RefundRequested']);
   });
 
   describe('per-line refunds', () => {

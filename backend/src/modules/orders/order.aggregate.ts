@@ -547,6 +547,7 @@ export class Order {
     if (!canTransition(from, to)) throw new IllegalTransitionError(from, to);
     this.props.status = to;
     this.props.statusHistory = [...this.props.statusHistory, { from, to, by, note, at: now }];
+    this.record('OrderStatusChanged', { orderId: this.id, orderNumber: this.orderNumber, userId: this.userId, from, to, by });
   }
 
   private record<N extends Parameters<typeof domainEvent>[0]>(name: N, payload: Parameters<typeof domainEvent<N>>[2]): void {

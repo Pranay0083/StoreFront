@@ -16,7 +16,11 @@ const t = useTestApp();
 const stockOf = async (productId: unknown, size: string) =>
   (await Product.findById(productId).lean())!.sizes.find(s => s.size === size)!.stock;
 const outboxNames = async (aggregateId: string) =>
-  (await OutboxModel.find({ aggregateId }).sort({ occurredAt: 1 }).lean()).map(e => e.name);
+  (
+    await OutboxModel.find({ aggregateId, name: { $ne: 'OrderStatusChanged' } })
+      .sort({ occurredAt: 1 })
+      .lean()
+  ).map(e => e.name);
 const drain = () => t.container.services.relay.drain();
 const usedCount = async (code: string) => (await Promotion.findOne({ code }).lean())!.usedCount;
 
