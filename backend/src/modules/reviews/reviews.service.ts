@@ -1,5 +1,7 @@
 import type { ReviewInput } from '@storefront/contracts';
 import { ForbiddenError, NotFoundError } from '../../core/errors';
+import { domainEvent } from '../../core/events/domain-events';
+import type { OutboxStore } from '../../core/events/outbox.store';
 import type { AuthUser } from '../../core/http/types';
 import { logger } from '../../core/logger';
 import type { ProductRepository } from '../catalog/product.repository';
@@ -18,6 +20,7 @@ export class ReviewsService {
     private readonly reviews: ReviewRepository,
     private readonly products: ProductRepository,
     private readonly purchases: PurchaseVerifier,
+    private readonly outbox: OutboxStore,
   ) {}
 
   listForProduct(productId: string): Promise<ReviewRecord[]> {
@@ -39,6 +42,7 @@ export class ReviewsService {
       verifiedPurchase: true,
     });
     const summary = await this.products.applyRatingDelta(productId, input.rating - (previous?.rating ?? 0), previous ? 0 : 1);
+    await this.outbox.append([domainEvent('ProductChanged', productId, { productId, change: 'updated' })]);
     logger.info({ userId: user.id, productId, rating: input.rating, updated: !!previous }, 'Review submitted');
     return { ...summary, verifiedPurchase: true };
   }

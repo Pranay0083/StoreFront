@@ -106,9 +106,7 @@ export class OffersService {
     const drop = async () => this.invalidate();
     bus.subscribe('PromotionChanged', 'offers.cache-invalidate-promotion', drop);
     bus.subscribe('ProductChanged', 'offers.cache-invalidate-product', drop);
-    bus.subscribe('OrderPlaced', 'offers.cache-invalidate-reserved', drop);
-    bus.subscribe('OrderCancelled', 'offers.cache-invalidate-released', drop);
-    bus.subscribe('RefundCompleted', 'offers.cache-invalidate-restocked', drop);
+    bus.subscribe('StockChanged', 'offers.cache-invalidate-stock', drop);
   }
 
   async build(now = this.clock()): Promise<CachedOffers> {

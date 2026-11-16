@@ -3,7 +3,6 @@ import type { EventBus } from '../../core/events/event-bus';
 import type { JobQueue } from '../../core/queue/job-queue';
 import type { ProductRecord } from '../catalog/product.model';
 import type { ProductRepository } from '../catalog/product.repository';
-import type { OrderRepository } from '../orders/order.repository';
 import type { SearchFacets, SearchProvider, Suggestion } from './search.provider';
 
 export const INDEX_PRODUCTS_JOB = 'search.index-products';
@@ -68,7 +67,7 @@ export class SearchService {
   }
 
   /** Keeps an external index in sync with catalog edits and stock moves; a no-op for the Mongo provider. */
-  registerIndexing(bus: EventBus, jobs: JobQueue, orders: OrderRepository): void {
+  registerIndexing(bus: EventBus, jobs: JobQueue): void {
     if (!this.provider.requiresIndexing) return;
     jobs.register<{ productIds: string[] }>({
       name: INDEX_PRODUCTS_JOB,
@@ -78,11 +77,7 @@ export class SearchService {
       handler: ({ productIds }) => this.indexProducts(productIds),
     });
     const enqueue = (productIds: string[]) => (productIds.length ? jobs.enqueue(INDEX_PRODUCTS_JOB, { productIds }) : Promise.resolve());
-    const orderItems = async (orderId: string) => (await orders.findById(orderId))?.items.map(i => String(i.productId)) ?? [];
-
     bus.subscribe('ProductChanged', 'search.index-changed-product', e => enqueue([e.payload.productId]));
-    bus.subscribe('OrderPlaced', 'search.index-reserved-stock', e => enqueue(e.payload.items.map(i => i.productId)));
-    bus.subscribe('OrderCancelled', 'search.index-released-stock', async e => enqueue(await orderItems(e.payload.orderId)));
-    bus.subscribe('RefundCompleted', 'search.index-restocked', async e => enqueue(await orderItems(e.payload.orderId)));
+    bus.subscribe('StockChanged', 'search.index-stock', e => enqueue(e.payload.productIds));
   }
 }

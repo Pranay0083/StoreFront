@@ -54,6 +54,8 @@ export interface DomainEventMap {
     restoredStatus: OrderStatus;
   };
   ProductChanged: { productId: string; change: 'created' | 'updated' | 'deleted' };
+  /** Sellable stock of these products moved: reserved, released, restocked or adjusted. */
+  StockChanged: { productIds: string[] };
   /** Any saved version of a promotion: new, edited, or moved between draft, active, paused and archived. */
   PromotionChanged: { promotionId: string; version: number; change: 'created' | 'updated' | 'status'; status: PromotionStatus };
   StockLow: { productId: string; size: string; stock: number; threshold: number };

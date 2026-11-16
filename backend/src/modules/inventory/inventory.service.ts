@@ -1,5 +1,7 @@
 import { isValidObjectId } from 'mongoose';
 import { ConflictError, NotFoundError } from '../../core/errors';
+import { domainEvent } from '../../core/events/domain-events';
+import type { OutboxStore } from '../../core/events/outbox.store';
 import type { Session } from '../../core/persistence/transaction';
 import type { ProductRepository } from '../catalog/product.repository';
 import type { InventoryMovementRecord } from './inventory-movement.model';
@@ -46,6 +48,7 @@ export class InventoryService {
     private readonly products: ProductRepository,
     private readonly movements: InventoryMovementRepository,
     private readonly reservations: StockReservationRepository,
+    private readonly outbox: OutboxStore,
   ) {}
 
   /**
@@ -76,7 +79,7 @@ export class InventoryService {
       { orderId, items: items.map(({ productId, size, qty }) => ({ productId, size, qty })), expiresAt },
       session,
     );
-    await this.movements.append(
+    await this.record(
       items.map(i => this.movement(i, 'RESERVE', -i.qty, orderId, actor)),
       session,
     );
@@ -86,7 +89,7 @@ export class InventoryService {
   async commit(orderId: string, actor: string, session: Session): Promise<boolean> {
     const reservation = await this.reservations.transition(orderId, 'active', 'committed', session);
     if (!reservation) return false;
-    await this.movements.append(
+    await this.record(
       reservation.items.map(i => this.movement(this.line(i), 'SALE', 0, orderId, actor)),
       session,
     );
@@ -172,7 +175,7 @@ export class InventoryService {
     actor: string,
     session: Session,
   ): Promise<void> {
-    await this.movements.append(
+    await this.record(
       sizes
         .filter(s => s.stock > 0)
         .map(s => this.movement({ productId, size: s.size, qty: s.stock }, 'RESTOCK', s.stock, undefined, actor, 'Opening stock')),
@@ -196,7 +199,7 @@ export class InventoryService {
       const note = !after.has(size) ? 'Size removed' : !before.has(size) ? 'Size added' : 'Manual stock edit';
       movements.push(this.movement({ productId, size, qty: Math.abs(delta) }, 'ADJUST', delta, undefined, actor, note));
     }
-    await this.movements.append(movements, session);
+    await this.record(movements, session);
   }
 
   movementsFor(filter: { productId?: string; orderId?: string }, limit?: number): Promise<InventoryMovementRecord[]> {
@@ -228,7 +231,14 @@ export class InventoryService {
         movements.push(this.movement(item, type, item.qty, orderId, actor, note));
       }
     }
+    await this.record(movements, session);
+  }
+
+  /** Appends to the ledger and, in the same transaction, tells read models which products' stock moved. */
+  private async record(movements: NewMovement[], session: Session): Promise<void> {
     await this.movements.append(movements, session);
+    const productIds = [...new Set(movements.filter(m => m.delta !== 0).map(m => m.productId))];
+    if (productIds.length) await this.outbox.append([domainEvent('StockChanged', productIds[0], { productIds })], session);
   }
 
   private line(i: { productId: unknown; size: string; qty: number }): StockItem {

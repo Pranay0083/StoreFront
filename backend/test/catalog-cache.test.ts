@@ -33,7 +33,7 @@ describe('catalog read cache', () => {
     expect((await t.http().get(`${API}/products/${product.slug}`)).body.price).toBe(80_000);
   });
 
-  it('invalidates when checkout moves stock, via the OrderPlaced event', async () => {
+  it('invalidates when checkout moves stock, via the StockChanged event', async () => {
     const buyer = await createUser();
     const product = await createProduct({ title: 'Last Units Tee' });
     await recordOpeningBalances(mongoose.connection.db!);
@@ -50,6 +50,15 @@ describe('catalog read cache', () => {
     expect(await stockM()).toBe(10);
     await t.settle();
     expect(await stockM()).toBe(7);
+  });
+
+  it('invalidates when a product changes behind the cache, via the ProductChanged event', async () => {
+    const product = await createProduct({ title: 'Imported Tee', price: 100_000 });
+    expect((await t.http().get(`${API}/products/${product.slug}`)).body.price).toBe(100_000);
+
+    await t.container.services.catalog.update(String(product._id), { price: 90_000 }, 'admin:test');
+    await t.settle();
+    expect((await t.http().get(`${API}/products/${product.slug}`)).body.price).toBe(90_000);
   });
 
   it('does not cache misses', async () => {

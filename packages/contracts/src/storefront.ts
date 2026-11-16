@@ -7,3 +7,6 @@ export const STOREFRONT_TAGS = {
 };
 
 export const REVALIDATE_SECRET_HEADER = 'x-revalidate-secret';
+
+/** Most tags one revalidation request may carry; the API splits larger sets. */
+export const MAX_REVALIDATE_TAGS = 100;

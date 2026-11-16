@@ -43,7 +43,7 @@ function wired(promotion: { _id: string; version: number; status: string; starts
   const bus = new EventBus();
   const jobs = fakeQueue();
   const promotions: PromotionSchedule = { findById: async () => promotion, findActive: async () => [promotion] };
-  r.register(bus, jobs.queue, { findById: async () => null }, promotions);
+  r.register(bus, jobs.queue, promotions);
   const deliver = async () => {
     const event = domainEvent('PromotionChanged', promotion._id, {
       promotionId: promotion._id,

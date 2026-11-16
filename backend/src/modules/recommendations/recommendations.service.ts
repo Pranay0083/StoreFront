@@ -83,6 +83,7 @@ export class RecommendationsService {
       handler: () => this.rebuild().then(() => undefined),
     });
     eventBus.subscribe('ProductChanged', 'recommendations.invalidate', async () => this.cache.invalidate());
+    eventBus.subscribe('StockChanged', 'recommendations.invalidate-stock', async () => this.cache.invalidate());
   }
 
   start(jobs: JobQueue): void {

@@ -1,10 +1,9 @@
-import { REVALIDATE_SECRET_HEADER, STOREFRONT_TAGS } from '@storefront/contracts';
+import { MAX_REVALIDATE_TAGS, REVALIDATE_SECRET_HEADER, STOREFRONT_TAGS } from '@storefront/contracts';
 import type { EventBus } from '../../core/events/event-bus';
 import type { logger as appLogger } from '../../core/logger';
 import { UnrecoverableJobError, type JobQueue } from '../../core/queue/job-queue';
 import type { ProductRepository } from '../catalog/product.repository';
 import { nextBoundary, SCHEDULE_HORIZON_MS, type Scheduled } from '../offers/offer-schedule';
-import type { OrderRepository } from '../orders/order.repository';
 
 export const REVALIDATE_STOREFRONT_JOB = 'storefront.revalidate';
 export const OFFER_BOUNDARY_JOB = 'storefront.offer-boundary';
@@ -65,6 +64,10 @@ export class StorefrontRevalidator {
   }
 
   async revalidate(tags: string[]): Promise<void> {
+    for (let i = 0; i < tags.length; i += MAX_REVALIDATE_TAGS) await this.post(tags.slice(i, i + MAX_REVALIDATE_TAGS));
+  }
+
+  private async post(tags: string[]): Promise<void> {
     const res = await this.http(this.config.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', [REVALIDATE_SECRET_HEADER]: this.config.secret },
@@ -76,7 +79,7 @@ export class StorefrontRevalidator {
     throw new Error(`Storefront revalidation failed with ${res.status}`);
   }
 
-  register(bus: EventBus, jobs: JobQueue, orders: Pick<OrderRepository, 'findById'>, promotions: PromotionSchedule): void {
+  register(bus: EventBus, jobs: JobQueue, promotions: PromotionSchedule): void {
     this.jobs = jobs;
     this.promotions = promotions;
     jobs.register<RevalidateJob>({
@@ -108,17 +111,8 @@ export class StorefrontRevalidator {
       },
     });
 
-    const orderItems = async (orderId: string) => (await orders.findById(orderId))?.items.map(i => String(i.productId)) ?? [];
     bus.subscribe('ProductChanged', 'storefront.revalidate-product', e => this.enqueue({ productIds: [e.payload.productId] }));
-    bus.subscribe('OrderPlaced', 'storefront.revalidate-reserved-stock', e =>
-      this.enqueue({ productIds: e.payload.items.map(i => i.productId) }),
-    );
-    bus.subscribe('OrderCancelled', 'storefront.revalidate-released-stock', async e =>
-      this.enqueue({ productIds: await orderItems(e.payload.orderId) }),
-    );
-    bus.subscribe('RefundCompleted', 'storefront.revalidate-restocked', async e =>
-      this.enqueue({ productIds: await orderItems(e.payload.orderId) }),
-    );
+    bus.subscribe('StockChanged', 'storefront.revalidate-stock', e => this.enqueue({ productIds: e.payload.productIds }));
     bus.subscribe('PromotionChanged', 'storefront.revalidate-offers', () => this.enqueue({ tags: [STOREFRONT_TAGS.offers] }));
     bus.subscribe('PromotionChanged', 'storefront.schedule-offer-boundaries', async e => {
       const promotion = await promotions.findById(e.payload.promotionId);

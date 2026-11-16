@@ -75,11 +75,9 @@ export class CachingCatalog implements Catalog {
     return this.namespace.invalidate();
   }
 
-  /** Stock changes happen inside order transactions, so the cache hears about them through events. */
   registerInvalidation(bus: EventBus): void {
     const bump = async () => this.invalidate();
-    bus.subscribe('OrderPlaced', 'catalog.cache-invalidate-reserved', bump);
-    bus.subscribe('OrderCancelled', 'catalog.cache-invalidate-released', bump);
-    bus.subscribe('RefundCompleted', 'catalog.cache-invalidate-restocked', bump);
+    bus.subscribe('ProductChanged', 'catalog.cache-invalidate-product', bump);
+    bus.subscribe('StockChanged', 'catalog.cache-invalidate-stock', bump);
   }
 }

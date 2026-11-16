@@ -155,9 +155,9 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
       : new PollingOutboxRelay(outbox, eventBus, logger, { pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS });
 
   const tokens = new TokenService({ access: env.JWT_ACCESS_SECRET, refresh: env.JWT_REFRESH_SECRET });
-  const inventory = new InventoryService(repositories.products, repositories.inventoryMovements, repositories.stockReservations);
+  const inventory = new InventoryService(repositories.products, repositories.inventoryMovements, repositories.stockReservations, outbox);
   const search = new SearchService(createSearchProvider(env), repositories.products);
-  search.registerIndexing(eventBus, jobs, repositories.orders);
+  search.registerIndexing(eventBus, jobs);
   const catalog = new CatalogService(repositories.products, inventory, tx, outbox, search);
   const cachedCatalog = new CachingCatalog(catalog, infra.cache, env.CATALOG_CACHE_TTL_SECONDS, metrics.cacheObserver());
   cachedCatalog.registerInvalidation(eventBus);
@@ -228,7 +228,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
         logger,
       )
     : undefined;
-  storefront?.register(eventBus, jobs, repositories.orders, repositories.promotions);
+  storefront?.register(eventBus, jobs, repositories.promotions);
 
   const reservationScheduler = new QueuedReservationScheduler(orders, repositories.orders, jobs, logger, {
     ttlMs: env.RESERVATION_TTL_MINUTES * 60_000,
@@ -300,7 +300,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     cachedCatalog,
     search,
     inventory,
-    reviews: new ReviewsService(repositories.reviews, repositories.products, new DeliveredOrderPurchaseVerifier()),
+    reviews: new ReviewsService(repositories.reviews, repositories.products, new DeliveredOrderPurchaseVerifier(), outbox),
     cart,
     orders,
     refunds,
