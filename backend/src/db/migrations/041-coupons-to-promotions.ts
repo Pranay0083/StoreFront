@@ -36,7 +36,7 @@ function describe(c: LegacyCoupon): string {
 }
 
 /** The code promotion equivalent to a legacy coupon: same code, discount, minimum, cap, limit and expiry. */
-export function promotionFromCoupon(c: LegacyCoupon): PromotionInput {
+function promotionFromCoupon(c: LegacyCoupon): PromotionInput {
   return PromotionInputSchema.parse({
     name: `Coupon ${c.code}`,
     description: describe(c),

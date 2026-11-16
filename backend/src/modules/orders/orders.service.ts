@@ -1,7 +1,7 @@
 import type { CreateOrderInput, OrderPricing, OrderStatus, PriceBreakdown, RefundRequestInput } from '@storefront/contracts';
 import type { Logger } from 'pino';
 import { AppError, ForbiddenError, NotFoundError } from '../../core/errors';
-import type { OutboxRelay } from '../../core/events/outbox-relay';
+import type { OutboxRelay } from '../../core/outbox/relay';
 import type { OutboxStore } from '../../core/events/outbox.store';
 import type { AuthUser } from '../../core/http/types';
 import type { Session, TransactionRunner } from '../../core/persistence/transaction';

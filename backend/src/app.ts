@@ -9,10 +9,11 @@ import { corsPolicy, securityHeaders } from './core/http/security';
 import { logger } from './core/logger';
 import { metricsHandler, routePrefix } from './core/observability/metrics';
 import { requestIdMiddleware } from './core/request-context';
+import { PROBE_PATHS, SERVICE_NAMES } from './core/service';
 
 /** Liveness, readiness and the metrics scrape: served by every process, ahead of the API's own middleware. */
 export function probes(container: Container): Router {
-  return Router().use(container.health.routes()).get('/metrics', metricsHandler(container.metrics, container.env.METRICS_TOKEN));
+  return Router().use(container.health.routes()).get(PROBE_PATHS.metrics, metricsHandler(container.metrics, container.env.METRICS_TOKEN));
 }
 
 export function buildApp(container: Container, http: Http = buildHttp(container)) {
@@ -40,7 +41,7 @@ export function buildApp(container: Container, http: Http = buildHttp(container)
 
   const api = express.Router();
   api.use(http.rateLimit);
-  api.get('/', (_req, res) => res.json({ status: 'ok', service: 'storefront-api' }));
+  api.get('/', (_req, res) => res.json({ status: 'ok', service: SERVICE_NAMES.api }));
   api.use(http.csrf);
   api.use(http.auditTrail);
   for (const { path, router } of http.routes.mountOrder) api.use(path, routePrefix(`${API_PREFIX}${path}`), router);

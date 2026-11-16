@@ -61,6 +61,8 @@ export interface JobQueue {
   stop(): Promise<void>;
   counts(): Promise<QueueCounts[]>;
   ping(): Promise<boolean>;
+  /** Runs every job due now in this process and returns how many ran; only an in-process queue can. */
+  drain?(): Promise<number>;
 }
 
 export const DEFAULT_ATTEMPTS = 5;

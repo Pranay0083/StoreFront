@@ -21,7 +21,7 @@ const canonical = (value: unknown): unknown => {
 
 const sha256 = (data: string) => createHash('sha256').update(data).digest('hex');
 
-export class IdempotencyKeyReusedError extends AppError {
+class IdempotencyKeyReusedError extends AppError {
   constructor() {
     super(422, 'This Idempotency-Key was already used with a different request', undefined, 'IDEMPOTENCY_KEY_REUSED');
   }

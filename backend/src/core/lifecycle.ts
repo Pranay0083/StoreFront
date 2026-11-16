@@ -17,10 +17,12 @@ export interface BackgroundPart {
   register?(wiring: Wiring): void;
   start?(): void | Promise<void>;
   stop?(): void | Promise<void>;
+  /** Does every piece of work that is due now and returns how many it did. */
+  drain?(): Promise<number>;
 }
 
 /** A part that only subscribes or defines jobs. */
-export type Registration = (wiring: Wiring) => void;
+type Registration = (wiring: Wiring) => void;
 
 /**
  * Registers every part on construction, so every handler and job exists before the queue can
@@ -45,5 +47,16 @@ export class Background {
 
   async stop(): Promise<void> {
     for (const part of [...this.parts].reverse()) await part.stop?.();
+  }
+
+  /** Repeats every part's and the queue's due work until a round finds none; for tests and scripts. */
+  async drain(maxRounds = 20): Promise<void> {
+    for (let round = 0; round < maxRounds; round++) {
+      let done = 0;
+      for (const part of this.parts) done += (await part.drain?.()) ?? 0;
+      done += (await this.wiring.jobs.drain?.()) ?? 0;
+      if (!done) return;
+    }
+    throw new Error('Background work did not settle');
   }
 }

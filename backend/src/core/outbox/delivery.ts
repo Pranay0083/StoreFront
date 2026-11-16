@@ -1,127 +1,40 @@
 import type { Logger } from 'pino';
-import type { BackgroundPart, Wiring } from '../lifecycle';
-import type { PubSub } from '../pubsub';
+import type { DomainEventName } from '../events/domain-events';
+import type { EventBus } from '../events/event-bus';
+import type { OutboxRecord } from '../events/outbox.model';
+import { OutboxStore } from '../events/outbox.store';
+import type { Wiring } from '../lifecycle';
 import type { JobContext, JobQueue } from '../queue/job-queue';
 import { requestContext } from '../request-context';
 import { backoffDelay } from '../resilience/retry';
-import type { DomainEventName } from './domain-events';
-import type { EventBus } from './event-bus';
-import { OutboxStore } from './outbox.store';
-import type { OutboxRecord } from './outbox.model';
+import type { OutboxDelivery } from './relay';
 
-export interface RelayOptions {
-  pollIntervalMs: number;
-  leaseMs: number;
+/** How often an event's handlers are retried before it is dead-lettered. */
+export interface DeliveryOptions {
   maxAttempts: number;
   baseBackoffMs: number;
 }
 
-export const DEFAULT_RELAY_OPTIONS: RelayOptions = {
-  pollIntervalMs: 1_000,
-  leaseMs: 30_000,
-  maxAttempts: 8,
-  baseBackoffMs: 2_000,
-};
+const DEFAULT_DELIVERY_OPTIONS: DeliveryOptions = { maxAttempts: 8, baseBackoffMs: 2_000 };
 
-export const OUTBOX_NOTIFY_CHANNEL = 'outbox:notify';
 export const OUTBOX_HANDLER_JOB = 'outbox.handle-event';
 
-/** Hands one claimed outbox record to its subscribers and settles the record. */
-export interface OutboxDelivery {
-  register?(wiring: Wiring): void;
-  deliver(record: OutboxRecord, now: Date): Promise<void>;
-}
-
-const retryAt = (record: OutboxRecord, now: Date, options: RelayOptions) =>
+const retryAt = (record: OutboxRecord, now: Date, options: DeliveryOptions) =>
   new Date(now.getTime() + backoffDelay(record.attempts, { baseDelayMs: options.baseBackoffMs, maxDelayMs: Infinity, jitter: 'none' }));
 
 const handlersOf = (bus: EventBus, record: OutboxRecord) => bus.handlersFor(record.name as DomainEventName);
 
-/**
- * Claims committed outbox events one at a time and hands each to its delivery. It polls, and is
- * also woken over pub/sub so an event committed by one process is picked up promptly by whichever
- * process runs the relay.
- */
-export class OutboxRelay implements BackgroundPart {
-  private timer?: NodeJS.Timeout;
-  private running = false;
-  private draining?: Promise<number>;
-  private readonly options: RelayOptions;
-
-  constructor(
-    private readonly store: OutboxStore,
-    private readonly delivery: OutboxDelivery,
-    private readonly pubsub: PubSub,
-    private readonly logger: Logger,
-    options: Partial<RelayOptions> = {},
-  ) {
-    this.options = { ...DEFAULT_RELAY_OPTIONS, ...options };
-  }
-
-  register(wiring: Wiring): void {
-    this.delivery.register?.(wiring);
-  }
-
-  async start(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
-    await this.pubsub.subscribe(OUTBOX_NOTIFY_CHANNEL, () => this.kick());
-    this.timer = setInterval(() => this.kick(), this.options.pollIntervalMs);
-    this.timer.unref();
-    this.kick();
-  }
-
-  async stop(): Promise<void> {
-    this.running = false;
-    if (this.timer) clearInterval(this.timer);
-    await this.draining;
-  }
-
-  /** Hint that new events were committed. */
-  notify(): void {
-    this.pubsub.publish(OUTBOX_NOTIFY_CHANNEL, '1').catch(err => this.logger.warn({ err }, 'Outbox notify publish failed'));
-    this.kick();
-  }
-
-  /** Processes every event that is due at `now`; returns how many events were attempted. */
-  drain(now?: Date): Promise<number> {
-    if (this.draining) return this.draining.then(() => this.drain(now));
-    this.draining = this.drainLoop(now).finally(() => {
-      this.draining = undefined;
-    });
-    return this.draining;
-  }
-
-  private kick(): void {
-    if (!this.running || this.draining) return;
-    this.drain().catch(err => this.logger.error({ err }, 'Outbox relay drain failed'));
-  }
-
-  private async drainLoop(fixedNow?: Date): Promise<number> {
-    let processed = 0;
-    const claimedThisRun = new Set<string>();
-    for (;;) {
-      const now = fixedNow ?? new Date();
-      const record = await this.store.claimNext(now, this.options.leaseMs, [...claimedThisRun]);
-      if (!record) return processed;
-      claimedThisRun.add(record._id);
-      processed++;
-      await this.delivery.deliver(record, now);
-    }
-  }
-}
-
 /** Runs every pending handler inline; the outbox record itself carries retries and dead-lettering. */
 export class DirectDelivery implements OutboxDelivery {
-  private readonly options: RelayOptions;
+  private readonly options: DeliveryOptions;
 
   constructor(
     private readonly store: OutboxStore,
     private readonly bus: EventBus,
     private readonly logger: Logger,
-    options: Partial<RelayOptions> = {},
+    options: Partial<DeliveryOptions> = {},
   ) {
-    this.options = { ...DEFAULT_RELAY_OPTIONS, ...options };
+    this.options = { ...DEFAULT_DELIVERY_OPTIONS, ...options };
   }
 
   async deliver(record: OutboxRecord, now: Date): Promise<void> {
@@ -160,16 +73,16 @@ interface OutboxHandlerJob {
  * are enqueued, and handler jobs re-check `handlersDone`, so a crash leads to redelivery, never loss.
  */
 export class QueuedDelivery implements OutboxDelivery {
-  private readonly options: RelayOptions;
+  private readonly options: DeliveryOptions;
 
   constructor(
     private readonly store: OutboxStore,
     private readonly bus: EventBus,
     private readonly queue: JobQueue,
     private readonly logger: Logger,
-    options: Partial<RelayOptions> = {},
+    options: Partial<DeliveryOptions> = {},
   ) {
-    this.options = { ...DEFAULT_RELAY_OPTIONS, ...options };
+    this.options = { ...DEFAULT_DELIVERY_OPTIONS, ...options };
   }
 
   register({ jobs }: Wiring): void {

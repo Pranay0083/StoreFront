@@ -7,22 +7,20 @@ import { buildContainer } from './core/container';
 import { buildInfrastructure, runsJobsInProcess } from './core/infrastructure';
 import { logger } from './core/logger';
 import { closeHttpServer, GracefulShutdown } from './core/runtime/graceful-shutdown';
-import { shutdownTracing, tracingEnabled } from './instrumentation';
+import { SERVICE_NAMES, type ServiceRole } from './core/service';
+import { nameTracedService, shutdownTracing, tracingEnabled } from './instrumentation';
 
 /**
  * The API serves HTTP and, without a shared queue, also does the background work; the worker only
  * does background work and serves probes. Everything else about starting and stopping is the same.
  */
-export type Role = 'api' | 'worker';
-
-const NAME: Record<Role, string> = { api: 'storefront-api', worker: 'storefront-worker' };
-
-export async function run(role: Role): Promise<void> {
+export async function run(role: ServiceRole): Promise<void> {
+  nameTracedService(SERVICE_NAMES[role]);
   try {
     const env = loadEnv();
     if (env.JWT_SECRETS_DERIVED) logger.warn('Deriving token keys from legacy JWT_SECRET; set JWT_ACCESS_SECRET and JWT_REFRESH_SECRET');
     const infra = buildInfrastructure(env, { tracing: tracingEnabled });
-    if (role === 'worker' && infra.kind !== 'redis') {
+    if (role === 'worker' && !infra.sharedQueue) {
       throw new Error('The worker needs REDIS_URL to share a queue with the API. Without Redis the API runs jobs in-process.');
     }
     await mongoose.connect(env.MONGO_URL, { dbName: env.DB_NAME });
@@ -31,11 +29,11 @@ export async function run(role: Role): Promise<void> {
     const container = buildContainer(env, infra);
     const consumes = role === 'worker' || runsJobsInProcess(env, infra);
     if (consumes) await container.background.start();
-    logger.info({ infrastructure: infra.kind, jobs: consumes ? 'in-process' : 'external worker' }, 'Background processing configured');
+    logger.info({ queue: infra.queue.kind, jobs: consumes ? 'in-process' : 'external worker' }, 'Background processing configured');
 
     const port = role === 'api' ? env.PORT : env.WORKER_PORT;
     const app = role === 'api' ? buildApp(container) : express().disable('x-powered-by').use(probes(container));
-    const server: Server = app.listen(port, env.HOST, () => logger.info(`${NAME[role]} listening on ${env.HOST}:${port}`));
+    const server: Server = app.listen(port, env.HOST, () => logger.info(`${SERVICE_NAMES[role]} listening on ${env.HOST}:${port}`));
 
     new GracefulShutdown(logger, env.SHUTDOWN_TIMEOUT_MS)
       .onBegin(() => container.health.markDraining())
@@ -47,7 +45,7 @@ export async function run(role: Role): Promise<void> {
       .add('tracing', () => shutdownTracing())
       .listen();
   } catch (err) {
-    console.error(`[fatal] Failed to start ${NAME[role]}\n`, err instanceof Error ? err.message : err);
+    console.error(`[fatal] Failed to start ${SERVICE_NAMES[role]}\n`, err instanceof Error ? err.message : err);
     process.exit(1);
   }
 }

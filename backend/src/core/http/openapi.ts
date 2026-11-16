@@ -5,7 +5,7 @@ import { z, type ZodTypeAny } from 'zod';
 import { accessOf } from './access';
 import { ACCESS_COOKIE } from './cookies';
 import type { RouteMount } from './routes';
-import type { Schemas } from './validate';
+import { schemasOf } from './validate';
 
 extendZodWithOpenApi(z);
 
@@ -13,7 +13,7 @@ type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 const METHODS: readonly Method[] = ['get', 'post', 'put', 'patch', 'delete'];
 
 interface Layer {
-  handle: RequestHandler & { schemas?: Schemas };
+  handle: RequestHandler;
   route?: { path: string; methods: Record<string, boolean>; stack: Layer[] };
 }
 
@@ -53,7 +53,7 @@ const sanitized = new WeakMap<ZodTypeAny, ZodTypeAny>();
  * `.catch()` fallbacks and transforms document their input type, and recursive `z.lazy` trees
  * become an opaque object (their structure is documented by the contracts package).
  */
-export function documentable(schema: ZodTypeAny): ZodTypeAny {
+function documentable(schema: ZodTypeAny): ZodTypeAny {
   const cached = sanitized.get(schema);
   if (cached) return cached;
   let out: ZodTypeAny;
@@ -116,7 +116,7 @@ const tagFor = (mount: string) => {
 
 /**
  * Generates an OpenAPI 3.1 document from the routers themselves: paths and methods come from the
- * Express route table, request schemas from the zod schemas attached by `validate()`, and security
+ * Express route table, request schemas from the zod schemas each `validate()` declares, and security
  * requirements from the access the guards on each route declare, so the spec cannot drift from the code.
  */
 export function generateOpenApi(mounts: readonly RouteMount[], options: OpenApiOptions): OpenApiDocument {
@@ -135,7 +135,7 @@ export function generateOpenApi(mounts: readonly RouteMount[], options: OpenApiO
       }
       const fullPath = toOpenApiPath(joinPath(mount, layer.route.path));
       const handlers = [...routerGuards, ...layer.route.stack].map(l => l.handle);
-      const schemas = handlers.find(h => h.schemas)?.schemas ?? {};
+      const schemas = handlers.map(schemasOf).find(s => s !== undefined) ?? {};
       const access = handlers.map(accessOf).filter(a => a !== undefined);
       const permissions = [...new Set(access.flatMap(a => a.permissions ?? []))];
       const role = access.find(a => a.role)?.role;

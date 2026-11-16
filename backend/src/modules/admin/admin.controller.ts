@@ -2,7 +2,7 @@ import type { BulkTransitionInput, OrderStatus, RefundRequestInput } from '@stor
 import type { Request, Response } from 'express';
 import type { AuthedReq, IdParams, Req } from '../../core/http/types';
 import type { AdminService } from './admin.service';
-import { annotateAudit } from './audit-trail';
+import { annotateAudit } from '../../core/http/audit-annotation';
 
 export class AdminController {
   constructor(private readonly admin: AdminService) {}
