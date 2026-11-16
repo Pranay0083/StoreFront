@@ -48,6 +48,7 @@ import {
   RecommendationsController,
   recommendationsRoutes,
 } from '../modules/recommendations/recommendations.routes';
+import { RecommendationRepository } from '../modules/recommendations/recommendation.model';
 import { RecommendationsService } from '../modules/recommendations/recommendations.service';
 import { RealtimeHub } from '../modules/realtime/realtime.hub';
 import { RealtimeController, realtimeRoutes, registerRealtimeHandlers } from '../modules/realtime/realtime.routes';
@@ -211,6 +212,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const experiments = new ExperimentsService(infra.cache, 30, metrics.cacheObserver());
   registerExperimentHandlers(eventBus, experiments);
   const recommendations = new RecommendationsService(
+    { products: repositories.products, orders: repositories.orders, recommendations: new RecommendationRepository() },
     infra.cache,
     logger,
     { rebuildIntervalMs: env.RECOMMENDATIONS_REBUILD_INTERVAL_MS, lookbackDays: env.RECOMMENDATIONS_LOOKBACK_DAYS },

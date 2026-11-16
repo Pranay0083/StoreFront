@@ -1,4 +1,4 @@
-import { IdParamsSchema } from '@storefront/contracts';
+import { IdParamsSchema, MAX_RECOMMENDATIONS } from '@storefront/contracts';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { handler } from '../../core/http/handler';
@@ -8,7 +8,10 @@ import type { JobQueue } from '../../core/queue/job-queue';
 import type { AuthGuards } from '../auth/auth.guards';
 import { REBUILD_RECOMMENDATIONS_JOB, type RecommendationsService } from './recommendations.service';
 
-export const RecommendationsQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(12).catch(4).default(4) });
+const DEFAULT_RECOMMENDATIONS = 4;
+const RecommendationsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(MAX_RECOMMENDATIONS).catch(DEFAULT_RECOMMENDATIONS),
+});
 
 export class RecommendationsController {
   constructor(

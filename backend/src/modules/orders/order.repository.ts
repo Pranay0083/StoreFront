@@ -219,4 +219,24 @@ export class OrderRepository {
       { $limit: limit },
     ]);
   }
+
+  /** The product ids in each order paid since `since` (a basket per order), streamed. */
+  async *paidBaskets(since: Date): AsyncGenerator<string[]> {
+    const cursor = OrderModel.find({ status: { $in: REVENUE_STATUSES }, paidAt: { $gte: since } }, { 'items.productId': 1 })
+      .lean<Array<Pick<OrderRecord, 'items'>>>()
+      .cursor();
+    for await (const order of cursor) yield order.items.map(i => String(i.productId));
+  }
+
+  /** Product ids by units sold across paid orders, best first. */
+  async bestSellingProductIds(limit: number): Promise<string[]> {
+    const rows = await OrderModel.aggregate<{ _id: Types.ObjectId }>([
+      { $match: { status: { $in: REVENUE_STATUSES } } },
+      { $unwind: '$items' },
+      { $group: { _id: '$items.productId', units: { $sum: '$items.qty' } } },
+      { $sort: { units: -1 } },
+      { $limit: limit },
+    ]);
+    return rows.map(r => String(r._id));
+  }
 }
