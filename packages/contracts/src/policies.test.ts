@@ -19,9 +19,22 @@ import {
   getPolicy,
   policyDigest,
   policyPath,
-  policyText,
+  policySectionText,
+  type PolicyBlock,
   type PolicySlug,
 } from './policies';
+
+/** A whole policy as plain text, section by section. */
+function policyText(slug: PolicySlug): string {
+  const doc = getPolicy(slug)!;
+  const blockText = (b: PolicyBlock) =>
+    b.type === 'paragraph'
+      ? b.text
+      : b.type === 'list'
+        ? b.items.map(i => `- ${i}`).join('\n')
+        : [b.caption, b.columns.join(' | '), ...b.rows.map(r => r.join(' | '))].join('\n');
+  return [doc.title, doc.summary, ...doc.sections.map(s => [s.heading, ...s.blocks.map(blockText)].join('\n'))].join('\n\n');
+}
 
 const text = (slug: PolicySlug) => policyText(slug) + '\n' + policyDigest(slug);
 
@@ -38,6 +51,11 @@ describe('policy documents', () => {
       for (const s of doc.sections) expect(s.blocks.length).toBeGreaterThan(0);
     }
     expect(getPolicy('nope')).toBeUndefined();
+  });
+
+  it('reads one section as plain sentences', () => {
+    expect(policySectionText('help', 'contact')).toMatch(/^STOREFRONT is a demo store/);
+    expect(() => policySectionText('help', 'nope')).toThrow('Policy help has no section nope');
   });
 
   it('points every highlight at a section that exists', () => {

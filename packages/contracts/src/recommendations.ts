@@ -1,6 +1,6 @@
 import type { Paise } from './money';
 
-export type RecommendationSource = 'frequently-bought-together' | 'category-bestsellers';
+type RecommendationSource = 'frequently-bought-together' | 'category-bestsellers';
 
 /** Most recommendations one product page may ask for. */
 export const MAX_RECOMMENDATIONS = 12;

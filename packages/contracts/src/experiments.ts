@@ -13,7 +13,7 @@ export const NEAR_MISS_EXPERIMENT_KEY = 'checkout-near-miss';
 export const AUDIENCE_SEGMENTS = ['guest', 'signedIn', 'staff'] as const;
 export type AudienceSegment = (typeof AUDIENCE_SEGMENTS)[number];
 
-export const AudienceSchema = z
+const AudienceSchema = z
   .object({
     roles: z.array(z.enum(ROLES)).max(ROLES.length).optional(),
     segments: z.array(z.enum(AUDIENCE_SEGMENTS)).max(AUDIENCE_SEGMENTS.length).optional(),
@@ -39,7 +39,7 @@ export interface FeatureFlag extends FlagInput {
   updatedBy: string;
 }
 
-export const EXPERIMENT_STATUSES = ['draft', 'running', 'paused', 'completed'] as const;
+const EXPERIMENT_STATUSES = ['draft', 'running', 'paused', 'completed'] as const;
 export type ExperimentStatus = (typeof EXPERIMENT_STATUSES)[number];
 
 /** The statuses an experiment may move to from each status. */
@@ -50,7 +50,7 @@ export const EXPERIMENT_TRANSITIONS: Record<ExperimentStatus, readonly Experimen
   completed: [],
 };
 
-export const VariantSchema = z
+const VariantSchema = z
   .object({
     key: ExperimentKeySchema,
     weight: z.number().int().min(0).max(100),
@@ -87,7 +87,7 @@ export interface Experiment extends ExperimentInput {
   updatedBy: string;
 }
 
-export const AnonymousIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, 'Invalid anonymous id');
+const AnonymousIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, 'Invalid anonymous id');
 
 export const EvaluateQuerySchema = z.object({ anonymousId: AnonymousIdSchema.optional() });
 export type EvaluateQuery = z.infer<typeof EvaluateQuerySchema>;

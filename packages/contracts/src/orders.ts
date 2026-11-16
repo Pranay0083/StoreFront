@@ -48,7 +48,7 @@ export const STAFF_ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
  * order to the status it had before the refund was requested. Delivered orders can also return
  * individual items, which settles as `partially_refunded` until every unit has been refunded.
  */
-export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
+const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
   created: ['paid', 'cancelled'],
   paid: ['packed', 'refund_requested'],
   packed: ['shipped', 'refund_requested'],
@@ -96,14 +96,13 @@ export const AWAITING_FULFILMENT_STATUSES: readonly OrderStatus[] = ['paid', 'pa
 /** Every status an order can only reach after its payment was captured. */
 export const PAID_STATUSES: readonly OrderStatus[] = [...REVENUE_STATUSES, 'refund_requested', 'refunded'];
 
-export const RefundLineSchema = z
+const RefundLineSchema = z
   .object({
     productId: z.string().min(1, 'Product ID is required'),
     size: z.string().min(1, 'Size is required'),
     qty: z.number().int('Quantity must be a whole number').min(1, 'Quantity must be at least 1').max(MAX_LINE_QTY),
   })
   .strict();
-export type RefundLineInput = z.infer<typeof RefundLineSchema>;
 
 export const RefundRequestSchema = z
   .object({
@@ -190,7 +189,7 @@ export const BulkTransitionSchema = z
   .strict();
 export type BulkTransitionInput = z.infer<typeof BulkTransitionSchema>;
 
-export interface OrderItem {
+interface OrderItem {
   productId: string;
   title: string;
   image: string;
@@ -238,7 +237,7 @@ export interface StatusEvent {
   at: string;
 }
 
-export interface OrderPayment {
+interface OrderPayment {
   provider: string;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
@@ -262,7 +261,7 @@ export interface OrderRefundLine {
   amount: Paise;
 }
 
-export interface OrderRefund {
+interface OrderRefund {
   id: string;
   kind: RefundKind;
   status: RefundState;
