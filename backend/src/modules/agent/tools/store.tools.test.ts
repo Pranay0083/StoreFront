@@ -1,10 +1,4 @@
-import {
-  CHECKOUT_HOLD_MINUTES,
-  FREE_SHIPPING_THRESHOLD,
-  REFUND_WINDOW_DAYS,
-  SHIPPING_FEE,
-  formatINR,
-} from '@storefront/contracts';
+import { CHECKOUT_HOLD_MINUTES, FREE_SHIPPING_THRESHOLD, REFUND_WINDOW_DAYS, SHIPPING_FEE, formatINR } from '@storefront/contracts';
 import { describe, expect, it } from 'vitest';
 import { loadEnv } from '../../../core/config/env';
 import { STORE_INFO } from './store.tools';

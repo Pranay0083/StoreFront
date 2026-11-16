@@ -21,7 +21,10 @@ describe('093-product-rating-sum', () => {
     await productRatingSum.up(db());
     await productRatingSum.up(db());
 
-    const rows = await db().collection('products').find({}, { sort: { slug: 1 } }).toArray();
+    const rows = await db()
+      .collection('products')
+      .find({}, { sort: { slug: 1 } })
+      .toArray();
     expect(rows.map(r => [r.slug, r.ratingSum, r.numReviews])).toEqual([
       ['current', 13, 3],
       ['new', 0, 0],

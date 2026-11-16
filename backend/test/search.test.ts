@@ -157,7 +157,10 @@ describe('search over HTTP', () => {
 
   it('falls back to partial title words when text search finds nothing, reading regex characters literally', async () => {
     await seedCatalog();
-    const res = await t.http().get(`${API}/products?q=${encodeURIComponent('selv (x')}`).expect(200);
+    const res = await t
+      .http()
+      .get(`${API}/products?q=${encodeURIComponent('selv (x')}`)
+      .expect(200);
     expect(res.body.items.map((p: { title: string }) => p.title)).toEqual(['Selvedge Denim Jeans']);
   });
 

@@ -159,7 +159,12 @@ const storeClock = new Intl.DateTimeFormat('en-US', {
 /** The store's wall clock at `now`. */
 export function storeTime(now: Date): { day: number; hour: number; minute: number; second: number } {
   const parts = Object.fromEntries(storeClock.formatToParts(now).map(p => [p.type, p.value]));
-  return { day: WEEKDAY_NAMES.indexOf(parts.weekday as (typeof WEEKDAY_NAMES)[number]), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
+  return {
+    day: WEEKDAY_NAMES.indexOf(parts.weekday as (typeof WEEKDAY_NAMES)[number]),
+    hour: Number(parts.hour),
+    minute: Number(parts.minute),
+    second: Number(parts.second),
+  };
 }
 
 /** Time windows are evaluated in the store's time zone so flash sales match the storefront clock. */

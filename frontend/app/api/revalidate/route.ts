@@ -18,7 +18,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   const body = (await req.json().catch(() => null)) as { tags?: unknown } | null;
-  const tags = Array.isArray(body?.tags) ? body.tags.filter((t): t is string => typeof t === 'string' && TAG.test(t)).slice(0, MAX_REVALIDATE_TAGS) : [];
+  const tags = Array.isArray(body?.tags)
+    ? body.tags.filter((t): t is string => typeof t === 'string' && TAG.test(t)).slice(0, MAX_REVALIDATE_TAGS)
+    : [];
   if (!tags.length) return NextResponse.json({ error: 'Provide at least one valid tag' }, { status: 400 });
   for (const tag of tags) revalidateTag(tag);
   return NextResponse.json({ revalidated: tags });

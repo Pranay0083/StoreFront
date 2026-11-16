@@ -5,7 +5,10 @@ export const gatewayPaymentFields: Migration = {
   description: 'Store payment references under provider-neutral names (gatewayOrderId, gatewayPaymentId) and re-index them',
   async up(db) {
     const orders = db.collection('orders');
-    await orders.updateMany({ 'payment.razorpayOrderId': { $exists: true } }, { $rename: { 'payment.razorpayOrderId': 'payment.gatewayOrderId' } });
+    await orders.updateMany(
+      { 'payment.razorpayOrderId': { $exists: true } },
+      { $rename: { 'payment.razorpayOrderId': 'payment.gatewayOrderId' } },
+    );
     await orders.updateMany(
       { 'payment.razorpayPaymentId': { $exists: true } },
       { $rename: { 'payment.razorpayPaymentId': 'payment.gatewayPaymentId' } },
