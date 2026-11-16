@@ -1,4 +1,4 @@
-import type { ActionSpec, ConditionSpec } from '@storefront/contracts';
+import { PRODUCT_CATEGORIES, type ActionSpec, type ConditionSpec } from '@storefront/contracts';
 import { performance } from 'node:perf_hooks';
 import type { PricingLine } from '../src/modules/pricing/domain/pricing-line';
 import { CompiledPromotion } from '../src/modules/pricing/domain/promotion';
@@ -19,10 +19,9 @@ const int = (min: number, max: number) => min + Math.floor(rand() * (max - min +
 const pick = <T>(xs: readonly T[]) => xs[int(0, xs.length - 1)];
 const sample = <T>(xs: readonly T[], n: number) => [...xs].sort(() => rand() - 0.5).slice(0, n);
 
-const CATEGORIES = ['Men', 'Women', 'Footwear', 'Accessories'];
 const PRODUCTS = Array.from({ length: 25 }, (_, i) => ({
   slug: `product-${i}`,
-  category: CATEGORIES[i % CATEGORIES.length],
+  category: PRODUCT_CATEGORIES[i % PRODUCT_CATEGORIES.length],
   price: int(10, 130) * 10_000 - 100,
 }));
 
@@ -41,7 +40,8 @@ function lineFor(i: number, qty: number): PricingLine {
   };
 }
 
-const selector = () => (rand() < 0.5 ? { categories: [pick(CATEGORIES)] } : { slugs: sample(PRODUCTS, int(3, 8)).map(p => p.slug) });
+const selector = () =>
+  rand() < 0.5 ? { categories: [pick(PRODUCT_CATEGORIES)] } : { slugs: sample(PRODUCTS, int(3, 8)).map(p => p.slug) };
 
 function randomAction(kind: number): ActionSpec {
   switch (kind % 8) {

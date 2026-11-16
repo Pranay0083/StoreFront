@@ -1,4 +1,4 @@
-import type { OrderStatus } from '@storefront/contracts';
+import { ORDER_STATUS_LABELS, type OrderStatus } from '@storefront/contracts';
 import { cn } from '@/lib/utils';
 
 type Tone = 'waiting' | 'moving' | 'done' | 'stopped';
@@ -23,8 +23,6 @@ const MARK: Record<Tone, string> = {
   stopped: 'bg-destructive',
 };
 
-export const statusLabel = (status: OrderStatus) => status.charAt(0).toUpperCase() + status.slice(1).replaceAll('_', ' ');
-
 /** An order's status as a small square mark and a sentence-case word: one mark per row, never squeezed. */
 export function StatusBadge({ status, testId, className }: { status: OrderStatus; testId?: string; className?: string }) {
   return (
@@ -33,7 +31,7 @@ export function StatusBadge({ status, testId, className }: { status: OrderStatus
       className={cn('inline-flex flex-none items-center gap-2 whitespace-nowrap text-sm font-medium', className)}
     >
       <span aria-hidden className={cn('h-2 w-2 shrink-0', MARK[TONE[status] ?? 'waiting'])} />
-      {statusLabel(status)}
+      {ORDER_STATUS_LABELS[status]}
     </span>
   );
 }

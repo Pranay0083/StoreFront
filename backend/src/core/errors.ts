@@ -1,4 +1,4 @@
-import type { ApiErrorDetail } from '@storefront/contracts';
+import { ERROR_CODES, type ApiErrorDetail } from '@storefront/contracts';
 
 export class AppError extends Error {
   constructor(
@@ -38,7 +38,7 @@ export class ForbiddenError extends AppError {
 
 export class CsrfError extends AppError {
   constructor() {
-    super(403, 'Missing or invalid CSRF token', undefined, 'CSRF_INVALID');
+    super(403, 'Missing or invalid CSRF token', undefined, ERROR_CODES.CSRF_INVALID);
   }
 }
 

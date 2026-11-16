@@ -31,6 +31,7 @@ import {
 } from '@/components/admin/ledger';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { capitalise } from '@storefront/contracts';
 
 interface ConvoMsg {
   role: 'user' | 'assistant' | 'tool';
@@ -278,7 +279,7 @@ export default function AdminChatsPage() {
                                     : 'warning'
                               }
                             >
-                              {m.action.status.charAt(0).toUpperCase() + m.action.status.slice(1)}
+                              {capitalise(m.action.status)}
                             </Pill>
                           </p>
                         )}

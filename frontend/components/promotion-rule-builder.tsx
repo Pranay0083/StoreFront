@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   CUSTOMER_SEGMENTS,
+  HOURS_PER_DAY,
+  MAX_CONDITION_QTY,
   PAYMENT_METHODS,
   type ActionSpec,
   type ActionType,
@@ -205,7 +207,7 @@ export function ConditionEditor({
           <div className="space-y-2">
             <SelectorEditor value={value.selector} onChange={selector => onChange({ ...value, selector })} />
             <Field label="At least this many units" className="w-48">
-              <NumberInput value={value.minQty} min={1} max={50} onChange={minQty => onChange({ ...value, minQty })} />
+              <NumberInput value={value.minQty} min={1} max={MAX_CONDITION_QTY} onChange={minQty => onChange({ ...value, minQty })} />
             </Field>
           </div>
         )}
@@ -250,15 +252,15 @@ export function ConditionEditor({
               <Field label="From hour">
                 <NumberInput
                   value={value.hours?.start ?? 0}
-                  max={23}
-                  onChange={start => onChange({ ...value, hours: { start, end: value.hours?.end ?? 24 } })}
+                  max={HOURS_PER_DAY - 1}
+                  onChange={start => onChange({ ...value, hours: { start, end: value.hours?.end ?? HOURS_PER_DAY } })}
                 />
               </Field>
               <Field label="To hour">
                 <NumberInput
-                  value={value.hours?.end ?? 24}
+                  value={value.hours?.end ?? HOURS_PER_DAY}
                   min={1}
-                  max={24}
+                  max={HOURS_PER_DAY}
                   onChange={end => onChange({ ...value, hours: { start: value.hours?.start ?? 0, end } })}
                 />
               </Field>

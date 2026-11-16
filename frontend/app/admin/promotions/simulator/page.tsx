@@ -2,7 +2,7 @@
 
 /*
  * Simulator.
- * Data: products found by search, a cart of up to 20 of each, the codes, segment, payment method and
+ * Data: products found by search, a cart of up to the per-line limit of each, the codes, segment, payment method and
  * moment to price at, and the engine's breakdown (lines and their discounts, stage totals, the offers
  * applied, the optimizer's search, near misses, rejected codes). Opened by the catalogue manager
  * before an offer goes live. Jobs: build a cart and price it (most frequent), compare offers.
@@ -24,8 +24,14 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { inWords } from '@/lib/words';
 import {
+  capitalise,
+  CUSTOMER_SEGMENT_LABELS,
   CUSTOMER_SEGMENTS,
+  MAX_LINE_QTY,
+  MAX_PROMO_CODES,
+  PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
   type CustomerSegment,
   type PaymentMethod,
@@ -44,19 +50,8 @@ interface CartLine {
   qty: number;
 }
 
-const SEGMENT_LABEL: Record<CustomerSegment, string> = {
-  guest: 'Guest',
-  signedIn: 'Signed in',
-  firstOrder: 'First order',
-  returning: 'Returning customer',
-};
-const PAYMENT_LABEL: Record<PaymentMethod, string> = {
-  upi: 'UPI',
-  card: 'Card',
-  netbanking: 'Net banking',
-  wallet: 'Wallet',
-  demo: 'Demo',
-};
+const segmentLabel = (s: CustomerSegment) => capitalise(CUSTOMER_SEGMENT_LABELS[s]);
+const paymentLabel = (m: PaymentMethod) => capitalise(PAYMENT_METHOD_LABELS[m]);
 const STAGE_LABEL: Record<PricingStageName, string> = {
   markdown: 'Markdown',
   bundle: 'Bundle',
@@ -204,7 +199,7 @@ export default function PromotionSimulatorPage() {
     setLines(prev => {
       const size = p.sizes.find(s => s.stock > 0)?.size ?? p.sizes[0]?.size;
       const existing = prev.find(l => l.productId === p._id && l.size === size);
-      if (existing) return prev.map(l => (l === existing ? { ...l, qty: Math.min(20, l.qty + 1) } : l));
+      if (existing) return prev.map(l => (l === existing ? { ...l, qty: Math.min(MAX_LINE_QTY, l.qty + 1) } : l));
       return [
         ...prev,
         { productId: p._id, title: p.title, slug: p.slug, image: p.images[0], size, sizes: p.sizes.map(s => s.size), qty: 1 },
@@ -238,8 +233,8 @@ export default function PromotionSimulatorPage() {
 
   const pieces = lines.reduce((s, l) => s + l.qty, 0);
   const context = [
-    SEGMENT_LABEL[segment],
-    paymentMethod ? PAYMENT_LABEL[paymentMethod] : 'any payment',
+    segmentLabel(segment),
+    paymentMethod ? paymentLabel(paymentMethod) : 'any payment',
     at ? new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'now',
     includeDrafts ? 'drafts included' : 'live offers only',
   ].join(' · ');
@@ -355,7 +350,7 @@ export default function PromotionSimulatorPage() {
                             size="icon"
                             variant="ghost"
                             className="h-8 w-8"
-                            onClick={() => update(i, { qty: Math.min(20, l.qty + 1) })}
+                            onClick={() => update(i, { qty: Math.min(MAX_LINE_QTY, l.qty + 1) })}
                             aria-label="Increase"
                           >
                             <Plus />
@@ -383,14 +378,14 @@ export default function PromotionSimulatorPage() {
           <section className="border border-border bg-card p-5">
             <h2 className="text-base font-semibold">Who is buying, and when</h2>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
-              <FieldLabel label="Promo codes" hint="Comma-separated, up to three">
+              <FieldLabel label="Promo codes" hint={`Comma-separated, up to ${inWords(MAX_PROMO_CODES)}`}>
                 <Input value={codes} onChange={e => setCodes(e.target.value.toUpperCase())} className="h-9 uppercase" />
               </FieldLabel>
               <FieldLabel label="Customer" hint="Which segment the buyer is in">
                 <select value={segment} onChange={e => setSegment(e.target.value as CustomerSegment)} className={selectClass}>
                   {CUSTOMER_SEGMENTS.map(s => (
                     <option key={s} value={s}>
-                      {SEGMENT_LABEL[s]}
+                      {segmentLabel(s)}
                     </option>
                   ))}
                 </select>
@@ -404,7 +399,7 @@ export default function PromotionSimulatorPage() {
                   <option value="">Not chosen yet</option>
                   {PAYMENT_METHODS.map(m => (
                     <option key={m} value={m}>
-                      {PAYMENT_LABEL[m]}
+                      {paymentLabel(m)}
                     </option>
                   ))}
                 </select>

@@ -1,3 +1,4 @@
+import { REVALIDATE_SECRET_HEADER, STOREFRONT_TAGS } from '@storefront/contracts';
 import type { EventBus } from '../../core/events/event-bus';
 import type { logger as appLogger } from '../../core/logger';
 import { UnrecoverableJobError, type JobQueue } from '../../core/queue/job-queue';
@@ -7,8 +8,6 @@ import type { OrderRepository } from '../orders/order.repository';
 
 export const REVALIDATE_STOREFRONT_JOB = 'storefront.revalidate';
 export const OFFER_BOUNDARY_JOB = 'storefront.offer-boundary';
-/** The storefront's tag for everything built from `GET /offers` (home offers, /offers, offer lines on cards). */
-export const OFFERS_TAG = 'offers';
 /** Coalesces bursts (e.g. a run of checkouts on one product) into a single revalidation. */
 const COALESCE_MS = 5_000;
 /** Fire a moment after the boundary so the API's clock has certainly passed it when the page refetches. */
@@ -56,11 +55,11 @@ export class StorefrontRevalidator {
   /** Product ids become listing, id and slug tags; any product change also refreshes offers, whose pieces it may be. */
   async tagsFor(productIds: readonly string[], extra: readonly string[] = []): Promise<string[]> {
     const tags = new Set(extra);
-    if (productIds.length) tags.add('products').add(OFFERS_TAG);
+    if (productIds.length) tags.add(STOREFRONT_TAGS.products).add(STOREFRONT_TAGS.offers);
     for (const id of new Set(productIds)) {
-      tags.add(`product-id:${id}`);
+      tags.add(STOREFRONT_TAGS.productId(id));
       const product = await this.products.findById(id);
-      if (product) tags.add(`product:${product.slug}`);
+      if (product) tags.add(STOREFRONT_TAGS.product(product.slug));
     }
     return [...tags].sort();
   }
@@ -68,7 +67,7 @@ export class StorefrontRevalidator {
   async revalidate(tags: string[]): Promise<void> {
     const res = await this.http(this.config.url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-revalidate-secret': this.config.secret },
+      headers: { 'Content-Type': 'application/json', [REVALIDATE_SECRET_HEADER]: this.config.secret },
       body: JSON.stringify({ tags }),
       signal: AbortSignal.timeout(5_000),
     });
@@ -102,7 +101,7 @@ export class StorefrontRevalidator {
         // A newer version scheduled its own boundaries; this one is stale.
         if (!promotion || promotion.version !== version) return;
         if (revalidate) {
-          await this.revalidate([OFFERS_TAG]);
+          await this.revalidate([STOREFRONT_TAGS.offers]);
           this.logger.debug({ promotionId, version }, 'Offer started or stopped on schedule; storefront revalidated');
         }
         await this.schedule(promotion);
@@ -120,7 +119,7 @@ export class StorefrontRevalidator {
     bus.subscribe('RefundCompleted', 'storefront.revalidate-restocked', async e =>
       this.enqueue({ productIds: await orderItems(e.payload.orderId) }),
     );
-    bus.subscribe('PromotionChanged', 'storefront.revalidate-offers', () => this.enqueue({ tags: [OFFERS_TAG] }));
+    bus.subscribe('PromotionChanged', 'storefront.revalidate-offers', () => this.enqueue({ tags: [STOREFRONT_TAGS.offers] }));
     bus.subscribe('PromotionChanged', 'storefront.schedule-offer-boundaries', async e => {
       const promotion = await promotions.findById(e.payload.promotionId);
       if (promotion && promotion.version === e.payload.version) await this.schedule(promotion);

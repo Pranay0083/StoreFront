@@ -1,3 +1,5 @@
+import { ERROR_CODES } from '@storefront/contracts';
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -72,7 +74,7 @@ export async function api<T = unknown>(path: string, options: RequestInit = {}, 
 
   if (!res.ok) {
     if (retry && !isServer) {
-      if (res.status === 403 && data?.code === 'CSRF_INVALID') {
+      if (res.status === 403 && data?.code === ERROR_CODES.CSRF_INVALID) {
         csrfToken = null;
         return api<T>(path, options, false);
       }

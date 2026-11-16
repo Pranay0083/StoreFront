@@ -5,13 +5,10 @@ export {
   AdminUsersQuerySchema,
   AuditLogQuerySchema,
   BulkTransitionSchema,
+  IdParamsSchema,
   RefundRequestSchema,
   UpdateUserRoleSchema,
 } from '@storefront/contracts';
-
-export const OrderIdParamsSchema = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid order id') });
-
-export const UserIdParamsSchema = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid user id') });
 
 export const RevenueQuerySchema = z.object({
   days: z.coerce

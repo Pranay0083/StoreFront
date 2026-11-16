@@ -1,23 +1,10 @@
-import type { Order, OrderStatus, StatusEvent } from '@storefront/contracts';
+import { OPEN_REFUND_STATES, ORDER_STATUS_LABELS, type Order, type OrderStatus, type StatusEvent } from '@storefront/contracts';
 import { fmtDateTime, fmtINR } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-const FLOW: Array<{ status: OrderStatus; label: string }> = [
-  { status: 'created', label: 'Order placed' },
-  { status: 'paid', label: 'Paid' },
-  { status: 'packed', label: 'Packed' },
-  { status: 'shipped', label: 'Shipped' },
-  { status: 'delivered', label: 'Delivered' },
-];
-
-const BRANCH: Partial<Record<OrderStatus, string>> = {
-  cancelled: 'Cancelled',
-  refund_requested: 'Refund requested',
-  partially_refunded: 'Partly refunded',
-  refunded: 'Refunded',
-};
-
-const labelOf = (status: OrderStatus) => BRANCH[status] ?? FLOW.find(s => s.status === status)?.label ?? status;
+const LABEL: Record<OrderStatus, string> = { ...ORDER_STATUS_LABELS, created: 'Order placed', partially_refunded: 'Partly refunded' };
+const FLOW: OrderStatus[] = ['created', 'paid', 'packed', 'shipped', 'delivered'];
+const BRANCH: OrderStatus[] = ['cancelled', 'refund_requested', 'partially_refunded', 'refunded'];
 
 /** Who moved the order, in words a customer would use. */
 function actor(by: string) {
@@ -42,28 +29,27 @@ export function OrderTimeline({ order }: { order: Order }) {
   const lastAt = (status: OrderStatus, events: StatusEvent[]) => [...events].reverse().find(e => e.to === status)?.at;
   const reached = new Set<string>(order.statusHistory.map(e => e.to));
   reached.add(order.status);
-  const lastFlowIdx = Math.max(...FLOW.map((s, i) => (reached.has(s.status) ? i : -1)));
-  const inFlow = FLOW.some(s => s.status === order.status);
+  const lastFlowIdx = Math.max(...FLOW.map((s, i) => (reached.has(s) ? i : -1)));
+  const inFlow = FLOW.includes(order.status);
 
   const steps: Step[] = FLOW.filter((_, i) => inFlow || i <= lastFlowIdx).map((s, i) => ({
-    key: s.status,
-    label: s.label,
-    at: lastAt(s.status, order.statusHistory) ?? (s.status === 'created' ? order.createdAt : undefined),
-    state: i > lastFlowIdx ? 'pending' : order.status === s.status ? 'current' : 'done',
+    key: s,
+    label: LABEL[s],
+    at: lastAt(s, order.statusHistory) ?? (s === 'created' ? order.createdAt : undefined),
+    state: i > lastFlowIdx ? 'pending' : order.status === s ? 'current' : 'done',
   }));
   order.statusHistory.forEach((e, i) => {
-    const label = BRANCH[e.to];
-    if (!label) return;
+    if (!BRANCH.includes(e.to)) return;
     const isLast = i === order.statusHistory.length - 1;
     steps.push({
       key: `${e.to}-${i}`,
-      label,
+      label: LABEL[e.to],
       at: e.at,
       state: e.to === 'cancelled' || e.to === 'refunded' ? 'stopped' : isLast ? 'current' : 'done',
     });
   });
 
-  const openRefund = order.refunds?.find(r => r.status === 'requested' || r.status === 'processing' || r.status === 'pending');
+  const openRefund = order.refunds?.find(r => OPEN_REFUND_STATES.includes(r.status));
   const history = [...order.statusHistory].reverse();
 
   return (
@@ -137,7 +123,7 @@ export function OrderTimeline({ order }: { order: Order }) {
         <ol className="mt-4 space-y-3 text-[15px]">
           {history.map((e, i) => (
             <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
-              <span>{labelOf(e.to)}</span>
+              <span>{LABEL[e.to]}</span>
               <span className="text-right text-muted-foreground">{fmtDateTime(e.at)}</span>
               <span className="col-span-2 text-sm text-muted-foreground">
                 {actor(e.by)}

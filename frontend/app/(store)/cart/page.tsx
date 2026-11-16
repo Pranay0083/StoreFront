@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { BagLine } from '@/components/checkout/bag-line';
-import { PriceBreakdown, lineKey } from '@/components/price-breakdown';
+import { PriceBreakdown } from '@/components/price-breakdown';
 import { useCart } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { usePriceQuote } from '@/lib/use-price-quote';
+import { lineKey } from '@storefront/contracts';
 
 const NO_CODES: string[] = [];
 

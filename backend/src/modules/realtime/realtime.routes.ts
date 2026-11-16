@@ -1,4 +1,4 @@
-import type { OrderStatus, Permission } from '@storefront/contracts';
+import { REALTIME_STREAMS, type OrderStatus, type Permission, type RealtimeStream } from '@storefront/contracts';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { ForbiddenError } from '../../core/errors';
@@ -9,10 +9,7 @@ import { validate } from '../../core/http/validate';
 import type { AuthGuards } from '../auth/auth.guards';
 import type { RealtimeHub } from './realtime.hub';
 
-export const STREAMS = ['orders', 'admin-orders', 'stock'] as const;
-export type StreamName = (typeof STREAMS)[number];
-
-const STREAM_PERMISSIONS: Record<StreamName, Permission | null> = {
+const STREAM_PERMISSIONS: Record<RealtimeStream, Permission | null> = {
   orders: null,
   'admin-orders': 'orders:read',
   stock: 'catalog:write',
@@ -27,7 +24,7 @@ const StreamQuerySchema = z.object({
     .string()
     .default('orders')
     .transform(v => [...new Set(v.split(',').map(s => s.trim()))])
-    .pipe(z.array(z.enum(STREAMS)).min(1)),
+    .pipe(z.array(z.enum(REALTIME_STREAMS)).min(1)),
   lastEventId: z.string().max(40).optional(),
 });
 type StreamQuery = z.infer<typeof StreamQuerySchema>;

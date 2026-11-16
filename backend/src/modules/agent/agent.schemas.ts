@@ -24,8 +24,6 @@ export type ChatBody = z.infer<typeof ChatSchema>;
 
 export const HistoryQuerySchema = z.object({ sessionId: z.string().optional().default('') });
 
-export const ActionParamsSchema = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, 'Must be a valid id') });
-
 export const UsageQuerySchema = z.object({
   days: z.coerce
     .number()

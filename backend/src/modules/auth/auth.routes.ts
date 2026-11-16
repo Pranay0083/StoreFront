@@ -3,7 +3,7 @@ import { handler } from '../../core/http/handler';
 import { validate } from '../../core/http/validate';
 import type { AuthController } from './auth.controller';
 import type { AuthGuards } from './auth.guards';
-import { LoginSchema, RegisterSchema, SessionIdParamsSchema } from './auth.schemas';
+import { IdParamsSchema, LoginSchema, RegisterSchema } from './auth.schemas';
 
 export function authRoutes(controller: AuthController, guards: AuthGuards): Router {
   const router = Router();
@@ -16,6 +16,6 @@ export function authRoutes(controller: AuthController, guards: AuthGuards): Rout
   router.get('/session', guards.optionalAuth, handler(controller.session));
   router.post('/refresh', handler(controller.refresh));
   router.get('/sessions', guards.requireAuth, handler(controller.sessions));
-  router.delete('/sessions/:id', guards.requireAuth, validate({ params: SessionIdParamsSchema }), handler(controller.revokeSession));
+  router.delete('/sessions/:id', guards.requireAuth, validate({ params: IdParamsSchema }), handler(controller.revokeSession));
   return router;
 }

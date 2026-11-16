@@ -1,4 +1,6 @@
 import {
+  ERROR_CODES,
+  lineKey,
   percentOf,
   type AppliedPromotion,
   type BundleOffer,
@@ -58,25 +60,25 @@ export interface PriceOverrides {
 
 export class QuoteExpiredError extends AppError {
   constructor() {
-    super(410, 'This price quote has expired. Please review your cart again.', undefined, 'QUOTE_EXPIRED');
+    super(410, 'This price quote has expired. Please review your cart again.', undefined, ERROR_CODES.QUOTE_EXPIRED);
   }
 }
 
 export class PriceChangedError extends AppError {
   constructor() {
-    super(409, 'Prices or offers changed since you were quoted. Please review your cart.', undefined, 'PRICE_CHANGED');
+    super(409, 'Prices or offers changed since you were quoted. Please review your cart.', undefined, ERROR_CODES.PRICE_CHANGED);
   }
 }
 
 export class QuoteMismatchError extends AppError {
   constructor() {
-    super(409, 'Your cart changed since this price was quoted', undefined, 'QUOTE_CART_MISMATCH');
+    super(409, 'Your cart changed since this price was quoted', undefined, ERROR_CODES.QUOTE_CART_MISMATCH);
   }
 }
 
 export class PromotionExhaustedError extends AppError {
   constructor(name: string) {
-    super(409, `"${name}" has just been fully redeemed. Please review your cart.`, undefined, 'PROMOTION_EXHAUSTED');
+    super(409, `"${name}" has just been fully redeemed. Please review your cart.`, undefined, ERROR_CODES.PROMOTION_EXHAUSTED);
   }
 }
 
@@ -104,7 +106,7 @@ const sha256 = (value: unknown) =>
 function normalizeItems(items: readonly PricingItem[]): PricingItem[] {
   const merged = new Map<string, PricingItem>();
   for (const item of items) {
-    const key = `${item.productId}::${item.size}`;
+    const key = lineKey(item);
     const prev = merged.get(key);
     merged.set(key, { ...item, qty: (prev?.qty ?? 0) + item.qty });
   }

@@ -38,7 +38,7 @@ import { api, fmtINR } from '@/lib/api';
 import { useLiveEvents } from '@/lib/live';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
-import type { Order } from '@storefront/contracts';
+import { capitalise, type Order } from '@storefront/contracts';
 
 interface Stats {
   revenue: number;
@@ -133,7 +133,7 @@ export default function AdminOverview() {
     if (lowStock.data) parts.push(soldOut ? `${plural(soldOut, 'size')} sold out` : 'no size is sold out');
     if (!parts.length) return null;
     const line = parts.join('; ');
-    return `${line.charAt(0).toUpperCase()}${line.slice(1)}.`;
+    return `${capitalise(line)}.`;
   })();
 
   const kpis = [

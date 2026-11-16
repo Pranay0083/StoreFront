@@ -10,11 +10,11 @@ import { ProductGridSkeleton } from '@/components/skeletons';
 import { serverApi } from '@/lib/server-api';
 import { absoluteUrl } from '@/lib/site';
 import { cn } from '@/lib/utils';
-import { offerBadges, type FacetCount } from '@storefront/contracts';
+import { formatINR, FREE_SHIPPING_THRESHOLD, offerBadges, SIZE_RANGES, type FacetCount } from '@storefront/contracts';
 
 const APPAREL_ORDER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
 /** Plain listings carry no facets (only search does), so offer the size guide's full run. */
-const STANDARD_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11', 'One Size'];
+const STANDARD_SIZES = [...SIZE_RANGES.apparel, ...SIZE_RANGES.footwear, 'One Size'];
 
 /** Apparel smallest to largest, then shoe sizes by number, then anything else (One Size) last. */
 function sizeRank(size: string): number {
@@ -66,7 +66,7 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
   const filtered = Boolean(f.q || f.size || f.minPrice || f.maxPrice || (f.sort && f.sort !== 'newest'));
   return {
     title: `${title} — STOREFRONT`,
-    description: `Shop ${f.category || 'the full collection'} at STOREFRONT. Free shipping over ₹2,999.`,
+    description: `Shop ${f.category || 'the full collection'} at STOREFRONT. Free shipping over ${formatINR(FREE_SHIPPING_THRESHOLD)}.`,
     alternates: { canonical },
     robots: filtered ? { index: false, follow: true } : undefined,
     openGraph: { url: canonical, title: `${title} — STOREFRONT` },

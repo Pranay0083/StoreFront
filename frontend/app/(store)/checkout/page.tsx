@@ -11,8 +11,8 @@ import { useAuth, useCart } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, ApiError, errorMessage, fmtINR } from '@/lib/api';
-import { REQUOTE_CODES, usePriceQuote } from '@/lib/use-price-quote';
-import { POLICY_HIGHLIGHTS, policyPath, type Order } from '@storefront/contracts';
+import { usePriceQuote } from '@/lib/use-price-quote';
+import { AddressSchema, POLICY_HIGHLIGHTS, policyPath, REQUOTE_ERROR_CODES, type Address, type Order } from '@storefront/contracts';
 import { PolicyHighlights } from '../policies/_components/policy-highlights';
 
 interface RazorpaySuccess {
@@ -41,7 +41,6 @@ declare global {
   }
 }
 
-type Address = { name: string; line1: string; city: string; state: string; pincode: string; phone: string };
 type AddressKey = keyof Address;
 
 /** The delivery fields, with the keyboard and autofill each one wants on a phone. */
@@ -87,16 +86,15 @@ const FIELDS: Array<{
   },
 ];
 
-/** The same rules the API's address schema applies, said the way a person would. */
+/** The API's own address rules: the first problem with each field. */
 function validate(a: Address): Partial<Record<AddressKey, string>> {
   const errors: Partial<Record<AddressKey, string>> = {};
-  if (a.name.trim().length < 2) errors.name = 'Enter the name of the person receiving the parcel.';
-  if (a.line1.trim().length < 4) errors.line1 = 'Enter the house number and street.';
-  if (a.city.trim().length < 2) errors.city = 'Enter the city.';
-  if (a.state.trim().length < 2) errors.state = 'Enter the state.';
-  if (!/^\d{6}$/.test(a.pincode)) errors.pincode = a.pincode ? 'A pincode has exactly 6 digits.' : 'Enter the pincode.';
-  if (!/^\d{10}$/.test(a.phone))
-    errors.phone = a.phone ? 'A mobile number has exactly 10 digits.' : 'Enter a mobile number for the courier.';
+  const result = AddressSchema.safeParse(a);
+  if (result.success) return errors;
+  for (const issue of result.error.issues) {
+    const key = issue.path[0] as AddressKey;
+    errors[key] ??= issue.message;
+  }
   return errors;
 }
 
@@ -220,7 +218,7 @@ export default function CheckoutPage() {
       });
       await payWithRazorpay(order);
     } catch (e) {
-      if (e instanceof ApiError && e.code && REQUOTE_CODES.has(e.code)) {
+      if (e instanceof ApiError && e.code && (REQUOTE_ERROR_CODES as readonly string[]).includes(e.code)) {
         const fresh = await refresh();
         toast.warning(fresh ? `${e.message} Your new total is ${fmtINR(fresh.breakdown.total)}.` : e.message);
       } else {

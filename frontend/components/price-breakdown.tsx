@@ -2,13 +2,15 @@
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import type {
-  AppliedPromotion,
-  PriceBreakdown as Breakdown,
-  PricedLine,
-  PricingStageName,
-  PricingSuggestion,
-  Product,
+import {
+  lineKey,
+  NEAR_MISS_EXPERIMENT_KEY,
+  type AppliedPromotion,
+  type PriceBreakdown as Breakdown,
+  type PricedLine,
+  type PricingStageName,
+  type PricingSuggestion,
+  type Product,
 } from '@storefront/contracts';
 import { useCart } from '@/components/providers';
 import { Button } from '@/components/ui/button';
@@ -23,11 +25,6 @@ import { cn } from '@/lib/utils';
  * one sans face, in proportional figures on a single right edge, the offers it chose grouped and named,
  * the total as the largest figure, and the money saved struck once with the brass highlighter.
  */
-
-/** A/B test: do near-miss "add one more" nudges lift paid conversion? Variants: shown (control) / hidden. */
-export const NEAR_MISS_EXPERIMENT = 'checkout-near-miss';
-
-export const lineKey = (l: { productId: string; size: string }) => `${l.productId}::${l.size}`;
 
 /** Discount stages in the order the engine applies them, as the receipt names them. */
 const STAGES: Array<{ stage: PricingStageName; label: string; amount: (b: Breakdown) => number }> = [
@@ -302,7 +299,7 @@ export function AppliedOffers({ breakdown }: { breakdown: Breakdown }) {
 function NearMisses({ suggestions: all }: { suggestions: PricingSuggestion[] }) {
   const { addItem } = useCart();
   const [adding, setAdding] = useState<string | null>(null);
-  const { variant, expose } = useExperiment(NEAR_MISS_EXPERIMENT);
+  const { variant, expose } = useExperiment(NEAR_MISS_EXPERIMENT_KEY);
   useEffect(() => expose(), [expose]);
   const suggestions = variant === 'hidden' ? [] : all;
 

@@ -14,14 +14,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { isStaff } from '@storefront/contracts';
+import { isStaff, PRODUCT_CATEGORIES } from '@storefront/contracts';
 
 /** The bar keeps to five links: the four departments (which together are the whole catalogue) and the offers. */
 const NAV = [
-  { label: 'Men', href: '/products?category=Men', testId: 'nav-link-men' },
-  { label: 'Women', href: '/products?category=Women', testId: 'nav-link-women' },
-  { label: 'Footwear', href: '/products?category=Footwear', testId: 'nav-link-footwear' },
-  { label: 'Accessories', href: '/products?category=Accessories', testId: 'nav-link-accessories' },
+  ...PRODUCT_CATEGORIES.map(c => ({ label: c, href: `/products?category=${c}`, testId: `nav-link-${c.toLowerCase()}` })),
   { label: 'Offers', href: '/offers', testId: 'nav-link-offers' },
 ];
 /** The phone menu has room for the whole catalogue as its first line. */

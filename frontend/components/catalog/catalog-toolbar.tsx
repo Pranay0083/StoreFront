@@ -4,6 +4,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useTransition } from 'react';
 import { SearchBox } from '@/components/catalog/search-box';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import type { ProductSort } from '@storefront/contracts';
+
+const SORT_LABEL: Record<ProductSort, string> = {
+  newest: 'Newest',
+  'price-asc': 'Price: Low to high',
+  'price-desc': 'Price: High to low',
+  rating: 'Top rated',
+};
 
 export function CatalogToolbar() {
   const router = useRouter();
@@ -27,10 +35,11 @@ export function CatalogToolbar() {
           <SelectValue placeholder="Sort" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="newest">Newest</SelectItem>
-          <SelectItem value="price-asc">Price: Low to high</SelectItem>
-          <SelectItem value="price-desc">Price: High to low</SelectItem>
-          <SelectItem value="rating">Top rated</SelectItem>
+          {Object.entries(SORT_LABEL).map(([value, label]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
     </div>

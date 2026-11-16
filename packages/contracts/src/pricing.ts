@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_CART_LINES, MAX_LINE_QTY } from './cart';
 import { PaiseSchema, type Paise } from './money';
 
 const percent = z.number().int('Percent must be a whole number').min(1, 'Percent must be at least 1').max(100, 'Percent cannot exceed 100');
@@ -20,8 +21,30 @@ export type ProductSelector = z.infer<typeof ProductSelectorSchema>;
 export const CUSTOMER_SEGMENTS = ['guest', 'signedIn', 'firstOrder', 'returning'] as const;
 export type CustomerSegment = (typeof CUSTOMER_SEGMENTS)[number];
 
+/** Each segment as it reads inside a sentence ("only available for …"). */
+export const CUSTOMER_SEGMENT_LABELS: Record<CustomerSegment, string> = {
+  guest: 'guest checkout',
+  signedIn: 'signed-in customers',
+  firstOrder: "a customer's first order",
+  returning: 'returning customers',
+};
+
 export const PAYMENT_METHODS = ['upi', 'card', 'netbanking', 'wallet', 'demo'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/** Each method as it reads inside a sentence ("pay by …"). */
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  upi: 'UPI',
+  card: 'card',
+  netbanking: 'netbanking',
+  wallet: 'wallet',
+  demo: 'demo pay',
+};
+
+export const MAX_PROMO_CODES = 3;
+/** Most units a `cartContains` condition can ask for. */
+export const MAX_CONDITION_QTY = 50;
+export const HOURS_PER_DAY = 24;
 
 export type ConditionSpec =
   | { type: 'all'; conditions: ConditionSpec[] }
@@ -38,7 +61,9 @@ export const ConditionSpecSchema: z.ZodType<ConditionSpec> = z.lazy(() =>
     z.object({ type: z.literal('all'), conditions: z.array(ConditionSpecSchema).min(1).max(10) }).strict(),
     z.object({ type: z.literal('any'), conditions: z.array(ConditionSpecSchema).min(1).max(10) }).strict(),
     z.object({ type: z.literal('not'), condition: ConditionSpecSchema }).strict(),
-    z.object({ type: z.literal('cartContains'), selector: ProductSelectorSchema, minQty: z.number().int().min(1).max(50) }).strict(),
+    z
+      .object({ type: z.literal('cartContains'), selector: ProductSelectorSchema, minQty: z.number().int().min(1).max(MAX_CONDITION_QTY) })
+      .strict(),
     z.object({ type: z.literal('minSubtotal'), amount: positivePaise }).strict(),
     z.object({ type: z.literal('customerSegment'), segment: z.enum(CUSTOMER_SEGMENTS) }).strict(),
     z
@@ -187,15 +212,15 @@ export const PricingItemSchema = z
   .object({
     productId: z.string({ required_error: 'Product ID is required' }).min(1),
     size: z.string({ required_error: 'Size is required' }).min(1),
-    qty: z.number({ required_error: 'Quantity is required' }).int().min(1).max(20),
+    qty: z.number({ required_error: 'Quantity is required' }).int().min(1).max(MAX_LINE_QTY),
   })
   .strict();
 export type PricingItem = z.infer<typeof PricingItemSchema>;
 
 export const PricingQuoteRequestSchema = z
   .object({
-    items: z.array(PricingItemSchema).min(1, 'Cart is empty').max(50),
-    codes: z.array(z.string().trim().toUpperCase().min(1).max(30)).max(3).default([]),
+    items: z.array(PricingItemSchema).min(1, 'Cart is empty').max(MAX_CART_LINES),
+    codes: z.array(z.string().trim().toUpperCase().min(1).max(30)).max(MAX_PROMO_CODES).default([]),
     paymentMethod: z.enum(PAYMENT_METHODS).optional(),
   })
   .strict();

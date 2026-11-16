@@ -1,15 +1,14 @@
+import { NEAR_MISS_EXPERIMENT_KEY } from '@storefront/contracts';
 import type { mongo } from 'mongoose';
-
-export const NEAR_MISS_EXPERIMENT = 'checkout-near-miss';
 
 /** The demo experiment the cart/checkout pages read: are "add one more item" nudges worth showing? */
 export async function seedDemoExperiments(db: mongo.Db): Promise<void> {
   const now = new Date();
   await db.collection('experiments').updateOne(
-    { key: NEAR_MISS_EXPERIMENT },
+    { key: NEAR_MISS_EXPERIMENT_KEY },
     {
       $setOnInsert: {
-        key: NEAR_MISS_EXPERIMENT,
+        key: NEAR_MISS_EXPERIMENT_KEY,
         name: 'Near-miss offer suggestions in the bag',
         hypothesis: 'Showing "add one more item to unlock" nudges raises paid conversion without hurting revenue per visitor.',
         status: 'running',

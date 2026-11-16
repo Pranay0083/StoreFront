@@ -1,3 +1,4 @@
+import { IdParamsSchema } from '@storefront/contracts';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { handler } from '../../core/http/handler';
@@ -7,7 +8,6 @@ import type { JobQueue } from '../../core/queue/job-queue';
 import type { AuthGuards } from '../auth/auth.guards';
 import { REBUILD_RECOMMENDATIONS_JOB, type RecommendationsService } from './recommendations.service';
 
-export const ProductIdParamsSchema = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, 'Must be a valid id') });
 export const RecommendationsQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(12).catch(4).default(4) });
 
 export class RecommendationsController {
@@ -32,7 +32,7 @@ export function recommendationsRoutes(controller: RecommendationsController): Ro
   const router = Router();
   router.get(
     '/:id/recommendations',
-    validate({ params: ProductIdParamsSchema, query: RecommendationsQuerySchema }),
+    validate({ params: IdParamsSchema, query: RecommendationsQuerySchema }),
     handler(controller.forProduct),
   );
   return router;

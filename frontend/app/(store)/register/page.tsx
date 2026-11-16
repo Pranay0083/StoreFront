@@ -9,8 +9,7 @@ import { useAuth } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
-
-const MIN_PASSWORD = 6;
+import { MIN_PASSWORD_LENGTH } from '@storefront/contracts';
 
 function RegisterContent() {
   const { user, register } = useAuth();
@@ -33,8 +32,8 @@ function RegisterContent() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (password.length < MIN_PASSWORD) {
-      setPasswordError(`Use at least ${MIN_PASSWORD} characters.`);
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setPasswordError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
       document.getElementById('password')?.focus();
       return;
     }
@@ -91,7 +90,7 @@ function RegisterContent() {
               />
             )}
           </Field>
-          <Field id="password" label="Password" hint={`At least ${MIN_PASSWORD} characters`} error={passwordError ?? undefined}>
+          <Field id="password" label="Password" hint={`At least ${MIN_PASSWORD_LENGTH} characters`} error={passwordError ?? undefined}>
             {control => (
               <Input
                 {...control}
@@ -101,9 +100,9 @@ function RegisterContent() {
                 value={password}
                 onChange={e => {
                   setPassword(e.target.value);
-                  if (passwordError && e.target.value.length >= MIN_PASSWORD) setPasswordError(null);
+                  if (passwordError && e.target.value.length >= MIN_PASSWORD_LENGTH) setPasswordError(null);
                 }}
-                minLength={MIN_PASSWORD}
+                minLength={MIN_PASSWORD_LENGTH}
                 required
                 className={INVALID}
               />

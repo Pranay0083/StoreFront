@@ -1,4 +1,4 @@
-import { formatINR, type Paise } from '@storefront/contracts';
+import { formatINR, REFUND_WINDOW_DAYS, type Paise } from '@storefront/contracts';
 
 export interface LineSummary {
   title: string;
@@ -92,12 +92,16 @@ export const TEMPLATES: Renderers = {
       `Hi ${firstName(d.name)},`,
       '',
       `Order ${d.orderNumber} was delivered. We hope you love it.`,
-      `Returns are open for 7 days: ${d.orderUrl}`,
+      `Returns are open for ${REFUND_WINDOW_DAYS} days: ${d.orderUrl}`,
     ].join('\n'),
-    html: layout(`Delivered: order ${d.orderNumber}`, ['We hope you love it. Returns are open for 7 days from delivery.'], {
-      label: 'Review your order',
-      url: d.orderUrl,
-    }),
+    html: layout(
+      `Delivered: order ${d.orderNumber}`,
+      [`We hope you love it. Returns are open for ${REFUND_WINDOW_DAYS} days from delivery.`],
+      {
+        label: 'Review your order',
+        url: d.orderUrl,
+      },
+    ),
     short: `STOREFRONT: order ${d.orderNumber} was delivered.`,
   }),
   refundCompleted: d => ({

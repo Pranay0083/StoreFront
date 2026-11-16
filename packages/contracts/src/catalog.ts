@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { PaiseSchema, type Paise } from './money';
 
+/** The store's departments; together they are the whole catalogue. */
+export const PRODUCT_CATEGORIES = ['Men', 'Women', 'Footwear', 'Accessories'] as const;
+export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
+
 export const PRODUCT_SORTS = ['price-asc', 'price-desc', 'newest', 'rating'] as const;
 export type ProductSort = (typeof PRODUCT_SORTS)[number];
 

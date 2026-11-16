@@ -1865,7 +1865,7 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "pattern": "^[a-f\\d]{24}$"
             },
             "required": true,
             "name": "productId",
@@ -2469,10 +2469,12 @@
                       },
                       "pincode": {
                         "type": "string",
+                        "minLength": 1,
                         "pattern": "^\\d{6}$"
                       },
                       "phone": {
                         "type": "string",
+                        "minLength": 1,
                         "pattern": "^\\d{10}$"
                       }
                     },
@@ -2672,7 +2674,7 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "pattern": "^[a-f\\d]{24}$"
             },
             "required": true,
             "name": "id",
@@ -2771,7 +2773,7 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "pattern": "^[a-f\\d]{24}$"
             },
             "required": true,
             "name": "id",
@@ -2870,7 +2872,7 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "pattern": "^[a-f\\d]{24}$"
             },
             "required": true,
             "name": "id",

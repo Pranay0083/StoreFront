@@ -4,9 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CartLine, PriceQuote } from '@storefront/contracts';
 import { api, ApiError } from '@/lib/api';
 
-/** Errors from checkout that mean "the quote is stale, fetch a new one and show it". */
-export const REQUOTE_CODES = new Set(['PRICE_CHANGED', 'QUOTE_EXPIRED', 'QUOTE_CART_MISMATCH', 'PROMOTION_EXHAUSTED']);
-
 const DEBOUNCE_MS = 300;
 
 interface State {

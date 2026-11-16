@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { FREE_SHIPPING_THRESHOLD, type CartItem } from '@storefront/contracts';
+import { FREE_SHIPPING_THRESHOLD, lineKey, type CartItem } from '@storefront/contracts';
 import { BagLine } from '@/components/checkout/bag-line';
-import { PriceBreakdown, lineKey } from '@/components/price-breakdown';
+import { PriceBreakdown } from '@/components/price-breakdown';
 import { useCart } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';

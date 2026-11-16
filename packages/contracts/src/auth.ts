@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { Permission, Role } from './rbac';
 
+export const MIN_PASSWORD_LENGTH = 6;
+
 export const RegisterSchema = z
   .object({
     name: z
@@ -10,7 +12,7 @@ export const RegisterSchema = z
     email: z.string({ required_error: 'Email is required' }).email('Please provide a valid email address'),
     password: z
       .string({ required_error: 'Password is required' })
-      .min(6, 'Password must be at least 6 characters')
+      .min(MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`)
       .max(100, 'Password cannot exceed 100 characters'),
   })
   .strict();

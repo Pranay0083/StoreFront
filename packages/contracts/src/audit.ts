@@ -1,7 +1,6 @@
 import { z } from 'zod';
+import { ObjectIdSchema } from './ids';
 import { ROLES, type Role } from './rbac';
-
-const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
 
 export interface AuditLogEntry {
   id: string;
@@ -25,9 +24,9 @@ export interface AuditLogPage {
 }
 
 export const AuditLogQuerySchema = z.object({
-  actorId: objectId.optional().catch(undefined),
+  actorId: ObjectIdSchema.optional().catch(undefined),
   target: z.string().max(64).optional().catch(undefined),
-  before: objectId.optional().catch(undefined),
+  before: ObjectIdSchema.optional().catch(undefined),
   limit: z.coerce
     .number()
     .int()

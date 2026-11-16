@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { refreshExperiments } from '@/lib/experiments';
 import { ApiError, api, loadSession } from '@/lib/api';
 import { makeQueryClient, queryKeys } from '@/lib/query';
-import { MAX_LINE_QTY, toCartLine, type CartItem, type CartLine, type CartResponse, type User } from '@storefront/contracts';
+import { lineKey, MAX_LINE_QTY, toCartLine, type CartItem, type CartLine, type CartResponse, type User } from '@storefront/contracts';
 
 interface AuthCtx {
   user: User | null | false;
@@ -38,14 +38,13 @@ export const useCart = () => useContext(CartContext);
 const CART_STORAGE_KEY = 'sf_cart_v2';
 const SYNC_DEBOUNCE_MS = 500;
 
-const keyOf = (i: { productId: string; size: string }) => `${i.productId}::${i.size}`;
 const linesOf = (items: CartItem[]): CartLine[] => items.map(toCartLine);
 const signature = (items: CartItem[]) => JSON.stringify(linesOf(items));
 const maxQtyFor = (item: Pick<CartItem, 'stock'>) => Math.max(1, Math.min(MAX_LINE_QTY, item.stock ?? MAX_LINE_QTY));
 
 function mergeCarts(server: CartItem[], local: CartItem[]): CartItem[] {
-  const map = new Map(server.map(i => [keyOf(i), i]));
-  for (const l of local) map.set(keyOf(l), { ...l, ...map.get(keyOf(l)), qty: l.qty });
+  const map = new Map(server.map(i => [lineKey(i), i]));
+  for (const l of local) map.set(lineKey(l), { ...l, ...map.get(lineKey(l)), qty: l.qty });
   return Array.from(map.values());
 }
 
@@ -165,7 +164,7 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
 
   const addItem = useCallback((item: CartItem) => {
     setItems(prev => {
-      const idx = prev.findIndex(i => keyOf(i) === keyOf(item));
+      const idx = prev.findIndex(i => lineKey(i) === lineKey(item));
       if (idx >= 0) {
         const next = [...prev];
         next[idx] = { ...next[idx], qty: Math.min(maxQtyFor(item), next[idx].qty + item.qty) };
@@ -177,14 +176,14 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateQty = useCallback((productId: string, size: string, qty: number) => {
-    const key = `${productId}::${size}`;
+    const key = lineKey({ productId, size });
     setItems(prev =>
-      qty < 1 ? prev.filter(i => keyOf(i) !== key) : prev.map(i => (keyOf(i) === key ? { ...i, qty: Math.min(maxQtyFor(i), qty) } : i)),
+      qty < 1 ? prev.filter(i => lineKey(i) !== key) : prev.map(i => (lineKey(i) === key ? { ...i, qty: Math.min(maxQtyFor(i), qty) } : i)),
     );
   }, []);
 
   const removeItem = useCallback((productId: string, size: string) => {
-    setItems(prev => prev.filter(i => keyOf(i) !== `${productId}::${size}`));
+    setItems(prev => prev.filter(i => lineKey(i) !== lineKey({ productId, size })));
   }, []);
 
   const clear = useCallback(() => setItems([]), []);

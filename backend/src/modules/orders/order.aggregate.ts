@@ -1,4 +1,7 @@
 import {
+  isWithinRefundWindow,
+  lineKey,
+  OPEN_REFUND_STATES,
   PARTIAL_REFUND_STATUSES,
   REFUND_WINDOW_DAYS,
   refundableAmount,
@@ -15,8 +18,6 @@ import { Types } from 'mongoose';
 import { BadRequestError, ConflictError } from '../../core/errors';
 import { domainEvent, type DomainEvent, type StockLine } from '../../core/events/domain-events';
 import { OrderStateMachine } from './order-state-machine';
-
-const DAY_MS = 86_400_000;
 
 export interface OrderLine {
   productId: string;
@@ -117,9 +118,6 @@ export interface RefundRequestDetails {
   /** Units to refund; omitted means everything not yet refunded. */
   lines?: ReadonlyArray<{ productId: string; size: string; qty: number }>;
 }
-
-const OPEN_REFUND_STATES: readonly RefundState[] = ['requested', 'processing', 'pending'];
-const lineKey = (l: { productId: string; size: string }) => `${l.productId}::${l.size}`;
 
 /**
  * Order aggregate root. Every status change goes through a method that enforces the lifecycle
@@ -271,7 +269,7 @@ export class Order {
     if (PARTIAL_REFUND_STATUSES.includes(this.status)) {
       const windowDays = request.windowDays ?? REFUND_WINDOW_DAYS;
       const deliveredAt = this.props.deliveredAt ?? this.lastTransitionTo('delivered') ?? now;
-      if (now.getTime() - deliveredAt.getTime() > windowDays * DAY_MS) {
+      if (!isWithinRefundWindow(deliveredAt, now, windowDays)) {
         throw new ConflictError(`The ${windowDays}-day refund window for this order has closed`);
       }
     }

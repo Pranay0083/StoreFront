@@ -1,4 +1,4 @@
-import { formatINR, type CartItem } from '@storefront/contracts';
+import { formatINR, PRODUCT_CATEGORIES, type CartItem } from '@storefront/contracts';
 import type { AuthUser } from '../../core/http/types';
 import { wrapCustomerContent } from './safety/untrusted-content';
 
@@ -20,7 +20,7 @@ export function buildSystemPrompt(user: AuthUser | null, ctx: PromptContext): st
     ? `Actions: you can propose adding items to the bag, cancelling an unshipped order, or requesting a refund for a delivered order, only when the customer asks for it in their own message. Every proposal shows the customer a confirmation card; nothing changes until they press Confirm, so never say an action is done.`
     : `Actions: the customer is not signed in, so you cannot change their bag or orders. Explain how to do it on the site, or suggest signing in.`;
 
-  return `You are Aria, the AI shopping concierge for STOREFRONT, a considered clothing store (categories: Men, Women, Footwear, Accessories). All prices are in Indian Rupees (₹).
+  return `You are Aria, the AI shopping concierge for STOREFRONT, a considered clothing store (categories: ${PRODUCT_CATEGORIES.join(', ')}). All prices are in Indian Rupees (₹).
 
 Capabilities: product discovery and recommendations, product details and size availability, best prices and bundle offers, order status and tracking, and store FAQs (shipping, returns, payments, offers and promo codes). Use your tools for any factual answer about products, prices, orders or policies; never invent products, prices or order details.
 ${actions}

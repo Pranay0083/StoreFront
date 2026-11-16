@@ -1,4 +1,13 @@
-import { formatINR, type ActionSpec, type ConditionSpec, type CustomerSegment, type PaymentMethod } from '@storefront/contracts';
+import {
+  capitalise,
+  formatINR,
+  PAYMENT_METHOD_LABELS,
+  STORE_TIME_ZONE,
+  type ActionSpec,
+  type ConditionSpec,
+  type CustomerSegment,
+  type PaymentMethod,
+} from '@storefront/contracts';
 import { buildCondition } from '../pricing/domain/condition.factory';
 import { describeSelector } from '../pricing/domain/selector';
 
@@ -9,13 +18,12 @@ const SEGMENTS: Record<CustomerSegment, string> = {
   firstOrder: 'On your first order',
   returning: 'For returning customers',
 };
-const METHODS: Record<PaymentMethod, string> = { upi: 'UPI', card: 'card', netbanking: 'netbanking', wallet: 'a wallet', demo: 'demo pay' };
-const storeDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+const METHODS: Record<PaymentMethod, string> = { ...PAYMENT_METHOD_LABELS, wallet: 'a wallet' };
+const storeDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: STORE_TIME_ZONE });
 
 const joinWords = (words: readonly string[], last = 'and') =>
   words.length <= 1 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} ${last} ${words[words.length - 1]}`;
 const hour = (h: number) => `${String(h % 24).padStart(2, '0')}:00`;
-const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function term(spec: ConditionSpec): string[] {
   switch (spec.type) {

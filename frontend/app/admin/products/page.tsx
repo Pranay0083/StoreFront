@@ -37,13 +37,12 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { paiseToRupees, rupeesToPaise } from '@storefront/contracts';
+import { paiseToRupees, PRODUCT_CATEGORIES, rupeesToPaise, type ProductCategory } from '@storefront/contracts';
 import { api, errorMessage } from '@/lib/api';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import type { Product } from '@storefront/contracts';
 
-const CATEGORIES = ['Men', 'Women', 'Footwear', 'Accessories'];
 const LOW = 5;
 
 interface FormState {
@@ -72,7 +71,7 @@ type ProductPayload = Pick<Product, 'title' | 'category' | 'price' | 'descriptio
   compareAtPrice?: number;
 };
 
-type View = 'all' | 'low' | (typeof CATEGORIES)[number];
+type View = 'all' | 'low' | ProductCategory;
 
 /** A piece's stock state: the one status mark its row carries. */
 function stockState(p: Product) {
@@ -234,7 +233,7 @@ export default function AdminProductsPage() {
         options={[
           { value: 'all', label: 'All', count: products?.length ?? null },
           { value: 'low', label: 'Needs stock', count: totals?.needs ?? null },
-          ...CATEGORIES.map(c => ({ value: c, label: c, count: products ? products.filter(p => p.category === c).length : null })),
+          ...PRODUCT_CATEGORIES.map(c => ({ value: c, label: c, count: products ? products.filter(p => p.category === c).length : null })),
         ]}
       />
 
@@ -375,7 +374,7 @@ export default function AdminProductsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {CATEGORIES.map(c => (
+                    {PRODUCT_CATEGORIES.map(c => (
                       <SelectItem key={c} value={c}>
                         {c}
                       </SelectItem>

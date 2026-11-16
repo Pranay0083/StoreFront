@@ -4,7 +4,7 @@ import { Check, Copy } from 'lucide-react';
 import Image from 'next/image';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
-import type { OrderStatus } from '@storefront/contracts';
+import { STAFF_ORDER_STATUS_LABELS, type OrderStatus } from '@storefront/contracts';
 
 /*
  * The back office's kit: the achromatic ledger (tasteskill app screens) on the store's palette and face.
@@ -383,18 +383,6 @@ const money2 = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximu
 export const fmtMoney = (paise: number) => `₹${money2.format(paise / 100)}`;
 
 /** Order statuses in the words of the people who pack and ship. */
-export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
-  created: 'Awaiting payment',
-  paid: 'To pack',
-  packed: 'To ship',
-  shipped: 'Shipped',
-  delivered: 'Delivered',
-  cancelled: 'Cancelled',
-  refund_requested: 'Refund requested',
-  partially_refunded: 'Partly refunded',
-  refunded: 'Refunded',
-};
-
 // One state machine, few intensities: the data hue on the two queues the team works (to pack, to ship),
 // a notice tint while a refund is open, green once delivered, grey for everything settled or idle.
 const ORDER_TONE: Record<OrderStatus, PillTone> = {
@@ -412,7 +400,7 @@ const ORDER_TONE: Record<OrderStatus, PillTone> = {
 export function OrderStatusPill({ status, testId }: { status: OrderStatus; testId?: string }) {
   return (
     <Pill tone={ORDER_TONE[status]} data-testid={testId ?? `status-badge-${status}`}>
-      {ORDER_STATUS_LABEL[status]}
+      {STAFF_ORDER_STATUS_LABELS[status]}
     </Pill>
   );
 }

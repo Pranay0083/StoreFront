@@ -8,12 +8,11 @@ import {
   AdminUsersQuerySchema,
   AuditLogQuerySchema,
   BulkTransitionSchema,
+  IdParamsSchema,
   LowStockQuerySchema,
-  OrderIdParamsSchema,
   RefundRequestSchema,
   RevenueQuerySchema,
   UpdateUserRoleSchema,
-  UserIdParamsSchema,
 } from './admin.schemas';
 import type { StaffController } from './staff.controller';
 
@@ -36,7 +35,7 @@ export function adminRoutes(controller: AdminController, staff: StaffController,
   router.post(
     '/orders/:id/refund',
     guards.requirePermission('orders:manage'),
-    validate({ params: OrderIdParamsSchema, body: RefundRequestSchema }),
+    validate({ params: IdParamsSchema, body: RefundRequestSchema }),
     handler(controller.refundOrder),
   );
   router.get('/conversations', guards.requirePermission('chats:read'), handler(controller.conversations));
@@ -45,7 +44,7 @@ export function adminRoutes(controller: AdminController, staff: StaffController,
   router.patch(
     '/users/:id/role',
     guards.requirePermission('users:manage'),
-    validate({ params: UserIdParamsSchema, body: UpdateUserRoleSchema }),
+    validate({ params: IdParamsSchema, body: UpdateUserRoleSchema }),
     handler(staff.updateRole),
   );
   return router;

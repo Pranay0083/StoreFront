@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { revalidateTag } from 'next/cache';
 import { NextResponse, type NextRequest } from 'next/server';
+import { REVALIDATE_SECRET_HEADER } from '@storefront/contracts';
 
 const TAG = /^[a-z][a-z-]*(:[A-Za-z0-9_.-]+)?$/;
 
@@ -13,7 +14,7 @@ function authorised(provided: string | null): boolean {
 }
 
 export async function POST(req: NextRequest) {
-  if (!authorised(req.headers.get('x-revalidate-secret'))) {
+  if (!authorised(req.headers.get(REVALIDATE_SECRET_HEADER))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   const body = (await req.json().catch(() => null)) as { tags?: unknown } | null;

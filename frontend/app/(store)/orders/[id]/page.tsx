@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { CUSTOMER_CANCELLABLE_STATUSES, PARTIAL_REFUND_STATUSES, REFUND_WINDOW_DAYS, type Order } from '@storefront/contracts';
+import { CUSTOMER_CANCELLABLE_STATUSES, isWithinRefundWindow, PARTIAL_REFUND_STATUSES, type Order } from '@storefront/contracts';
 import { toast } from 'sonner';
 import { orderBreakdown } from '@/components/checkout/order-breakdown';
 import { OrderTimeline } from '@/components/order-timeline';
@@ -17,7 +17,6 @@ import { ApiError, api, errorMessage, fmtDate, fmtDateTime, fmtINR } from '@/lib
 import { useLiveEvents } from '@/lib/live';
 import { queryKeys } from '@/lib/query';
 
-const DAY_MS = 86_400_000;
 const REFUND_LABELS: Record<Order['refunds'][number]['status'], string> = {
   requested: 'Requested',
   processing: 'Sent to the payment provider',
@@ -114,9 +113,8 @@ function OrderDetailContent() {
 
   const cancellable = CUSTOMER_CANCELLABLE_STATUSES.includes(order.status);
   const paidAlready = order.status !== 'created';
-  const deliveredAt = order.deliveredAt ? new Date(order.deliveredAt).getTime() : null;
   const refundable =
-    PARTIAL_REFUND_STATUSES.includes(order.status) && deliveredAt !== null && Date.now() - deliveredAt <= REFUND_WINDOW_DAYS * DAY_MS;
+    PARTIAL_REFUND_STATUSES.includes(order.status) && !!order.deliveredAt && isWithinRefundWindow(new Date(order.deliveredAt), new Date());
   const pieces = order.items.reduce((s, i) => s + i.qty, 0);
 
   return (

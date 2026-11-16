@@ -13,22 +13,29 @@ import { Button } from '@/components/ui/button';
 import { fmtINR } from '@/lib/api';
 import { serverApi } from '@/lib/server-api';
 import { SITE_NAME, SITE_URL, absoluteUrl } from '@/lib/site';
-import { capitalise, inWords } from '@/lib/words';
-import { FREE_SHIPPING_THRESHOLD, offerBadges, type Category } from '@storefront/contracts';
+import { inWords } from '@/lib/words';
+import {
+  capitalise,
+  FREE_SHIPPING_THRESHOLD,
+  offerBadges,
+  PRODUCT_CATEGORIES,
+  type Category,
+  type ProductCategory,
+} from '@storefront/contracts';
 
 /** Editorial photographs (Unsplash), never a product's own photograph, so no picture stands for two things. */
 const HERO = 'https://images.unsplash.com/photo-1525507119028-ed4c629a60a3?w=1600&q=80&auto=format&fit=crop';
 const RAIL = 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=1200&q=80&auto=format&fit=crop';
 
-const DEPARTMENTS = [
-  { name: 'Men', note: 'Oxford and linen shirts, selvedge denim, merino and an unstructured blazer.' },
-  { name: 'Women', note: 'A silk slip, wide-leg trousers, cashmere and a double-faced wool coat.' },
-  { name: 'Footwear', note: 'Court sneakers, Chelsea boots, canvas high-tops and suede loafers.' },
-  { name: 'Accessories', note: 'A leather tote, a silk scarf, belts, a beanie, a watch and a backpack.' },
-];
+const DEPARTMENT_NOTES: Record<ProductCategory, string> = {
+  Men: 'Oxford and linen shirts, selvedge denim, merino and an unstructured blazer.',
+  Women: 'A silk slip, wide-leg trousers, cashmere and a double-faced wool coat.',
+  Footwear: 'Court sneakers, Chelsea boots, canvas high-tops and suede loafers.',
+  Accessories: 'A leather tote, a silk scarf, belts, a beanie, a watch and a backpack.',
+};
 
 /** Hooks kept from the earlier home page, now on the department rows that do the same job. */
-const ROW_TEST_IDS: Record<string, string> = { Women: 'editorial-shop-women', Accessories: 'hero-accessories-button' };
+const ROW_TEST_IDS: Partial<Record<ProductCategory, string>> = { Women: 'editorial-shop-women', Accessories: 'hero-accessories-button' };
 
 /** "Sixty pieces across four departments", from the live catalogue; the catalogue keeps growing. */
 function catalogueLine(categories: Category[]): string | null {
@@ -93,19 +100,19 @@ async function Featured() {
 function DepartmentRows({ counts }: { counts?: Map<string, number> }) {
   return (
     <ul className="mt-8">
-      {DEPARTMENTS.map(d => (
-        <li key={d.name} data-testid={ROW_TEST_IDS[d.name]}>
+      {PRODUCT_CATEGORIES.map(name => (
+        <li key={name} data-testid={ROW_TEST_IDS[name]}>
           <Link
-            href={`/products?category=${d.name}`}
-            data-testid={`category-tile-${d.name.toLowerCase()}`}
+            href={`/products?category=${name}`}
+            data-testid={`category-tile-${name.toLowerCase()}`}
             className="group -mx-4 grid gap-x-8 gap-y-2 px-4 py-5 transition-[background-color] duration-150 hover:bg-secondary sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:items-baseline sm:py-6"
           >
-            <span className="text-display-md font-extrabold">{d.name}</span>
+            <span className="text-display-md font-extrabold">{name}</span>
             <span className="text-lg">
-              {d.note}
-              {counts?.has(d.name) && (
+              {DEPARTMENT_NOTES[name]}
+              {counts?.has(name) && (
                 <span className="block text-base text-muted-foreground">
-                  {counts.get(d.name)} piece{counts.get(d.name) === 1 ? '' : 's'}
+                  {counts.get(name)} piece{counts.get(name) === 1 ? '' : 's'}
                 </span>
               )}
             </span>

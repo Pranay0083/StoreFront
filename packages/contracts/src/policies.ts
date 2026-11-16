@@ -6,10 +6,11 @@
  * Every number comes from the constant or schema the code enforces; `policies.test.ts` pins each
  * claim to the rule behind it, so changing a rule without changing its wording fails the build.
  */
-import { MAX_LINE_QTY } from './cart';
+import { MAX_CART_LINES, MAX_LINE_QTY } from './cart';
 import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE, formatINR, shippingFor } from './money';
-import { CUSTOMER_CANCELLABLE_STATUSES, CreateOrderSchema, REFUND_WINDOW_DAYS, type OrderStatus } from './orders';
-import { PAYMENT_METHODS, type PaymentMethod } from './pricing';
+import { CUSTOMER_CANCELLABLE_STATUSES, ORDER_STATUS_LABELS, REFUND_WINDOW_DAYS, type OrderStatus } from './orders';
+import { MAX_PROMO_CODES, PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from './pricing';
+import { capitalise } from './text';
 
 /**
  * Minutes an unpaid order holds its stock. Mirrors the API's `RESERVATION_TTL_MINUTES` default;
@@ -53,19 +54,6 @@ const fee = formatINR(SHIPPING_FEE);
 const days = `${REFUND_WINDOW_DAYS} days`;
 const hold = `${CHECKOUT_HOLD_MINUTES} minutes`;
 
-/** Each status as the order page labels it. */
-const STATUS_LABEL: Record<OrderStatus, string> = {
-  created: 'Created',
-  paid: 'Paid',
-  packed: 'Packed',
-  shipped: 'Shipped',
-  delivered: 'Delivered',
-  cancelled: 'Cancelled',
-  refund_requested: 'Refund requested',
-  partially_refunded: 'Partially refunded',
-  refunded: 'Refunded',
-};
-
 /** Each status as it reads inside a sentence ("while it is …"). */
 const STATUS_PHRASE: Record<OrderStatus, string> = {
   created: 'waiting for payment',
@@ -79,40 +67,22 @@ const STATUS_PHRASE: Record<OrderStatus, string> = {
   refunded: 'refunded',
 };
 
-const METHOD_LABEL: Record<Exclude<PaymentMethod, 'demo'>, string> = {
-  card: 'card',
-  upi: 'UPI',
-  netbanking: 'netbanking',
-  wallet: 'wallet',
-};
-
 const orList = (items: readonly string[], word = 'or') =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ${word} ${items[items.length - 1]}`;
 
 /** The methods Razorpay can take, in the order a shopper thinks of them. */
 const razorpayMethods = (['card', 'upi', 'netbanking', 'wallet'] as const)
   .filter(m => PAYMENT_METHODS.includes(m))
-  .map(m => METHOD_LABEL[m]);
+  .map(m => PAYMENT_METHOD_LABELS[m]);
 
 const cancellable = CUSTOMER_CANCELLABLE_STATUSES.map(s => STATUS_PHRASE[s]);
 /** Cancellable statuses after payment: cancelling one of these is a full refund. */
 const cancellablePaid = CUSTOMER_CANCELLABLE_STATUSES.filter(s => s !== 'created').map(s => STATUS_PHRASE[s]);
-const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-type ZodDef = { maxLength?: { value: number } | null; innerType?: { _def: ZodDef } };
-
-/** The `.max()` of an array schema (looking through `.default()`), so the terms state what the API accepts. */
-function arrayMax(schema: { _def: unknown }, name: string): number {
-  let def = schema._def as ZodDef | undefined;
-  while (def && !def.maxLength && def.innerType) def = def.innerType._def;
-  if (!def?.maxLength) throw new Error(`CreateOrderSchema.${name} has no maximum to quote in the terms`);
-  return def.maxLength.value;
-}
 
 export const ORDER_LIMITS = {
   perLine: MAX_LINE_QTY,
-  distinctPieces: arrayMax(CreateOrderSchema.shape.items, 'items'),
-  promoCodes: arrayMax(CreateOrderSchema.shape.codes, 'codes'),
+  distinctPieces: MAX_CART_LINES,
+  promoCodes: MAX_PROMO_CODES,
 } as const;
 
 /** Two worked examples of the delivery rule, computed by the same function checkout uses. */
@@ -204,10 +174,10 @@ const shipping: PolicyDocument = {
       blocks: [
         p('Each order moves through the same steps, and your order page shows when each one happened:'),
         list(
-          `${STATUS_LABEL.paid}: your payment is confirmed. We check the payment provider’s signature before an order is marked paid.`,
-          `${STATUS_LABEL.packed}: your pieces are packed and waiting to go.`,
-          `${STATUS_LABEL.shipped}: the parcel has left us. From here the order can no longer be cancelled.`,
-          `${STATUS_LABEL.delivered}: the parcel has arrived, and the ${days} for returns start.`,
+          `${ORDER_STATUS_LABELS.paid}: your payment is confirmed. We check the payment provider’s signature before an order is marked paid.`,
+          `${ORDER_STATUS_LABELS.packed}: your pieces are packed and waiting to go.`,
+          `${ORDER_STATUS_LABELS.shipped}: the parcel has left us. From here the order can no longer be cancelled.`,
+          `${ORDER_STATUS_LABELS.delivered}: the parcel has arrived, and the ${days} for returns start.`,
         ),
         p('We email you when the order is confirmed, when it ships and when it is delivered.'),
       ],
@@ -241,7 +211,7 @@ const returns: PolicyDocument = {
       heading: `The ${REFUND_WINDOW_DAYS}-day window`,
       blocks: [
         p(
-          `Returns open when your order is marked ${STATUS_LABEL.delivered} and close ${days} later. Inside that window you can return pieces as often as you like, one at a time or all together, until everything has been returned.`,
+          `Returns open when your order is marked ${ORDER_STATUS_LABELS.delivered} and close ${days} later. Inside that window you can return pieces as often as you like, one at a time or all together, until everything has been returned.`,
         ),
         p(
           'Before delivery there is nothing to return yet: while an order is still being prepared you cancel it instead, which refunds it in full. Once it has shipped, wait for it to arrive and return it from there.',

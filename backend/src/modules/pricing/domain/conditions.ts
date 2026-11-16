@@ -1,4 +1,13 @@
-import { formatINR, type CustomerSegment, type Paise, type PaymentMethod, type ProductSelector } from '@storefront/contracts';
+import {
+  CUSTOMER_SEGMENT_LABELS,
+  formatINR,
+  PAYMENT_METHOD_LABELS,
+  STORE_TIME_ZONE,
+  type CustomerSegment,
+  type Paise,
+  type PaymentMethod,
+  type ProductSelector,
+} from '@storefront/contracts';
 import type { PricingContext } from './pricing-line';
 import { describeSelector, matchesSelector } from './selector';
 
@@ -124,13 +133,6 @@ export class MinSubtotal extends Condition {
   }
 }
 
-const SEGMENT_LABELS: Record<CustomerSegment, string> = {
-  guest: 'guest checkout',
-  signedIn: 'signed-in customers',
-  firstOrder: "a customer's first order",
-  returning: 'returning customers',
-};
-
 export class CustomerSegmentCondition extends Condition {
   constructor(readonly segment: CustomerSegment) {
     super();
@@ -145,16 +147,17 @@ export class CustomerSegmentCondition extends Condition {
       returning: signedIn && !isFirstOrder,
     }[this.segment];
     if (ok) return PASS;
-    return fail(this.segment === 'guest' ? 'Only available at guest checkout' : `Only available for ${SEGMENT_LABELS[this.segment]}`);
+    return fail(
+      this.segment === 'guest' ? 'Only available at guest checkout' : `Only available for ${CUSTOMER_SEGMENT_LABELS[this.segment]}`,
+    );
   }
 
   describe(): string {
-    return SEGMENT_LABELS[this.segment];
+    return CUSTOMER_SEGMENT_LABELS[this.segment];
   }
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const STORE_TIME_ZONE = 'Asia/Kolkata';
 const storeClock = new Intl.DateTimeFormat('en-US', { timeZone: STORE_TIME_ZONE, weekday: 'short', hour: 'numeric', hourCycle: 'h23' });
 
 function storeTime(now: Date): { day: number; hour: number } {
@@ -192,14 +195,6 @@ export class DateWindow extends Condition {
   }
 }
 
-const METHOD_LABELS: Record<PaymentMethod, string> = {
-  upi: 'UPI',
-  card: 'card',
-  netbanking: 'netbanking',
-  wallet: 'wallet',
-  demo: 'demo pay',
-};
-
 export class PaymentMethodCondition extends Condition {
   constructor(readonly methods: readonly PaymentMethod[]) {
     super();
@@ -215,6 +210,6 @@ export class PaymentMethodCondition extends Condition {
   }
 
   private describeMethods() {
-    return this.methods.map(m => METHOD_LABELS[m]).join(' or ');
+    return this.methods.map(m => PAYMENT_METHOD_LABELS[m]).join(' or ');
   }
 }

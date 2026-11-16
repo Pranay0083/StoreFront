@@ -1,4 +1,4 @@
-import { formatINR, rupeesToPaise } from '@storefront/contracts';
+import { formatINR, PRODUCT_CATEGORIES, PRODUCT_SORTS, rupeesToPaise } from '@storefront/contracts';
 import { z } from 'zod';
 import type { CatalogService } from '../../catalog/catalog.service';
 import type { ProductRecord } from '../../catalog/product.model';
@@ -22,11 +22,15 @@ export const productSummary = (p: ProductRecord) => ({
 
 const SearchSchema = z.object({
   query: z.string().max(200).optional().describe('Free-text search over titles and descriptions'),
-  category: z.string().max(60).optional().describe('Exact category filter, e.g. Men, Women, Footwear, Accessories'),
+  category: z
+    .string()
+    .max(60)
+    .optional()
+    .describe(`Exact category filter, e.g. ${PRODUCT_CATEGORIES.join(', ')}`),
   minPrice: z.number().nonnegative().optional().describe('Minimum price in rupees'),
   maxPrice: z.number().nonnegative().optional().describe('Maximum price in rupees'),
   featured: z.boolean().optional().describe('Only featured products'),
-  sort: z.enum(['price-asc', 'price-desc', 'newest', 'rating']).optional(),
+  sort: z.enum(PRODUCT_SORTS).optional(),
   limit: z.number().int().min(1).max(8).optional().describe('Max results (default 5)'),
 });
 

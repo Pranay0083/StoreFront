@@ -1,3 +1,4 @@
+import { ObjectIdSchema } from '@storefront/contracts';
 import { Router } from 'express';
 import { z } from 'zod';
 import { handler } from '../../core/http/handler';
@@ -5,11 +6,9 @@ import { validate } from '../../core/http/validate';
 import type { AuthGuards } from '../auth/auth.guards';
 import type { InventoryController } from './inventory.controller';
 
-const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Must be a valid id');
-
 export const MovementsQuerySchema = z.object({
-  productId: objectId.optional(),
-  orderId: objectId.optional(),
+  productId: ObjectIdSchema.optional(),
+  orderId: ObjectIdSchema.optional(),
   limit: z.coerce
     .number()
     .int()

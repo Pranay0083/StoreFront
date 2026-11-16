@@ -22,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, fmtDate } from '@/lib/api';
 import {
+  capitalise,
   permissionsFor,
   ROLE_LABELS,
   ROLES,
@@ -54,7 +55,7 @@ const canSentence = (role: Role) => {
   if (!perms.length) return null;
   if (perms.length === Object.keys(CAN).length) return 'Everything';
   const words = perms.map(p => CAN[p]);
-  return `${words[0].charAt(0).toUpperCase()}${words[0].slice(1)}${words.length > 1 ? `, ${words.slice(1).join(', ')}` : ''}`;
+  return `${capitalise(words[0])}${words.length > 1 ? `, ${words.slice(1).join(', ')}` : ''}`;
 };
 
 export default function AdminUsersPage() {

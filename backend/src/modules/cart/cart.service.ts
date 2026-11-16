@@ -1,9 +1,7 @@
-import { MAX_CART_LINES, MAX_LINE_QTY, toCartLine, type CartItem, type CartLine } from '@storefront/contracts';
+import { lineKey, MAX_CART_LINES, MAX_LINE_QTY, toCartLine, type CartItem, type CartLine } from '@storefront/contracts';
 import { logger } from '../../core/logger';
 import type { ProductRepository } from '../catalog/product.repository';
 import type { CartRepository } from './cart.repository';
-
-const keyOf = (l: CartLine) => `${l.productId}::${l.size}`;
 
 export class CartService {
   constructor(
@@ -15,8 +13,8 @@ export class CartService {
   static normalize(lines: CartLine[]): CartLine[] {
     const merged = new Map<string, CartLine>();
     for (const line of lines) {
-      const existing = merged.get(keyOf(line));
-      merged.set(keyOf(line), { ...toCartLine(line), qty: Math.min(MAX_LINE_QTY, (existing?.qty ?? 0) + line.qty) });
+      const existing = merged.get(lineKey(line));
+      merged.set(lineKey(line), { ...toCartLine(line), qty: Math.min(MAX_LINE_QTY, (existing?.qty ?? 0) + line.qty) });
     }
     return [...merged.values()].slice(0, MAX_CART_LINES);
   }

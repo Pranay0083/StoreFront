@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { MAX_CART_LINES, MAX_LINE_QTY } from './cart';
 import type { Paise } from './money';
-import { PAYMENT_METHODS, type AppliedPromotion, type LineDiscount, type OptimizerReport } from './pricing';
+import { MAX_PROMO_CODES, PAYMENT_METHODS, type AppliedPromotion, type LineDiscount, type OptimizerReport } from './pricing';
 
 export const ORDER_STATUSES = [
   'created',
@@ -14,6 +15,32 @@ export const ORDER_STATUSES = [
   'refunded',
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/** Each status as the customer's order pages name it. */
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  created: 'Created',
+  paid: 'Paid',
+  packed: 'Packed',
+  shipped: 'Shipped',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+  refund_requested: 'Refund requested',
+  partially_refunded: 'Partially refunded',
+  refunded: 'Refunded',
+};
+
+/** Each status as the admin queues name it: what the team has to do next. */
+export const STAFF_ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  created: 'Awaiting payment',
+  paid: 'To pack',
+  packed: 'To ship',
+  shipped: 'Shipped',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+  refund_requested: 'Refund requested',
+  partially_refunded: 'Partly refunded',
+  refunded: 'Refunded',
+};
 
 /**
  * Full lifecycle. `cancelled` is reserved for orders that were never paid; any paid order leaves
@@ -56,13 +83,18 @@ export const PARTIAL_REFUND_STATUSES: readonly OrderStatus[] = ['delivered', 'pa
 
 export const REFUND_WINDOW_DAYS = 7;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const isWithinRefundWindow = (deliveredAt: Date, now: Date, windowDays = REFUND_WINDOW_DAYS): boolean =>
+  now.getTime() - deliveredAt.getTime() <= windowDays * DAY_MS;
+
 export const REVENUE_STATUSES: readonly OrderStatus[] = ['paid', 'packed', 'shipped', 'delivered', 'partially_refunded'];
 
 export const RefundLineSchema = z
   .object({
     productId: z.string().min(1, 'Product ID is required'),
     size: z.string().min(1, 'Size is required'),
-    qty: z.number().int('Quantity must be a whole number').min(1, 'Quantity must be at least 1').max(20),
+    qty: z.number().int('Quantity must be a whole number').min(1, 'Quantity must be at least 1').max(MAX_LINE_QTY),
   })
   .strict();
 export type RefundLineInput = z.infer<typeof RefundLineSchema>;
@@ -71,7 +103,7 @@ export const RefundRequestSchema = z
   .object({
     reason: z.string().trim().min(3, 'Please tell us why you want a refund').max(500, 'Reason is too long'),
     /** Omit to refund everything not yet refunded. */
-    lines: z.array(RefundLineSchema).min(1, 'Choose at least one item').max(50).optional(),
+    lines: z.array(RefundLineSchema).min(1, 'Choose at least one item').max(MAX_CART_LINES).optional(),
   })
   .strict();
 export type RefundRequestInput = z.infer<typeof RefundRequestSchema>;
@@ -89,14 +121,28 @@ export function refundableAmount(line: { lineTotal: Paise; qty: number }, alread
   return base * units + (to - from);
 }
 
+const NAME = 'Enter the name of the person receiving the parcel.';
+const LINE1 = 'Enter the house number and street.';
+const CITY = 'Enter the city.';
+const STATE = 'Enter the state.';
+const PINCODE = 'Enter the pincode.';
+const PHONE = 'Enter a mobile number for the courier.';
+
+/** Messages are said the way a person would: checkout shows them under each field. */
 export const AddressSchema = z
   .object({
-    name: z.string({ required_error: 'Recipient name is required' }).min(2, 'Name must be at least 2 characters'),
-    line1: z.string({ required_error: 'Address line 1 is required' }).min(4, 'Address line 1 must be at least 4 characters'),
-    city: z.string({ required_error: 'City is required' }).min(2, 'City must be at least 2 characters'),
-    state: z.string({ required_error: 'State is required' }).min(2, 'State must be at least 2 characters'),
-    pincode: z.string({ required_error: 'Pincode is required' }).regex(/^\d{6}$/, 'Pincode must be exactly 6 digits'),
-    phone: z.string({ required_error: 'Phone number is required' }).regex(/^\d{10}$/, 'Phone number must be exactly 10 digits'),
+    name: z.string({ required_error: NAME }).trim().min(2, NAME),
+    line1: z.string({ required_error: LINE1 }).trim().min(4, LINE1),
+    city: z.string({ required_error: CITY }).trim().min(2, CITY),
+    state: z.string({ required_error: STATE }).trim().min(2, STATE),
+    pincode: z
+      .string({ required_error: PINCODE })
+      .min(1, PINCODE)
+      .regex(/^\d{6}$/, 'A pincode has exactly 6 digits.'),
+    phone: z
+      .string({ required_error: PHONE })
+      .min(1, PHONE)
+      .regex(/^\d{10}$/, 'A mobile number has exactly 10 digits.'),
   })
   .strict();
 export type Address = z.infer<typeof AddressSchema>;
@@ -113,13 +159,16 @@ export const CreateOrderSchema = z
               .number({ required_error: 'Quantity is required' })
               .int('Quantity must be a whole number')
               .min(1, 'Quantity must be at least 1')
-              .max(20, 'Quantity cannot exceed 20 per item'),
+              .max(MAX_LINE_QTY, `Quantity cannot exceed ${MAX_LINE_QTY} per item`),
           })
           .strict(),
       )
       .min(1, 'Order must contain at least one item')
-      .max(50, 'Order cannot exceed 50 distinct items'),
-    codes: z.array(z.string().trim().toUpperCase().min(1).max(30)).max(3, 'At most 3 promo codes per order').default([]),
+      .max(MAX_CART_LINES, `Order cannot exceed ${MAX_CART_LINES} distinct items`),
+    codes: z
+      .array(z.string().trim().toUpperCase().min(1).max(30))
+      .max(MAX_PROMO_CODES, `At most ${MAX_PROMO_CODES} promo codes per order`)
+      .default([]),
     quoteId: z.string().uuid('quoteId must be a quote id from /pricing/quote').optional(),
     paymentMethod: z.enum(PAYMENT_METHODS).optional(),
     address: AddressSchema,
@@ -193,6 +242,9 @@ export interface OrderPayment {
 
 export const REFUND_STATES = ['requested', 'processing', 'pending', 'processed', 'failed'] as const;
 export type RefundState = (typeof REFUND_STATES)[number];
+
+/** A refund in one of these states is still on its way to the customer. */
+export const OPEN_REFUND_STATES: readonly RefundState[] = ['requested', 'processing', 'pending'];
 
 export const REFUND_KINDS = ['full', 'partial'] as const;
 export type RefundKind = (typeof REFUND_KINDS)[number];

@@ -1,3 +1,4 @@
+import { ObjectIdSchema } from '@storefront/contracts';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { logger } from '../../core/logger';
 import type { AuditService } from './audit.service';
@@ -10,7 +11,6 @@ export interface AuditAnnotation {
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const SENSITIVE_KEY = /pass|secret|token|signature|otp|cvv|card/i;
-const OBJECT_ID = /^[a-f\d]{24}$/i;
 const MAX_STRING = 200;
 const MAX_ITEMS = 20;
 const MAX_DEPTH = 3;
@@ -29,7 +29,7 @@ export function redact(value: unknown, depth = 0): unknown {
 }
 
 export function targetsOf(path: string, body: unknown, responseBody: unknown): string[] {
-  const ids = new Set(path.split('/').filter(seg => OBJECT_ID.test(seg)));
+  const ids = new Set(path.split('/').filter(seg => ObjectIdSchema.safeParse(seg).success));
   const bulk = (body as { ids?: unknown })?.ids;
   if (Array.isArray(bulk)) for (const id of bulk.slice(0, 50)) if (typeof id === 'string') ids.add(id);
   if (!ids.size && responseBody && typeof responseBody === 'object') {

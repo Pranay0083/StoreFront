@@ -1,4 +1,5 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31, extendZodWithOpenApi } from '@asteasolutions/zod-to-openapi';
+import { capitalise } from '@storefront/contracts';
 import type { RequestHandler, Router } from 'express';
 import { z, type ZodTypeAny } from 'zod';
 import { ACCESS_COOKIE } from './cookies';
@@ -120,7 +121,7 @@ const operationId = (method: string, path: string) =>
     .split('/')
     .filter(Boolean)
     .map(seg => seg.replace(/[{}]/g, '').replace(/[^A-Za-z0-9]+(.)?/g, (_, c: string | undefined) => (c ? c.toUpperCase() : '')))
-    .map(seg => seg.charAt(0).toUpperCase() + seg.slice(1))
+    .map(capitalise)
     .join('');
 
 const tagFor = (mount: string) => {

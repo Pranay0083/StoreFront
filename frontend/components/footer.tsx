@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { getPolicy, policyPath, type PolicySlug } from '@storefront/contracts';
+import { getPolicy, policyPath, PRODUCT_CATEGORIES, type PolicySlug } from '@storefront/contracts';
 
 /** Help links take their names from the policies themselves; privacy and terms sit by the copyright line. */
 const policyLink = (slug: PolicySlug) => ({ label: getPolicy(slug)!.title, href: policyPath(slug), testId: `footer-policy-${slug}` });
@@ -8,12 +8,7 @@ const LEGAL: PolicySlug[] = ['privacy', 'terms'];
 const COLUMNS = [
   {
     title: 'Shop',
-    links: [
-      { label: 'Men', href: '/products?category=Men' },
-      { label: 'Women', href: '/products?category=Women' },
-      { label: 'Footwear', href: '/products?category=Footwear' },
-      { label: 'Accessories', href: '/products?category=Accessories' },
-    ],
+    links: PRODUCT_CATEGORIES.map(c => ({ label: c, href: `/products?category=${c}` })),
   },
   {
     title: 'Account',

@@ -27,7 +27,6 @@ import {
   LiveDot,
   LoadingRows,
   OrderStatusPill,
-  ORDER_STATUS_LABEL,
   PageHeader,
   plural,
   Tabs,
@@ -51,11 +50,11 @@ import { api, errorMessage } from '@/lib/api';
 import { useLiveEvents } from '@/lib/live';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
-import { ADMIN_ORDER_ACTIONS, ORDER_STATUSES, type Order, type OrderStatus } from '@storefront/contracts';
+import { ADMIN_ORDER_ACTIONS, ORDER_STATUSES, STAFF_ORDER_STATUS_LABELS, type Order, type OrderStatus } from '@storefront/contracts';
 
 const BULK_TARGETS = [...new Set(Object.values(ADMIN_ORDER_ACTIONS).flat())];
 
-const QUEUE_LABEL: Record<OrderStatus | 'all', string> = { all: 'All', ...ORDER_STATUS_LABEL };
+const QUEUE_LABEL: Record<OrderStatus | 'all', string> = { all: 'All', ...STAFF_ORDER_STATUS_LABELS };
 
 /** What moving an order to each status means, as an action. */
 const MOVE_LABEL: Partial<Record<OrderStatus, string>> = {

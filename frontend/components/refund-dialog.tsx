@@ -2,15 +2,13 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { PARTIAL_REFUND_STATUSES, REFUND_WINDOW_DAYS, refundableAmount, type Order } from '@storefront/contracts';
+import { lineKey, PARTIAL_REFUND_STATUSES, REFUND_WINDOW_DAYS, refundableAmount, type Order } from '@storefront/contracts';
 import { Field } from '@/components/checkout/field';
 import { QtyStepper } from '@/components/checkout/qty-stepper';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { api, errorMessage, fmtINR } from '@/lib/api';
-
-const keyOf = (l: { productId: string; size: string }) => `${l.productId}::${l.size}`;
 
 /**
  * Lets the customer (or an operator) choose which units to refund and previews the exact amount:
@@ -43,15 +41,16 @@ export function RefundDialog({
 
   useEffect(() => {
     if (open) {
-      setQty(Object.fromEntries(remaining.map(i => [keyOf(i), partialAllowed ? 0 : i.left])));
+      setQty(Object.fromEntries(remaining.map(i => [lineKey(i), partialAllowed ? 0 : i.left])));
       setReason('');
     }
   }, [open, remaining, partialAllowed]);
 
-  const chosen = remaining.filter(i => (qty[keyOf(i)] ?? 0) > 0);
-  const units = chosen.reduce((s, i) => s + qty[keyOf(i)], 0);
+  const chosen = remaining.filter(i => (qty[lineKey(i)] ?? 0) > 0);
+  const units = chosen.reduce((s, i) => s + qty[lineKey(i)], 0);
   const everything = units === remaining.reduce((s, i) => s + i.left, 0);
-  const amount = chosen.reduce((s, i) => s + refundableAmount(i, i.refundedQty ?? 0, qty[keyOf(i)]), 0) + (everything ? order.shipping : 0);
+  const amount =
+    chosen.reduce((s, i) => s + refundableAmount(i, i.refundedQty ?? 0, qty[lineKey(i)]), 0) + (everything ? order.shipping : 0);
 
   const submit = async () => {
     setSubmitting(true);
@@ -60,7 +59,7 @@ export function RefundDialog({
         method: 'POST',
         body: JSON.stringify({
           reason,
-          ...(everything ? {} : { lines: chosen.map(i => ({ productId: i.productId, size: i.size, qty: qty[keyOf(i)] })) }),
+          ...(everything ? {} : { lines: chosen.map(i => ({ productId: i.productId, size: i.size, qty: qty[lineKey(i)] })) }),
         }),
       });
       onRefunded(updated);
@@ -86,7 +85,7 @@ export function RefundDialog({
         </DialogDescription>
         <ul className="mt-6 divide-y divide-border">
           {remaining.map(i => {
-            const k = keyOf(i);
+            const k = lineKey(i);
             const n = qty[k] ?? 0;
             return (
               <li key={k} className="flex items-center justify-between gap-4 py-3" data-testid={`refund-line-${i.slug}`}>

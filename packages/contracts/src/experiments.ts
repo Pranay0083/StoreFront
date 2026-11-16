@@ -7,6 +7,9 @@ const key = z
   .trim()
   .regex(/^[a-z0-9][a-z0-9-]{1,48}$/, 'Keys are 2-49 lowercase letters, digits or dashes');
 
+/** The checkout experiment that tests showing near-miss offers in the bag. */
+export const NEAR_MISS_EXPERIMENT_KEY = 'checkout-near-miss';
+
 export const AUDIENCE_SEGMENTS = ['guest', 'signedIn', 'staff'] as const;
 export type AudienceSegment = (typeof AUDIENCE_SEGMENTS)[number];
 

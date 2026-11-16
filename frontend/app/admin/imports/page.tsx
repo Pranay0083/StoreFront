@@ -32,6 +32,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api, apiUpload, apiUrl } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { PRODUCT_CATEGORIES } from '@storefront/contracts';
 
 type ImportStatus = 'queued' | 'processing' | 'completed' | 'completed_with_errors' | 'failed';
 
@@ -70,7 +71,7 @@ const STATUS: Record<ImportStatus, { label: string; tone: PillTone }> = {
 const COLUMNS = [
   ['title', 'The piece’s name'],
   ['slug', 'Its URL key; an existing slug updates that piece'],
-  ['category', 'Men, Women, Footwear or Accessories'],
+  ['category', `${PRODUCT_CATEGORIES.slice(0, -1).join(', ')} or ${PRODUCT_CATEGORIES.at(-1)}`],
   ['price, compare_at_price', 'In rupees'],
   ['images', 'URLs separated by |'],
   ['sizes', 'SIZE:QTY separated by |, e.g. S:5|M:12'],
