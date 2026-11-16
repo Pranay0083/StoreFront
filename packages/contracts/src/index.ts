@@ -12,6 +12,7 @@ export * from './policies';
 export * from './pricing';
 export * from './rbac';
 export * from './realtime';
+export * from './recommendations';
 export * from './store';
 export * from './storefront';
 export * from './text';
