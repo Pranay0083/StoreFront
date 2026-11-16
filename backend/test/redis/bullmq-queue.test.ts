@@ -85,17 +85,18 @@ describeWithRedis('BullMqJobQueue (real Redis)', () => {
   });
 
   it('deduplicates by job id and honours delays', async () => {
-    const handler = vi.fn().mockResolvedValue(undefined);
+    const ranAt: number[] = [];
+    const handler = vi.fn(async () => void ranAt.push(Date.now()));
     queue.register({ name: 'expire', queue: 'maintenance', handler });
+    const enqueuedAt = Date.now();
     await queue.enqueue('expire', { id: 'o1' }, { jobId: 'expire:o1', delayMs: 300 });
     await queue.enqueue('expire', { id: 'o1' }, { jobId: 'expire:o1', delayMs: 300 });
     expect((await queue.counts()).find(c => c.queue === 'maintenance')).toMatchObject({ delayed: 1 });
     await queue.start();
-    await new Promise(r => setTimeout(r, 100));
-    expect(handler).not.toHaveBeenCalled();
-    await waitFor(() => handler.mock.calls.length === 1);
-    await new Promise(r => setTimeout(r, 300));
+    await waitFor(async () => (await queue.counts()).every(c => c.waiting + c.delayed + c.active === 0) && ranAt.length > 0);
     expect(handler).toHaveBeenCalledTimes(1);
+    // Allows for clock skew between this process and the Redis server that times the delay.
+    expect(ranAt[0] - enqueuedAt).toBeGreaterThanOrEqual(250);
   });
 
   it('runs repeatable schedules', async () => {

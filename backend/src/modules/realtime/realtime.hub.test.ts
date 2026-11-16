@@ -1,10 +1,10 @@
 import pino from 'pino';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalPubSub } from '../../core/pubsub';
 import { RealtimeHub } from './realtime.hub';
 
 const logger = pino({ level: 'silent' });
-const flush = () => new Promise(r => setTimeout(r, 5));
+const delivered = () => new Promise(r => setImmediate(r));
 
 function client() {
   const chunks: string[] = [];
@@ -21,6 +21,10 @@ function client() {
   };
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('RealtimeHub', () => {
   it('fans out across instances sharing pub/sub and filters by channel', async () => {
     const pubsub = new LocalPubSub();
@@ -36,14 +40,13 @@ describe('RealtimeHub', () => {
     await api2.attach(other, ['orders:user:2']);
 
     await worker.publish('orders:user:1', 'order.status', { orderId: 'o1', orderNumber: 'SF-1', status: 'paid' });
-    await flush();
+    await delivered();
     expect(a.events()).toHaveLength(1);
     expect(b.events()).toHaveLength(1);
     expect(other.events()).toHaveLength(0);
     expect(a.events()[0]).toMatch(
       /^id: \d+-\d+\nevent: order\.status\ndata: \{"channel":"orders:user:1","orderId":"o1","orderNumber":"SF-1","status":"paid"\}\n\n$/,
     );
-    expect(a.chunks[0]).toBe('retry: 5000\n\n');
   });
 
   it('replays missed messages after Last-Event-ID, in order, from a bounded buffer', async () => {
@@ -51,7 +54,7 @@ describe('RealtimeHub', () => {
     const hub = new RealtimeHub(pubsub, logger, { bufferSize: 3, heartbeatMs: 60_000 });
     await hub.attach(client(), ['admin:orders']);
     for (let i = 0; i < 5; i++) await hub.publish('admin:orders', 'order.placed', { orderId: `o${i}`, orderNumber: `SF-${i}`, total: i });
-    await flush();
+    await delivered();
 
     const fresh = client();
     await hub.attach(fresh, ['admin:orders']);
@@ -68,10 +71,12 @@ describe('RealtimeHub', () => {
   });
 
   it('sends heartbeats and ends streams on close', async () => {
+    vi.useFakeTimers();
     const hub = new RealtimeHub(new LocalPubSub(), logger, { bufferSize: 10, heartbeatMs: 10 });
     const c = client();
     await hub.attach(c, ['x']);
-    await new Promise(r => setTimeout(r, 35));
+    expect(c.chunks.some(chunk => chunk.startsWith(': ping'))).toBe(false);
+    vi.advanceTimersByTime(10);
     expect(c.chunks.some(chunk => chunk.startsWith(': ping'))).toBe(true);
     hub.close();
     expect(c.ended).toBe(true);

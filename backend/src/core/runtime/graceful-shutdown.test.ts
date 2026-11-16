@@ -1,9 +1,13 @@
 import { createServer } from 'node:http';
 import pino from 'pino';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeHttpServer, GracefulShutdown } from './graceful-shutdown';
 
 const silent = pino({ level: 'silent' });
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('GracefulShutdown', () => {
   it('runs hooks in order once, even if signalled twice, and exits cleanly', async () => {
@@ -30,21 +34,27 @@ describe('GracefulShutdown', () => {
   });
 
   it('forces exit when a step hangs past the deadline', async () => {
+    vi.useFakeTimers();
     const exit = vi.fn();
-    void new GracefulShutdown(silent, 20, exit).add('stuck', () => new Promise(() => undefined)).shutdown('test');
-    await new Promise(r => setTimeout(r, 60));
-    expect(exit).toHaveBeenCalledWith(1);
+    void new GracefulShutdown(silent, 1_000, exit).add('stuck', () => new Promise(() => undefined)).shutdown('test');
+    await vi.advanceTimersByTimeAsync(999);
+    expect(exit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(exit).toHaveBeenCalledExactlyOnceWith(1);
   });
 
   it('closes an HTTP server after in-flight requests finish', async () => {
     let finish!: () => void;
+    let arrived!: () => void;
+    const inFlight = new Promise<void>(r => (arrived = r));
     const server = createServer((_req, res) => {
       finish = () => res.end('done');
+      arrived();
     });
     await new Promise<void>(r => server.listen(0, r));
     const port = (server.address() as { port: number }).port;
     const response = fetch(`http://127.0.0.1:${port}/`).then(r => r.text());
-    await new Promise(r => setTimeout(r, 30));
+    await inFlight;
     const closed = closeHttpServer(server);
     finish();
     expect(await response).toBe('done');

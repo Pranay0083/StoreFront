@@ -7,7 +7,7 @@ function app() {
   const a = express();
   a.use(requestIdMiddleware);
   a.get('/', async (_req, res) => {
-    await new Promise(r => setTimeout(r, 5));
+    await new Promise(r => setImmediate(r));
     res.json({ seen: requestContext.requestId() });
   });
   return a;

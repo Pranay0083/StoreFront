@@ -117,18 +117,22 @@ describe('agent runtime', () => {
   });
 
   it('stops when the client cancels', async () => {
+    let generating!: () => void;
+    const started = new Promise<void>(r => (generating = r));
     const hanging: LLMProvider = {
       name: 'hanging',
       model: 'scripted-model',
       generate: (_r, o) =>
-        new Promise((_resolve, reject) =>
-          o?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))),
-        ),
+        new Promise((_resolve, reject) => {
+          o?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+          generating();
+        }),
     };
     current = hanging;
     const abort = new AbortController();
     const pending = t.container.services.agent.chat({ sessionId: 'session-abort-1', message: 'hello' }, null, { signal: abort.signal });
-    setTimeout(() => abort.abort(), 20);
+    await started;
+    abort.abort();
     await expect(pending).rejects.toBeInstanceOf(LLMAbortedError);
     expect((await ConversationModel.findOne({ sessionId: 'session-abort-1' }).lean())!.messages.map(m => m.role)).toEqual(['user']);
   });

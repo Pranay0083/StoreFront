@@ -73,7 +73,7 @@ describe('CacheNamespace', () => {
     let release!: (v: string) => void;
     const load = vi.fn(() => new Promise<string>(r => (release = r)));
     const reads = Promise.all(Array.from({ length: 10 }, () => ns.getOrLoad('k', load)));
-    await new Promise(r => setTimeout(r, 5));
+    await vi.waitFor(() => expect(load).toHaveBeenCalled());
     release('value');
     expect(await reads).toEqual(Array(10).fill('value'));
     expect(load).toHaveBeenCalledTimes(1);
