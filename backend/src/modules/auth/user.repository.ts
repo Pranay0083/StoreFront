@@ -3,12 +3,29 @@ import type { FilterQuery } from 'mongoose';
 import { escapeRegex } from '../../core/text';
 import { UserModel, type UserRecord } from './user.model';
 
-export interface NewUser {
+interface NewUser {
   email: string;
   name: string;
   passwordHash: string;
   role?: Role;
 }
+
+/** What other modules may know about an account: never its password hash or session state. */
+export interface UserProfile {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  createdAt: Date;
+}
+
+export const toProfile = (u: UserRecord): UserProfile => ({
+  id: String(u._id),
+  email: u.email,
+  name: u.name,
+  role: u.role,
+  createdAt: u.createdAt,
+});
 
 export class UserRepository {
   findById(id: string): Promise<UserRecord | null> {
@@ -17,6 +34,11 @@ export class UserRepository {
 
   findByEmail(email: string): Promise<UserRecord | null> {
     return UserModel.findOne({ email: email.toLowerCase() }).lean<UserRecord>();
+  }
+
+  async findProfile(id: string): Promise<UserProfile | null> {
+    const user = await this.findById(id);
+    return user && toProfile(user);
   }
 
   async existsByEmail(email: string): Promise<boolean> {
@@ -28,15 +50,11 @@ export class UserRepository {
     return doc.toObject() as UserRecord;
   }
 
-  async setPasswordHash(id: string, passwordHash: string): Promise<void> {
-    await UserModel.updateOne({ _id: id }, { $set: { passwordHash } });
-  }
-
   async invalidateSessionsBefore(id: string, at: Date): Promise<void> {
     await UserModel.updateOne({ _id: id }, { $set: { sessionsValidAfter: at } });
   }
 
-  async search(filter: { q?: string; role?: Role }, page: number, limit: number): Promise<{ users: UserRecord[]; total: number }> {
+  async search(filter: { q?: string; role?: Role }, page: number, limit: number): Promise<{ users: UserProfile[]; total: number }> {
     const query: FilterQuery<UserRecord> = {};
     if (filter.role) query.role = filter.role;
     if (filter.q) {
@@ -51,14 +69,18 @@ export class UserRepository {
         .lean<UserRecord[]>(),
       UserModel.countDocuments(query),
     ]);
-    return { users, total };
+    return { users: users.map(toProfile), total };
   }
 
-  setRole(id: string, role: Role): Promise<UserRecord | null> {
-    return UserModel.findByIdAndUpdate(id, { $set: { role } }, { new: true, runValidators: true }).lean<UserRecord>();
+  async setRole(id: string, role: Role): Promise<UserProfile | null> {
+    const user = await UserModel.findByIdAndUpdate(id, { $set: { role } }, { new: true, runValidators: true }).lean<UserRecord>();
+    return user && toProfile(user);
   }
 
   countByRole(role: Role): Promise<number> {
     return UserModel.countDocuments({ role });
   }
 }
+
+/** The account lookups other modules depend on. */
+export type UserDirectory = Pick<UserRepository, 'findProfile' | 'search' | 'setRole' | 'countByRole'>;

@@ -1,7 +1,7 @@
 import nodemailer, { type Transporter } from 'nodemailer';
 import type { Logger } from 'pino';
 import { UnrecoverableJobError } from '../../core/queue/job-queue';
-import { ConsoleEmailProvider, type DeliveryReceipt, type EmailMessage, type EmailProvider } from './channels';
+import { ConsoleProvider, type DeliveryReceipt, type EmailMessage, type EmailProvider } from './channels';
 
 /** SMTP via nodemailer. 5xx replies are permanent rejections (bad mailbox, policy) and are not retried. */
 export class SmtpEmailProvider implements EmailProvider {
@@ -47,7 +47,7 @@ export class ResendEmailProvider implements EmailProvider {
 
   constructor(
     private readonly apiKey: string,
-    private readonly fetchFn: FetchFn = fetch as unknown as FetchFn,
+    private readonly fetchFn: FetchFn = (url, init) => fetch(url, init),
     private readonly endpoint = 'https://api.resend.com/emails',
   ) {}
 
@@ -66,6 +66,7 @@ export class ResendEmailProvider implements EmailProvider {
       return { provider: this.name, ...(body.id && { providerMessageId: body.id }) };
     }
     const detail = (await res.text()).slice(0, 300);
+    // 4xx means Resend rejected this message for good, except 429 (its rate limit), which a retry can get past.
     if (res.status >= 400 && res.status < 500 && res.status !== 429) {
       throw new UnrecoverableJobError(`Resend rejected the message (${res.status}): ${detail}`);
     }
@@ -76,5 +77,5 @@ export class ResendEmailProvider implements EmailProvider {
 export function createEmailProvider(config: { RESEND_API_KEY?: string; SMTP_URL?: string }, logger: Logger): EmailProvider {
   if (config.RESEND_API_KEY) return new ResendEmailProvider(config.RESEND_API_KEY);
   if (config.SMTP_URL) return new SmtpEmailProvider(config.SMTP_URL);
-  return new ConsoleEmailProvider(logger);
+  return new ConsoleProvider<EmailMessage>('email', logger);
 }

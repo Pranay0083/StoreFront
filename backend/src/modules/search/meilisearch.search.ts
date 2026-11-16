@@ -1,9 +1,12 @@
-import type { ProductSort } from '@storefront/contracts';
+import type { FacetCount, ProductSort, ProductSuggestion } from '@storefront/contracts';
 import { Meilisearch, type Index } from 'meilisearch';
+import { SORT_FIELDS } from '../catalog/product-cursor';
 import type { ProductRecord } from '../catalog/product.model';
-import type { FacetCount, SearchHits, SearchProvider, SearchQuery, Suggestion } from './search.provider';
+import type { ProductSearchResults, ProductTextQuery } from '../catalog/product-search';
+import type { ProductRepository } from '../catalog/product.repository';
+import type { SearchProvider } from './search.provider';
 
-export interface ProductDocument {
+interface ProductDocument {
   id: string;
   slug: string;
   title: string;
@@ -17,16 +20,14 @@ export interface ProductDocument {
   image?: string;
 }
 
-const SORTS: Record<ProductSort, string> = {
-  'price-asc': 'price:asc',
-  'price-desc': 'price:desc',
-  newest: 'createdAtTs:desc',
-  rating: 'rating:desc',
+const sortRule = (sort: ProductSort) => {
+  const { field, direction } = SORT_FIELDS[sort];
+  return `${field === 'createdAt' ? 'createdAtTs' : field}:${direction === 1 ? 'asc' : 'desc'}`;
 };
 
 const quote = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
-export function toDocument(p: ProductRecord): ProductDocument {
+function toDocument(p: ProductRecord): ProductDocument {
   return {
     id: String(p._id),
     slug: p.slug,
@@ -54,13 +55,16 @@ export class MeilisearchProvider implements SearchProvider {
   private readonly client: Meilisearch;
   private readonly index_: Index<ProductDocument>;
 
+  private readonly indexUid: string;
+
   constructor(
-    config: { host: string; apiKey?: string },
-    private readonly indexUid = 'storefront_products',
+    config: { host: string; apiKey?: string; indexUid: string },
+    private readonly products: Pick<ProductRepository, 'findManyByIds'>,
     private readonly waitForTasks = false,
   ) {
     this.client = new Meilisearch({ host: config.host, ...(config.apiKey && { apiKey: config.apiKey }) });
-    this.index_ = this.client.index<ProductDocument>(indexUid);
+    this.indexUid = config.indexUid;
+    this.index_ = this.client.index<ProductDocument>(config.indexUid);
   }
 
   async configure(): Promise<void> {
@@ -77,29 +81,31 @@ export class MeilisearchProvider implements SearchProvider {
       .waitTask();
   }
 
-  async search(query: SearchQuery): Promise<SearchHits> {
+  /** Meilisearch ranks and counts; the products themselves are loaded from Mongo in its order. */
+  async search(query: ProductTextQuery): Promise<ProductSearchResults> {
     const filter: string[] = [];
     if (query.category) filter.push(`category = ${quote(query.category)}`);
     if (query.size) filter.push(`sizesInStock = ${quote(query.size)}`);
-    if (query.minPrice) filter.push(`price >= ${Number(query.minPrice)}`);
-    if (query.maxPrice) filter.push(`price <= ${Number(query.maxPrice)}`);
+    if (query.minPrice) filter.push(`price >= ${query.minPrice}`);
+    if (query.maxPrice) filter.push(`price <= ${query.maxPrice}`);
     if (query.featured) filter.push('featured = true');
     const res = await this.index_.search(query.q, {
       filter,
       limit: query.limit,
-      offset: query.offset,
+      offset: (query.page - 1) * query.limit,
       facets: ['category', 'sizesInStock'],
       attributesToRetrieve: ['id'],
-      ...(query.sort && { sort: [SORTS[query.sort]] }),
+      ...(query.sort && { sort: [sortRule(query.sort)] }),
     });
+    const found = new Map((await this.products.findManyByIds(res.hits.map(h => h.id))).map(p => [String(p._id), p]));
     return {
-      ids: res.hits.map(h => h.id),
+      items: res.hits.map(h => found.get(h.id)).filter((p): p is ProductRecord => Boolean(p)),
       total: res.estimatedTotalHits ?? res.hits.length,
       facets: { categories: facetCounts(res.facetDistribution?.category), sizes: facetCounts(res.facetDistribution?.sizesInStock) },
     };
   }
 
-  async suggest(prefix: string, limit: number): Promise<Suggestion[]> {
+  async suggest(prefix: string, limit: number): Promise<ProductSuggestion[]> {
     if (!prefix.trim()) return [];
     const res = await this.index_.search(prefix, { limit, attributesToRetrieve: ['slug', 'title', 'category', 'price'] });
     return res.hits.map(h => ({ slug: h.slug, title: h.title, category: h.category, price: h.price }));

@@ -21,6 +21,23 @@ export interface ConversationUsageRow {
   updatedAt: Date;
 }
 
+/** A conversation as staff review it: the full transcript plus what the customer saw. */
+export interface ConversationTranscript {
+  _id: ConversationRecord['_id'];
+  sessionId: string;
+  userName: string | null;
+  userEmail: string | null;
+  channel: ConversationRecord['channel'];
+  /** Messages shown to the customer (tool results excluded). */
+  messageCount: number;
+  toolCallCount: number;
+  /** Start of the customer's latest message. */
+  preview: string;
+  messages: ConversationRecord['messages'];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export class ConversationRepository {
   async findOrStart(sessionId: string): Promise<ConversationDocument> {
     return (await ConversationModel.findOne({ sessionId })) ?? new ConversationModel({ sessionId, channel: 'widget', messages: [] });
@@ -36,6 +53,26 @@ export class ConversationRepository {
 
   recent(limit = 100): Promise<ConversationRecord[]> {
     return ConversationModel.find().sort({ updatedAt: -1 }).limit(limit).lean<ConversationRecord[]>();
+  }
+
+  async recentTranscripts(limit = 100): Promise<ConversationTranscript[]> {
+    return (await this.recent(limit)).map(c => {
+      const visible = c.messages.filter(m => m.role !== 'tool');
+      const lastUser = [...visible].reverse().find(m => m.role === 'user');
+      return {
+        _id: c._id,
+        sessionId: c.sessionId,
+        userName: c.userName || null,
+        userEmail: c.userEmail || null,
+        channel: c.channel,
+        messageCount: visible.length,
+        toolCallCount: c.messages.length - visible.length,
+        preview: (lastUser?.content || '').slice(0, 120),
+        messages: c.messages,
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt,
+      };
+    });
   }
 
   async updateActionStatus(actionId: string, status: ActionStatus): Promise<void> {

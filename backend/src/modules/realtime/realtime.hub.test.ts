@@ -24,16 +24,16 @@ function client() {
 describe('RealtimeHub', () => {
   it('fans out across instances sharing pub/sub and filters by channel', async () => {
     const pubsub = new LocalPubSub();
-    const api1 = new RealtimeHub(pubsub, logger);
-    const api2 = new RealtimeHub(pubsub, logger);
-    const worker = new RealtimeHub(pubsub, logger);
-    await Promise.all([api1.listen(), api2.listen()]);
+    const options = { bufferSize: 100, heartbeatMs: 60_000 };
+    const api1 = new RealtimeHub(pubsub, logger, options);
+    const api2 = new RealtimeHub(pubsub, logger, options);
+    const worker = new RealtimeHub(pubsub, logger, options);
     const a = client();
     const b = client();
     const other = client();
-    api1.attach(a, ['orders:user:1']);
-    api2.attach(b, ['orders:user:1']);
-    api2.attach(other, ['orders:user:2']);
+    await api1.attach(a, ['orders:user:1']);
+    await api2.attach(b, ['orders:user:1']);
+    await api2.attach(other, ['orders:user:2']);
 
     await worker.publish('orders:user:1', 'order.status', { orderId: 'o1', status: 'paid' });
     await flush();
@@ -49,28 +49,28 @@ describe('RealtimeHub', () => {
   it('replays missed messages after Last-Event-ID, in order, from a bounded buffer', async () => {
     const pubsub = new LocalPubSub();
     const hub = new RealtimeHub(pubsub, logger, { bufferSize: 3, heartbeatMs: 60_000 });
-    await hub.listen();
+    await hub.attach(client(), ['admin:orders']);
     for (let i = 0; i < 5; i++) await hub.publish('admin:orders', 'order.placed', { n: i });
     await flush();
 
     const fresh = client();
-    hub.attach(fresh, ['admin:orders']);
+    await hub.attach(fresh, ['admin:orders']);
     expect(fresh.events()).toHaveLength(0);
 
     const all = client();
-    hub.attach(all, ['admin:orders'], '0-0');
+    await hub.attach(all, ['admin:orders'], '0-0');
     expect(all.events().map(e => JSON.parse(e.split('data: ')[1]).n)).toEqual([2, 3, 4]);
 
     const resumed = client();
     const thirdId = /^id: (\S+)/.exec(all.events()[1])![1];
-    hub.attach(resumed, ['admin:orders'], thirdId);
+    await hub.attach(resumed, ['admin:orders'], thirdId);
     expect(resumed.events().map(e => JSON.parse(e.split('data: ')[1]).n)).toEqual([4]);
   });
 
   it('sends heartbeats and ends streams on close', async () => {
     const hub = new RealtimeHub(new LocalPubSub(), logger, { bufferSize: 10, heartbeatMs: 10 });
     const c = client();
-    hub.attach(c, ['x']);
+    await hub.attach(c, ['x']);
     await new Promise(r => setTimeout(r, 35));
     expect(c.chunks.some(chunk => chunk.startsWith(': ping'))).toBe(true);
     hub.close();

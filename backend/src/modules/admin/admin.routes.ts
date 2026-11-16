@@ -1,19 +1,17 @@
+import {
+  AdminUsersQuerySchema,
+  AuditLogQuerySchema,
+  BulkTransitionSchema,
+  IdParamsSchema,
+  RefundRequestSchema,
+  UpdateUserRoleSchema,
+} from '@storefront/contracts';
 import { Router } from 'express';
 import { handler } from '../../core/http/handler';
 import { validate } from '../../core/http/validate';
 import type { AuthGuards } from '../auth/auth.guards';
 import type { AdminController } from './admin.controller';
-import {
-  AdminOrdersQuerySchema,
-  AdminUsersQuerySchema,
-  AuditLogQuerySchema,
-  BulkTransitionSchema,
-  IdParamsSchema,
-  LowStockQuerySchema,
-  RefundRequestSchema,
-  RevenueQuerySchema,
-  UpdateUserRoleSchema,
-} from './admin.schemas';
+import { AdminOrdersQuerySchema, LowStockQuerySchema, RevenueQuerySchema } from './admin.schemas';
 import type { StaffController } from './staff.controller';
 
 export function adminRoutes(controller: AdminController, staff: StaffController, guards: AuthGuards): Router {

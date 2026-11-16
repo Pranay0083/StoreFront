@@ -1,10 +1,10 @@
 import type { Logger } from 'pino';
 import { UnrecoverableJobError, type JobQueue } from '../../core/queue/job-queue';
-import type { Channel, EmailProvider, MessagingProvider } from './channels';
+import type { Channel, DeliveryReceipt, EmailProvider, SmsProvider } from './channels';
 import type { NotificationLogRepository } from './notification-log';
-import { render, type TemplateData, type TemplateName } from './templates';
+import { render, type RenderedMessage, type TemplateData, type TemplateName } from './templates';
 
-export const SEND_NOTIFICATION_JOB = 'notifications.send';
+const SEND_NOTIFICATION_JOB = 'notifications.send';
 
 export interface NotificationRequest<K extends TemplateName = TemplateName> {
   /** Stable idempotency key for the business fact, e.g. `order-shipped:<orderId>`. */
@@ -15,16 +15,31 @@ export interface NotificationRequest<K extends TemplateName = TemplateName> {
   channels?: Channel[];
 }
 
-export type DeliveryOutcome = { channel: Channel; status: 'sent' | 'skipped' | 'unavailable' };
+type DeliveryOutcome = { channel: Channel; status: 'sent' | 'skipped' | 'unavailable' };
+
+interface Sender {
+  recipient: (to: NotificationRequest['to']) => string | undefined;
+  send: (to: string, message: RenderedMessage, idempotencyKey: string) => Promise<DeliveryReceipt>;
+}
 
 export class NotificationService {
+  private readonly senders: Partial<Record<Channel, Sender>>;
+
   constructor(
-    private readonly email: EmailProvider,
-    private readonly messaging: MessagingProvider[],
+    email: EmailProvider,
+    sms: SmsProvider | undefined,
     private readonly log: NotificationLogRepository,
-    private readonly from: string,
+    from: string,
     private readonly logger: Logger,
-  ) {}
+  ) {
+    this.senders = {
+      email: {
+        recipient: to => to.email,
+        send: (to, m, idempotencyKey) => email.send({ from, to, subject: m.subject, text: m.text, html: m.html, idempotencyKey }),
+      },
+      ...(sms && { sms: { recipient: to => to.phone, send: (to, m, idempotencyKey) => sms.send({ to, body: m.short, idempotencyKey }) } }),
+    };
+  }
 
   /** Sends on every requested channel at most once; throws so the job retries only the channels that failed. */
   async deliver(request: NotificationRequest): Promise<DeliveryOutcome[]> {
@@ -33,9 +48,9 @@ export class NotificationService {
     const failures: string[] = [];
     let retryable = false;
     for (const channel of request.channels ?? ['email']) {
-      const to = channel === 'email' ? request.to.email : request.to.phone;
-      const provider = channel === 'email' ? this.email : this.messaging.find(m => m.channel === channel);
-      if (!to || !provider) {
+      const sender = this.senders[channel];
+      const to = sender?.recipient(request.to);
+      if (!sender || !to) {
         outcomes.push({ channel, status: 'unavailable' });
         continue;
       }
@@ -45,17 +60,7 @@ export class NotificationService {
         continue;
       }
       try {
-        const receipt =
-          channel === 'email'
-            ? await this.email.send({
-                from: this.from,
-                to,
-                subject: message.subject,
-                text: message.text,
-                html: message.html,
-                idempotencyKey: id,
-              })
-            : await (provider as MessagingProvider).send({ to, body: message.short, idempotencyKey: id });
+        const receipt = await sender.send(to, message, id);
         await this.log.markSent(id, receipt.provider, receipt.providerMessageId);
         outcomes.push({ channel, status: 'sent' });
       } catch (err) {

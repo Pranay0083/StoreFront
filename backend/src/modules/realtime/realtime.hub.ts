@@ -2,9 +2,11 @@ import type { RealtimeEvent } from '@storefront/contracts';
 import type { Logger } from 'pino';
 import type { PubSub } from '../../core/pubsub';
 
-export const REALTIME_PUBSUB_CHANNEL = 'realtime:events';
+const REALTIME_PUBSUB_CHANNEL = 'realtime:events';
+/** How long browsers wait before reconnecting a dropped stream. */
+const RECONNECT_MS = 5_000;
 
-export interface RealtimeMessage {
+interface RealtimeMessage {
   /** `<epoch ms>-<seq>`, assigned by the publishing process so every instance replays the same ids. */
   id: string;
   channel: string;
@@ -33,7 +35,7 @@ const isAfter = (id: string, after: [number, number]) => {
   return !!parsed && (parsed[0] > after[0] || (parsed[0] === after[0] && parsed[1] > after[1]));
 };
 
-export const formatSse = (m: RealtimeMessage) =>
+const formatSse = (m: RealtimeMessage) =>
   `id: ${m.id}\nevent: ${m.event}\ndata: ${JSON.stringify({ channel: m.channel, ...((m.data as object) ?? {}) })}\n\n`;
 
 /**
@@ -50,11 +52,11 @@ export class RealtimeHub {
   constructor(
     private readonly pubsub: PubSub,
     private readonly logger: Logger,
-    private readonly options: { bufferSize: number; heartbeatMs: number } = { bufferSize: 100, heartbeatMs: 25_000 },
+    private readonly options: { bufferSize: number; heartbeatMs: number },
   ) {}
 
-  /** Subscribes this instance to the shared channel; idempotent. */
-  listen(): Promise<void> {
+  /** Subscribes this instance to the shared channel on its first client; processes without clients never subscribe. */
+  private listen(): Promise<void> {
     this.listening ??= this.pubsub.subscribe(REALTIME_PUBSUB_CHANNEL, raw => {
       try {
         this.deliver(JSON.parse(raw) as RealtimeMessage);
@@ -75,9 +77,10 @@ export class RealtimeHub {
   }
 
   /** Attaches a client, replays anything it missed since `lastEventId`, and returns a detach function. */
-  attach(client: RealtimeClient, channels: string[], lastEventId?: string): () => void {
+  async attach(client: RealtimeClient, channels: string[], lastEventId?: string): Promise<() => void> {
+    await this.listen();
     const subscriber: Subscriber = { client, channels: new Set(channels) };
-    client.write(`retry: 5000\n\n`);
+    client.write(`retry: ${RECONNECT_MS}\n\n`);
     const after = lastEventId ? parseId(lastEventId) : null;
     if (after) {
       const missed = channels

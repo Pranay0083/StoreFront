@@ -5,6 +5,7 @@ import { handler } from '../../core/http/handler';
 import type { AuthedReq, Req } from '../../core/http/types';
 import { validate } from '../../core/http/validate';
 import type { JobQueue } from '../../core/queue/job-queue';
+import { annotateAudit } from '../admin/audit-trail';
 import type { AuthGuards } from '../auth/auth.guards';
 import { REBUILD_RECOMMENDATIONS_JOB, type RecommendationsService } from './recommendations.service';
 
@@ -26,7 +27,7 @@ export class RecommendationsController {
 
   rebuild = async (req: AuthedReq, res: Response) => {
     await this.jobs.enqueue(REBUILD_RECOMMENDATIONS_JOB, {}, { jobId: `recommendations-manual-${Math.floor(Date.now() / 60_000)}` });
-    res.locals.audit = { targets: ['recommendations'], changes: { action: 'rebuild', by: req.user.id } };
+    annotateAudit(res, { targets: ['recommendations'], changes: { action: 'rebuild', by: req.user.id } });
     res.status(202).json({ queued: true });
   };
 }

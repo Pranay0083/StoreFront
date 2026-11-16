@@ -1,6 +1,8 @@
-import { Router, type Request, type Response } from 'express';
+import { staffActor } from '@storefront/contracts';
+import { Router, type Response } from 'express';
 import { handler } from '../../core/http/handler';
 import type { AuthedReq, IdParams } from '../../core/http/types';
+import { annotateAudit } from '../admin/audit-trail';
 import type { AuthGuards } from '../auth/auth.guards';
 import type { ImportsService } from './imports.service';
 
@@ -8,11 +10,11 @@ export class ImportsController {
   constructor(private readonly imports: ImportsService) {}
 
   upload = async (req: AuthedReq, res: Response) => {
-    const result = await this.imports.upload(req as unknown as Request, `admin:${req.user.id}`);
-    res.locals.audit = {
+    const result = await this.imports.upload(req, staffActor(req.user.id));
+    annotateAudit(res, {
       targets: [result.import.id],
       changes: { action: 'import', filename: result.import.filename, duplicate: result.duplicate },
-    };
+    });
     res.status(result.duplicate ? 200 : 202).json(result);
   };
 

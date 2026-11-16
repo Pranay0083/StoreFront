@@ -12,6 +12,6 @@ const userSchema = new Schema(
   { timestamps: true },
 );
 
-export type UserRecord = InferSchemaType<typeof userSchema> & { _id: Types.ObjectId };
+export type UserRecord = InferSchemaType<typeof userSchema> & { _id: Types.ObjectId; createdAt: Date; updatedAt: Date };
 
 export const UserModel = mongoose.model('User', userSchema);

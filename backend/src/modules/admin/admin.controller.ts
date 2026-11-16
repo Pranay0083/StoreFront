@@ -2,6 +2,7 @@ import type { BulkTransitionInput, OrderStatus, RefundRequestInput } from '@stor
 import type { Request, Response } from 'express';
 import type { AuthedReq, IdParams, Req } from '../../core/http/types';
 import type { AdminService } from './admin.service';
+import { annotateAudit } from './audit-trail';
 
 export class AdminController {
   constructor(private readonly admin: AdminService) {}
@@ -36,10 +37,10 @@ export class AdminController {
 
   refundOrder = async (req: AuthedReq<RefundRequestInput, unknown, IdParams>, res: Response) => {
     const order = await this.admin.refundOrder(req.params.id, req.body, req.user.id);
-    res.locals.audit = {
+    annotateAudit(res, {
       targets: [order.id],
       changes: { refund: order.openRefund ? { amount: order.openRefund.amount, lines: order.openRefund.lines } : null },
-    };
+    });
     res.json(order);
   };
 
