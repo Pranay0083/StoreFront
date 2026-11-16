@@ -33,11 +33,11 @@ function toPiece(p: Product): LookPiece | null {
  * JavaScript. Without it the receipt prices the look in the browser once it loads.
  */
 const quoteFor = (pieces: LookPiece[]): Promise<PriceQuote | null> =>
-  pieces.length ? serverApi.quote(pieces.map(p => ({ productId: p.id, size: p.size, qty: 1 }))).catch(() => null) : Promise.resolve(null);
+  pieces.length ? serverApi.quoteOrNone(pieces.map(p => ({ productId: p.id, size: p.size, qty: 1 }))) : Promise.resolve(null);
 
 export async function LookSection() {
   await connection();
-  const loaded = await Promise.all(LOOK_SLUGS.map(slug => serverApi.product(slug).catch(() => null)));
+  const loaded = await Promise.all(LOOK_SLUGS.map(slug => serverApi.productOrNone(slug)));
   const pieces = loaded.filter((p): p is Product => p !== null).flatMap(p => toPiece(p) ?? []);
 
   if (pieces.length < 2) {

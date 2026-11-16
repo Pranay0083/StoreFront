@@ -38,6 +38,7 @@ import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import {
   AUDIENCE_SEGMENTS,
+  EXPERIMENT_TRANSITIONS,
   ExperimentInputSchema,
   FlagInputSchema,
   type AudienceSegment,
@@ -48,18 +49,8 @@ import {
 } from '@storefront/contracts';
 import { fmtCount, fmtMoney, fmtPct, fmtSignedPct, fmtWhen, formatIssues, plural } from '@/lib/format';
 
-const NEXT_STATUS: Record<ExperimentStatus, Array<{ to: ExperimentStatus; label: string }>> = {
-  draft: [{ to: 'running', label: 'Start' }],
-  running: [
-    { to: 'paused', label: 'Pause' },
-    { to: 'completed', label: 'Complete' },
-  ],
-  paused: [
-    { to: 'running', label: 'Resume' },
-    { to: 'completed', label: 'Complete' },
-  ],
-  completed: [],
-};
+const transitionLabel = (from: ExperimentStatus, to: ExperimentStatus) =>
+  to === 'running' ? (from === 'draft' ? 'Start' : 'Resume') : to === 'paused' ? 'Pause' : 'Complete';
 
 const STATUS: Record<ExperimentStatus, { label: string; tone: PillTone }> = {
   draft: { label: 'Draft', tone: 'neutral' },
@@ -415,15 +406,15 @@ function ExperimentsSection({ onFinding }: { onFinding: (f: string | null) => vo
                     {e.hypothesis && <p className="mt-1.5 text-sm text-muted-foreground">{e.hypothesis}</p>}
                   </div>
                   <div className="flex gap-2">
-                    {NEXT_STATUS[e.status].map(n => (
+                    {EXPERIMENT_TRANSITIONS[e.status].map(to => (
                       <Button
-                        key={n.to}
+                        key={to}
                         size="sm"
-                        variant={n.to === 'completed' ? 'ghost' : 'outline'}
+                        variant={to === 'completed' ? 'ghost' : 'outline'}
                         className="h-8 px-3"
-                        onClick={() => transition.mutate({ e, to: n.to })}
+                        onClick={() => transition.mutate({ e, to })}
                       >
-                        {n.label}
+                        {transitionLabel(e.status, to)}
                       </Button>
                     ))}
                     {e.status !== 'draft' && (

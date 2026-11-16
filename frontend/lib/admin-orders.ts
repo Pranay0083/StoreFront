@@ -8,7 +8,7 @@ export interface AdminOrdersPage {
   total: number;
   page: number;
   pages: number;
-  transitions: Record<string, string[]>;
+  transitions: Readonly<Record<OrderStatus, readonly OrderStatus[]>>;
 }
 
 export const fetchAdminOrders = (params: Record<string, string>) => api<AdminOrdersPage>(`/admin/orders?${new URLSearchParams(params)}`);
