@@ -183,7 +183,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     reservationTtlMs: env.RESERVATION_TTL_MINUTES * 60_000,
   });
   const llm = overrides.llm !== undefined ? overrides.llm : createLLMProvider(env);
-  const reviews = new ReviewsService(repositories.reviews, repositories.products, orderQueries, outbox);
+  const reviews = new ReviewsService(repositories.reviews, catalog, orderQueries, tx);
   const agentActions = new PendingActionService(cart, orders, env.AGENT_ACTION_TTL_MINUTES * 60_000);
   const agentTools = buildToolRegistry({
     catalog,

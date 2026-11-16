@@ -1,3 +1,4 @@
+import type { Session } from '../../core/persistence/transaction';
 import { ReviewModel, type ReviewRecord } from './review.model';
 
 export interface ReviewWrite {
@@ -13,7 +14,11 @@ export class ReviewRepository {
   }
 
   /** Inserts or replaces the user's review and returns the review it replaced, if any. */
-  upsert(productId: string, userId: string, review: ReviewWrite): Promise<ReviewRecord | null> {
-    return ReviewModel.findOneAndUpdate({ productId, userId }, { $set: review }, { upsert: true, new: false }).lean<ReviewRecord>();
+  upsert(productId: string, userId: string, review: ReviewWrite, session?: Session): Promise<ReviewRecord | null> {
+    return ReviewModel.findOneAndUpdate(
+      { productId, userId },
+      { $set: review },
+      { upsert: true, new: false, session },
+    ).lean<ReviewRecord>();
   }
 }

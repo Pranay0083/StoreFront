@@ -1,10 +1,9 @@
 import type { ReviewInput } from '@storefront/contracts';
 import { ForbiddenError, NotFoundError } from '../../core/errors';
-import { domainEvent } from '../../core/events/domain-events';
-import type { OutboxStore } from '../../core/events/outbox.store';
 import type { AuthUser } from '../../core/http/types';
 import { logger } from '../../core/logger';
-import type { ProductRepository } from '../catalog/product.repository';
+import type { TransactionRunner } from '../../core/persistence/transaction';
+import type { CatalogService } from '../catalog/catalog.service';
 import type { PurchaseVerifier } from './purchase-verifier';
 import type { ReviewRecord } from './review.model';
 import type { ReviewRepository } from './review.repository';
@@ -18,9 +17,9 @@ export interface ReviewResult {
 export class ReviewsService {
   constructor(
     private readonly reviews: ReviewRepository,
-    private readonly products: ProductRepository,
+    private readonly catalog: Pick<CatalogService, 'findById' | 'applyRating'>,
     private readonly purchases: PurchaseVerifier,
-    private readonly outbox: OutboxStore,
+    private readonly tx: TransactionRunner,
   ) {}
 
   listForProduct(productId: string, limit?: number): Promise<ReviewRecord[]> {
@@ -28,21 +27,19 @@ export class ReviewsService {
   }
 
   async submit(input: ReviewInput, user: AuthUser): Promise<ReviewResult> {
-    const product = await this.products.findById(input.productId);
+    const product = await this.catalog.findById(input.productId);
     if (!product) throw new NotFoundError('Product not found');
     const productId = String(product._id);
     if (!(await this.purchases.hasReceived(user.id, productId))) {
       throw new ForbiddenError('Only customers who have received this product can review it');
     }
 
-    const previous = await this.reviews.upsert(productId, user.id, {
-      rating: input.rating,
-      comment: input.comment,
-      userName: user.name,
-      verifiedPurchase: true,
+    const { previous, summary } = await this.tx.run(async session => {
+      const review = { rating: input.rating, comment: input.comment, userName: user.name, verifiedPurchase: true };
+      const replaced = await this.reviews.upsert(productId, user.id, review, session);
+      const delta = { sum: input.rating - (replaced?.rating ?? 0), count: replaced ? 0 : 1 };
+      return { previous: replaced, summary: await this.catalog.applyRating(productId, delta, session) };
     });
-    const summary = await this.products.applyRatingDelta(productId, input.rating - (previous?.rating ?? 0), previous ? 0 : 1);
-    await this.outbox.append([domainEvent('ProductChanged', productId, { productId, change: 'updated' })]);
     logger.info({ userId: user.id, productId, rating: input.rating, updated: !!previous }, 'Review submitted');
     return { ...summary, verifiedPurchase: true };
   }

@@ -143,7 +143,12 @@ export class ProductRepository {
    * Adjusts the rating aggregate in one atomic document update, so concurrent reviews never
    * overwrite each other. Products created before `ratingSum` existed seed it from rating × count.
    */
-  async applyRatingDelta(id: string, sumDelta: number, countDelta: number): Promise<{ rating: number; numReviews: number }> {
+  async applyRatingDelta(
+    id: string,
+    sumDelta: number,
+    countDelta: number,
+    session?: Session,
+  ): Promise<{ rating: number; numReviews: number }> {
     const sum = { $ifNull: ['$ratingSum', { $multiply: [{ $ifNull: ['$rating', 0] }, { $ifNull: ['$numReviews', 0] }] }] };
     const updated = await ProductModel.findOneAndUpdate(
       { _id: id },
@@ -155,7 +160,7 @@ export class ProductRepository {
           },
         },
       ],
-      { new: true, projection: { rating: 1, numReviews: 1 } },
+      { new: true, projection: { rating: 1, numReviews: 1 }, session },
     ).lean<{ rating: number; numReviews: number }>();
     return { rating: updated?.rating ?? 0, numReviews: updated?.numReviews ?? 0 };
   }

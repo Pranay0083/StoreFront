@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import { describe, expect, it } from 'vitest';
+import { OutboxModel } from '../src/core/events/outbox.model';
 import { ProductModel } from '../src/modules/catalog/product.model';
 import { createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
@@ -47,6 +48,7 @@ describe('reviews', () => {
     expect(list.body.every((r: { verifiedPurchase: boolean }) => r.verifiedPurchase)).toBe(true);
     const p = await t.http().get(`${API}/products/wool-coat`).expect(200);
     expect(p.body).toMatchObject({ rating: 3.5, numReviews: 2 });
+    expect(await OutboxModel.countDocuments({ name: 'ProductChanged', aggregateId: id })).toBe(3);
   });
 
   it('rejects customers who have not received the product', async () => {
