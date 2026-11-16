@@ -41,6 +41,11 @@ export class UserRepository {
     return user && toProfile(user);
   }
 
+  async findProfileByEmail(email: string): Promise<UserProfile | null> {
+    const user = await this.findByEmail(email);
+    return user && toProfile(user);
+  }
+
   async existsByEmail(email: string): Promise<boolean> {
     return (await UserModel.exists({ email: email.toLowerCase() })) !== null;
   }
@@ -83,4 +88,4 @@ export class UserRepository {
 }
 
 /** The account lookups other modules depend on. */
-export type UserDirectory = Pick<UserRepository, 'findProfile' | 'search' | 'setRole' | 'countByRole'>;
+export type UserDirectory = Pick<UserRepository, 'findProfile' | 'findProfileByEmail' | 'search' | 'setRole' | 'countByRole'>;

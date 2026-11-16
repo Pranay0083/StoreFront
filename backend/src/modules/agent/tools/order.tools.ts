@@ -1,18 +1,23 @@
 import { formatINR } from '@storefront/contracts';
 import { z } from 'zod';
-import type { UserRepository } from '../../auth/user.repository';
-import type { OrderRecord } from '../../orders/order.model';
-import type { OrderRepository } from '../../orders/order.repository';
+import type { UserDirectory } from '../../auth/user.repository';
+import type { Order } from '../../orders/order.aggregate';
+import type { OrdersService } from '../../orders/orders.service';
 import { AgentTool, type ToolContext, type ToolResult } from './agent-tool';
 
-const orderSummary = (o: OrderRecord) => ({
-  orderNumber: o.orderNumber,
-  status: o.status,
-  total: formatINR(o.total),
-  placedAt: o.createdAt,
-  items: o.items.map(i => ({ title: i.title, slug: i.slug, size: i.size, qty: i.qty, price: formatINR(i.price) })),
-  timeline: o.statusHistory.map(h => ({ to: h.to, at: h.at, note: h.note })),
-});
+type CustomerOrders = Pick<OrdersService, 'findForCustomer' | 'listForUser'>;
+
+const orderSummary = (order: Order) => {
+  const o = order.snapshot();
+  return {
+    orderNumber: o.orderNumber,
+    status: o.status,
+    total: formatINR(o.total),
+    placedAt: o.createdAt,
+    items: o.items.map(i => ({ title: i.title, slug: i.slug, size: i.size, qty: i.qty, price: formatINR(i.price) })),
+    timeline: o.statusHistory.map(h => ({ to: h.to, at: h.at, note: h.note })),
+  };
+};
 
 const StatusSchema = z.object({
   orderNumber: z.string().max(40).optional().describe('Order number like SF-1234'),
@@ -27,23 +32,21 @@ export class GetOrderStatusTool extends AgentTool<typeof StatusSchema> {
   readonly schema = StatusSchema;
 
   constructor(
-    private readonly orders: OrderRepository,
-    private readonly users: UserRepository,
+    private readonly orders: CustomerOrders,
+    private readonly users: Pick<UserDirectory, 'findProfileByEmail'>,
   ) {
     super();
   }
 
   async execute(args: z.infer<typeof StatusSchema>, ctx: ToolContext): Promise<ToolResult> {
     if (ctx.user) {
-      const order = args.orderNumber
-        ? await this.orders.findByNumberForUser(args.orderNumber, ctx.user.id)
-        : await this.orders.latestForUser(ctx.user.id);
+      const order = await this.orders.findForCustomer(ctx.user.id, args.orderNumber);
       if (!order) return { error: args.orderNumber ? 'No order found matching those details.' : 'No orders found for your account.' };
       return { order: orderSummary(order) };
     }
     if (!args.orderNumber || !args.email) return { error: 'orderNumber and email are required to look up an order.' };
-    const user = await this.users.findByEmail(args.email);
-    const order = user ? await this.orders.findByNumberForUser(args.orderNumber, String(user._id)) : null;
+    const user = await this.users.findProfileByEmail(args.email);
+    const order = user ? await this.orders.findForCustomer(user.id, args.orderNumber) : null;
     if (!order) return { error: 'No order found matching that order number and email.' };
     return { order: orderSummary(order) };
   }
@@ -57,7 +60,7 @@ export class GetMyOrdersTool extends AgentTool<z.ZodObject<Record<string, never>
   override readonly access = 'customer' as const;
   override readonly channels = ['widget'] as const;
 
-  constructor(private readonly orders: OrderRepository) {
+  constructor(private readonly orders: CustomerOrders) {
     super();
   }
 

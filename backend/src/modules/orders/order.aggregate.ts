@@ -1,6 +1,7 @@
 import {
   ADMIN_ORDER_ACTIONS,
   canTransition,
+  customerActor,
   CUSTOMER_CANCELLABLE_STATUSES,
   isWithinRefundWindow,
   lineKey,
@@ -163,7 +164,7 @@ export class Order {
       refunds: [],
       refundedAmount: 0,
       status: 'created',
-      statusHistory: [{ from: null, to: 'created', by: `user:${input.userId}`, note: 'Order placed', at: now }],
+      statusHistory: [{ from: null, to: 'created', by: customerActor(input.userId), note: 'Order placed', at: now }],
       payment: { provider: 'demo', status: 'pending' },
       version: 0,
     });
@@ -230,6 +231,18 @@ export class Order {
   /** Refunded units go back to stock as returns only if they could have reached the customer. */
   get hasShipped() {
     return this.props.statusHistory.some(e => e.to === 'shipped');
+  }
+  /** The customer may still cancel: unpaid orders outright, paid ones that have not shipped by refunding them. */
+  get isCancellableByCustomer() {
+    return CUSTOMER_CANCELLABLE_STATUSES.includes(this.status);
+  }
+  /**
+   * Whether the customer can return delivered goods now. Orders that have not been delivered are
+   * cancelled instead; delivered ones only inside the refund window.
+   */
+  returnEligibility(now = new Date()): 'eligible' | 'not_delivered' | 'window_closed' {
+    if (!PARTIAL_REFUND_STATUSES.includes(this.status)) return 'not_delivered';
+    return this.withinRefundWindow(now, REFUND_WINDOW_DAYS) ? 'eligible' : 'window_closed';
   }
   get appliedPromotionIds(): string[] {
     return this.props.pricing?.applied.map(a => a.promotionId) ?? [];
@@ -308,7 +321,7 @@ export class Order {
 
   /** An unpaid order is cancelled outright; a paid one that has not shipped yet is refunded in full. */
   cancelByCustomer(by: string, reason: string, now = new Date()): void {
-    if (!CUSTOMER_CANCELLABLE_STATUSES.includes(this.status)) throw new IllegalTransitionError(this.status, 'cancelled');
+    if (!this.isCancellableByCustomer) throw new IllegalTransitionError(this.status, 'cancelled');
     if (this.isAwaitingPayment) this.cancel(by, reason, now);
     else this.requestRefund({ by, reason }, now);
   }
@@ -337,12 +350,9 @@ export class Order {
    */
   requestRefund(request: RefundRequestDetails, now = new Date()): RefundDetails {
     if (!this.isPaymentCaptured) throw new ConflictError('Only paid orders can be refunded');
-    if (PARTIAL_REFUND_STATUSES.includes(this.status)) {
-      const windowDays = request.windowDays ?? REFUND_WINDOW_DAYS;
-      const deliveredAt = this.props.deliveredAt ?? this.lastTransitionTo('delivered') ?? now;
-      if (!isWithinRefundWindow(deliveredAt, now, windowDays)) {
-        throw new ConflictError(`The ${windowDays}-day refund window for this order has closed`);
-      }
+    const windowDays = request.windowDays ?? REFUND_WINDOW_DAYS;
+    if (PARTIAL_REFUND_STATUSES.includes(this.status) && !this.withinRefundWindow(now, windowDays)) {
+      throw new ConflictError(`The ${windowDays}-day refund window for this order has closed`);
     }
 
     const wanted = this.refundUnits(request.lines);
@@ -526,8 +536,10 @@ export class Order {
     return wanted;
   }
 
-  private lastTransitionTo(status: OrderStatus): Date | undefined {
-    return [...this.props.statusHistory].reverse().find(e => e.to === status)?.at;
+  /** Orders delivered before deliveredAt was stored carry the date only in their status history. */
+  private withinRefundWindow(now: Date, windowDays: number): boolean {
+    const deliveredAt = this.props.deliveredAt ?? [...this.props.statusHistory].reverse().find(e => e.to === 'delivered')?.at ?? now;
+    return isWithinRefundWindow(deliveredAt, now, windowDays);
   }
 
   private transition(to: OrderStatus, by: string, note: string, now: Date): void {

@@ -23,8 +23,8 @@ export class ReviewsService {
     private readonly outbox: OutboxStore,
   ) {}
 
-  listForProduct(productId: string): Promise<ReviewRecord[]> {
-    return this.reviews.listForProduct(productId);
+  listForProduct(productId: string, limit?: number): Promise<ReviewRecord[]> {
+    return this.reviews.listForProduct(productId, limit);
   }
 
   async submit(input: ReviewInput, user: AuthUser): Promise<ReviewResult> {

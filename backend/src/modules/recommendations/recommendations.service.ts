@@ -7,7 +7,7 @@ import type { JobQueue } from '../../core/queue/job-queue';
 import type { ProductRecord } from '../catalog/product.model';
 import { ProductQueryBuilder } from '../catalog/product-query.builder';
 import type { ProductRepository } from '../catalog/product.repository';
-import type { OrderRepository } from '../orders/order.repository';
+import type { OrderQueries } from '../orders/order-queries';
 import { DEFAULT_THRESHOLDS, mineAssociations } from './association';
 import type { RecommendationRepository } from './recommendation.model';
 
@@ -27,7 +27,7 @@ export interface RebuildStats {
 
 export interface RecommendationSources {
   products: Pick<ProductRepository, 'findById' | 'findManyByIds' | 'find'>;
-  orders: Pick<OrderRepository, 'paidBaskets' | 'bestSellingProductIds'>;
+  orders: Pick<OrderQueries, 'paidBaskets' | 'bestSellingProductIds'>;
   recommendations: RecommendationRepository;
 }
 

@@ -1,4 +1,13 @@
-import type { CreateOrderInput, OrderPricing, OrderStatus, PriceBreakdown, RefundRequestInput } from '@storefront/contracts';
+import {
+  customerActor,
+  staffActor,
+  systemActor,
+  type CreateOrderInput,
+  type OrderPricing,
+  type OrderStatus,
+  type PriceBreakdown,
+  type RefundRequestInput,
+} from '@storefront/contracts';
 import type { Logger } from 'pino';
 import { AppError, ForbiddenError, NotFoundError } from '../../core/errors';
 import type { OutboxRelay } from '../../core/events/outbox-relay';
@@ -19,7 +28,7 @@ interface PaymentConfirmation {
   alreadyProcessed: boolean;
 }
 
-const SWEEP_ACTOR = 'system:reservation-expiry';
+const SWEEP_ACTOR = systemActor('reservation-expiry');
 
 class CodeRejectedError extends AppError {
   constructor(rejected: PriceBreakdown['rejectedCodes']) {
@@ -116,7 +125,7 @@ export class OrdersService {
       const placed = Order.place({ orderNumber: generateOrderNumber(), userId, address: input.address, ...priced, reservedUntil });
       // The stock decrement is the write concurrent checkouts conflict on, so it goes first:
       // a losing attempt aborts before doing any other work.
-      await this.inventory.reserve(placed.id, priced.items, reservedUntil, `user:${userId}`, session);
+      await this.inventory.reserve(placed.id, priced.items, reservedUntil, customerActor(userId), session);
       await this.orders.insert(placed, session);
       await this.pricing.redeem({ orderId: placed.id, userId }, breakdown.applied, session);
       await this.outbox.append(placed.pullEvents(), session);
@@ -124,8 +133,16 @@ export class OrdersService {
     });
   }
 
-  listForUser(userId: string): Promise<Order[]> {
-    return this.orders.loadForUser(userId);
+  /** A customer's orders, newest first. */
+  listForUser(userId: string, limit?: number): Promise<Order[]> {
+    return this.orders.loadForUser(userId, limit);
+  }
+
+  /** One of the customer's orders by its number, or their latest order when no number is given. */
+  async findForCustomer(userId: string, orderNumber?: string): Promise<Order | null> {
+    if (orderNumber) return this.orders.loadByNumber(orderNumber, userId);
+    const [latest] = await this.orders.loadForUser(userId, 1);
+    return latest ?? null;
   }
 
   async getVisibleTo(id: string, user: AuthUser): Promise<Order> {
@@ -177,7 +194,7 @@ export class OrdersService {
   }
 
   async cancel(id: string, user: AuthUser): Promise<Order> {
-    const by = `user:${user.id}`;
+    const by = customerActor(user.id);
     return this.mutate({ orderId: id }, async (order, session) => {
       if (order.userId !== user.id) throw new ForbiddenError();
       order.cancelByCustomer(by, 'Cancelled by customer');
@@ -189,19 +206,19 @@ export class OrdersService {
   async requestRefund(id: string, user: AuthUser, input: RefundRequestInput): Promise<Order> {
     return this.mutate({ orderId: id }, order => {
       if (order.userId !== user.id) throw new ForbiddenError();
-      order.requestRefund({ by: `user:${user.id}`, reason: input.reason, lines: input.lines });
+      order.requestRefund({ by: customerActor(user.id), reason: input.reason, lines: input.lines });
     });
   }
 
   /** Operator refund of the whole order or specific lines; not limited by the customer refund window. */
   async adminRefund(id: string, adminId: string, input: RefundRequestInput): Promise<Order> {
     return this.mutate({ orderId: id }, order => {
-      order.requestRefund({ by: `admin:${adminId}`, reason: input.reason, lines: input.lines, windowDays: Number.POSITIVE_INFINITY });
+      order.requestRefund({ by: staffActor(adminId), reason: input.reason, lines: input.lines, windowDays: Number.POSITIVE_INFINITY });
     });
   }
 
   async adminTransition(id: string, to: OrderStatus, adminId: string, note = ''): Promise<Order> {
-    const by = `admin:${adminId}`;
+    const by = staffActor(adminId);
     return this.mutate({ orderId: id }, async (order, session) => {
       order.applyAdminAction(to, by, note);
       await this.releaseIfCancelled(order, by, session);

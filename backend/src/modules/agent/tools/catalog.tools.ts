@@ -2,7 +2,7 @@ import { formatINR, PRODUCT_CATEGORIES, PRODUCT_SORTS, STORE_NAME, rupeesToPaise
 import { z } from 'zod';
 import type { CatalogService } from '../../catalog/catalog.service';
 import type { ProductRecord } from '../../catalog/product.model';
-import type { ReviewRepository } from '../../reviews/review.repository';
+import type { ReviewsService } from '../../reviews/reviews.service';
 import { AgentTool, type ToolResult } from './agent-tool';
 
 const toPaise = (rupees?: number) => (rupees && rupees > 0 ? rupeesToPaise(rupees) : undefined);
@@ -68,7 +68,7 @@ export class GetProductDetailsTool extends AgentTool<typeof DetailsSchema> {
 
   constructor(
     private readonly catalog: CatalogService,
-    private readonly reviews: ReviewRepository,
+    private readonly reviews: Pick<ReviewsService, 'listForProduct'>,
   ) {
     super();
   }

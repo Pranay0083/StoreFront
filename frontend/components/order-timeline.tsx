@@ -1,4 +1,12 @@
-import { formatINR, OPEN_REFUND_STATES, ORDER_STATUS_LABELS, type Order, type OrderStatus, type StatusEvent } from '@storefront/contracts';
+import {
+  actorKind,
+  formatINR,
+  OPEN_REFUND_STATES,
+  ORDER_STATUS_LABELS,
+  type Order,
+  type OrderStatus,
+  type StatusEvent,
+} from '@storefront/contracts';
 import { cn } from '@/lib/utils';
 import { fmtDateTime } from '@/lib/format';
 
@@ -7,12 +15,8 @@ const FLOW: OrderStatus[] = ['created', 'paid', 'packed', 'shipped', 'delivered'
 const BRANCH: OrderStatus[] = ['cancelled', 'refund_requested', 'partially_refunded', 'refunded'];
 
 /** Who moved the order, in words a customer would use. */
-function actor(by: string) {
-  if (by.startsWith('user:')) return 'You';
-  if (by.startsWith('system:')) return 'Automatic';
-  if (by.startsWith('webhook') || by.includes('razorpay')) return 'Payment provider';
-  return 'STOREFRONT team';
-}
+const ACTOR_LABEL = { customer: 'You', payment: 'Payment provider', system: 'Automatic', staff: 'STOREFRONT team' } as const;
+const actor = (by: string) => ACTOR_LABEL[actorKind(by)];
 
 interface Step {
   key: string;

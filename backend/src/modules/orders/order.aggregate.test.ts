@@ -155,7 +155,9 @@ describe('Order aggregate', () => {
     order.pack('a');
     order.ship('a');
     order.deliver('a', '', t0);
+    expect(order.returnEligibility(at(8 * DAY))).toBe('window_closed');
     expect(() => order.requestRefund({ by: 'user:u1', reason: 'Late' }, at(8 * DAY))).toThrow(/7-day refund window/);
+    expect(order.returnEligibility(at(6 * DAY))).toBe('eligible');
     order.requestRefund({ by: 'user:u1', reason: 'Fine' }, at(6 * DAY));
     expect(order.status).toBe('refund_requested');
     expect(order.hasShipped).toBe(true);
@@ -167,6 +169,8 @@ describe('Order aggregate', () => {
     shipped.pack('a');
     shipped.ship('a');
     expect(() => shipped.requestRefund({ by: 'u', reason: 'no' })).toThrow(/Illegal transition: shipped → refund_requested/);
+    expect(shipped.returnEligibility()).toBe('not_delivered');
+    expect(shipped.isCancellableByCustomer).toBe(false);
     expect(paidOrder().hasShipped).toBe(false);
   });
 

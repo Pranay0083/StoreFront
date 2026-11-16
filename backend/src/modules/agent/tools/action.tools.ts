@@ -1,19 +1,12 @@
-import {
-  AGENT_ACTION_LABELS,
-  CUSTOMER_CANCELLABLE_STATUSES,
-  PARTIAL_REFUND_STATUSES,
-  REFUND_WINDOW_DAYS,
-  formatINR,
-  isWithinRefundWindow,
-  type AgentActionType,
-} from '@storefront/contracts';
+import { AGENT_ACTION_LABELS, REFUND_WINDOW_DAYS, formatINR, type AgentActionType } from '@storefront/contracts';
 import { z } from 'zod';
 import type { CatalogService } from '../../catalog/catalog.service';
-import type { OrderRecord } from '../../orders/order.model';
-import type { OrderRepository } from '../../orders/order.repository';
+import type { OrdersService } from '../../orders/orders.service';
 import type { ActionPayloads } from '../actions/pending-action.model';
 import type { PendingActionService } from '../actions/pending-action.service';
 import { AgentTool, type AnyObjectSchema, type ToolContext, type ToolResult } from './agent-tool';
+
+type CustomerOrders = Pick<OrdersService, 'findForCustomer'>;
 
 const AWAITING = 'Awaiting the customer: a confirmation card is shown in the chat. Do not say it is done; ask them to confirm.';
 
@@ -87,21 +80,20 @@ export class CancelOrderTool extends ConfirmableTool<'cancel_order', typeof Canc
   readonly schema = CancelSchema;
 
   constructor(
-    private readonly orders: OrderRepository,
+    private readonly orders: CustomerOrders,
     actions: PendingActionService,
   ) {
     super(actions);
   }
 
   async execute(args: z.infer<typeof CancelSchema>, ctx: ToolContext): Promise<ToolResult> {
-    const order = await this.orders.findByNumberForUser(args.orderNumber, ctx.user!.id);
+    const order = await this.orders.findForCustomer(ctx.user!.id, args.orderNumber);
     if (!order) return { error: 'No order with that number on this account.' };
-    if (!CUSTOMER_CANCELLABLE_STATUSES.includes(order.status))
-      return { error: `Order ${order.orderNumber} is ${order.status} and can no longer be cancelled.` };
+    if (!order.isCancellableByCustomer) return { error: `Order ${order.orderNumber} is ${order.status} and can no longer be cancelled.` };
     // Only an unpaid order is cancelled outright; a paid one is cancelled by refunding it.
-    const refundNote = order.status === 'created' ? '' : `, refunding ${formatINR(order.total)}`;
+    const refundNote = order.isAwaitingPayment ? '' : `, refunding ${formatINR(order.total)}`;
     return this.propose(ctx, `Cancel order ${order.orderNumber}${refundNote}`, {
-      orderId: String(order._id),
+      orderId: order.id,
       orderNumber: order.orderNumber,
       reason: args.reason,
     });
@@ -118,8 +110,6 @@ const RefundSchema = z.object({
     .describe('Specific items to return; omit to refund the whole order'),
 });
 
-const deliveredAt = (order: OrderRecord) => order.deliveredAt ?? [...order.statusHistory].reverse().find(h => h.to === 'delivered')?.at;
-
 export class RequestRefundTool extends ConfirmableTool<'request_refund', typeof RefundSchema> {
   readonly name = 'request_refund';
   readonly intent = /\b(refund|return|money back|send (it )?back)\b/i;
@@ -128,22 +118,22 @@ export class RequestRefundTool extends ConfirmableTool<'request_refund', typeof 
   readonly schema = RefundSchema;
 
   constructor(
-    private readonly orders: OrderRepository,
+    private readonly orders: CustomerOrders,
     actions: PendingActionService,
   ) {
     super(actions);
   }
 
   async execute(args: z.infer<typeof RefundSchema>, ctx: ToolContext): Promise<ToolResult> {
-    const order = await this.orders.findByNumberForUser(args.orderNumber, ctx.user!.id);
+    const order = await this.orders.findForCustomer(ctx.user!.id, args.orderNumber);
     if (!order) return { error: 'No order with that number on this account.' };
-    if (!PARTIAL_REFUND_STATUSES.includes(order.status)) {
+    const eligibility = order.returnEligibility();
+    if (eligibility === 'not_delivered') {
       return {
         error: `Order ${order.orderNumber} is ${order.status}. Refunds can be requested after delivery; unshipped orders can be cancelled instead.`,
       };
     }
-    const delivered = deliveredAt(order);
-    if (delivered && !isWithinRefundWindow(delivered, new Date())) {
+    if (eligibility === 'window_closed') {
       return {
         error: `Order ${order.orderNumber} was delivered more than ${REFUND_WINDOW_DAYS} days ago, so its return window has closed.`,
       };
@@ -152,13 +142,13 @@ export class RequestRefundTool extends ConfirmableTool<'request_refund', typeof 
     for (const it of args.items ?? []) {
       const line = order.items.find(i => i.slug === it.slug && i.size.toLowerCase() === it.size.toLowerCase());
       if (!line) return { error: `${it.slug} (size ${it.size}) is not part of order ${order.orderNumber}` };
-      lines.push({ productId: String(line.productId), size: line.size, qty: it.qty });
+      lines.push({ productId: line.productId, size: line.size, qty: it.qty });
     }
     const what = lines.length
       ? `${lines.reduce((n, l) => n + l.qty, 0)} item(s) from order ${order.orderNumber}`
       : `order ${order.orderNumber}`;
     return this.propose(ctx, `Request a refund for ${what}`, {
-      orderId: String(order._id),
+      orderId: order.id,
       orderNumber: order.orderNumber,
       reason: args.reason,
       ...(lines.length ? { lines } : {}),

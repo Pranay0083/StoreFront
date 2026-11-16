@@ -181,11 +181,12 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     reservationTtlMs: env.RESERVATION_TTL_MINUTES * 60_000,
   });
   const llm = overrides.llm !== undefined ? overrides.llm : createLLMProvider(env);
+  const reviews = new ReviewsService(repositories.reviews, repositories.products, orderQueries, outbox);
   const agentActions = new PendingActionService(cart, orders, env.AGENT_ACTION_TTL_MINUTES * 60_000);
   const agentTools = buildToolRegistry({
     catalog,
-    reviews: repositories.reviews,
-    orders: repositories.orders,
+    reviews,
+    orders,
     users: repositories.users,
     pricing,
     offers,
@@ -204,7 +205,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const payments = new PaymentsService(paymentGateway, orders, repositories.webhookEvents, refunds, jobs, logger);
   const experiments = new ExperimentsService(infra.cache, 30, metrics.cacheObserver());
   const recommendations = new RecommendationsService(
-    { products: repositories.products, orders: repositories.orders, recommendations: new RecommendationRepository() },
+    { products: repositories.products, orders: orderQueries, recommendations: new RecommendationRepository() },
     infra.cache,
     jobs,
     logger,
@@ -261,7 +262,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     ({ bus }) =>
       registerNotificationHandlers(bus, {
         users: repositories.users,
-        orders: repositories.orders,
+        orders: orderQueries,
         dispatcher: notificationDispatcher,
         frontendUrl: env.FRONTEND_URL,
       }),
@@ -290,7 +291,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     cachedCatalog,
     search: search.engine,
     inventory,
-    reviews: new ReviewsService(repositories.reviews, repositories.products, orderQueries, outbox),
+    reviews,
     cart,
     orders,
     refunds,
@@ -304,7 +305,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     agentUsage: new AgentUsageService(repositories.conversations),
     agent,
     admin: new AdminService(
-      repositories.orders,
+      orderQueries,
       orders,
       repositories.users,
       repositories.carts,

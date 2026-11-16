@@ -1,4 +1,4 @@
-import { lineKey } from '@storefront/contracts';
+import { lineKey, systemActor } from '@storefront/contracts';
 import type { mongo } from 'mongoose';
 import { ProductModel } from '../catalog/product.model';
 import { InventoryMovementModel } from './inventory-movement.model';
@@ -25,7 +25,7 @@ export async function recordOpeningBalances(
   db: mongo.Db,
   options: { actor?: string; productIds?: readonly mongo.ObjectId[] } = {},
 ): Promise<number> {
-  const actor = options.actor ?? 'system:opening-balance';
+  const actor = options.actor ?? systemActor('opening-balance');
   const scope = options.productIds ? { productId: { $in: [...options.productIds] } } : {};
   const movements = db.collection(InventoryMovementModel.collection.collectionName);
   const balances = await movements

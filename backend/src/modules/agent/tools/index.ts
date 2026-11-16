@@ -1,9 +1,9 @@
-import type { UserRepository } from '../../auth/user.repository';
+import type { UserDirectory } from '../../auth/user.repository';
 import type { CatalogService } from '../../catalog/catalog.service';
-import type { OrderRepository } from '../../orders/order.repository';
+import type { OrdersService } from '../../orders/orders.service';
 import type { OffersService } from '../../offers/offers.service';
 import type { PricingService } from '../../pricing/pricing.service';
-import type { ReviewRepository } from '../../reviews/review.repository';
+import type { ReviewsService } from '../../reviews/reviews.service';
 import type { PendingActionService } from '../actions/pending-action.service';
 import { AddToCartTool, CancelOrderTool, RequestRefundTool } from './action.tools';
 import { GetProductDetailsTool, ListCategoriesTool, SearchProductsTool } from './catalog.tools';
@@ -14,9 +14,9 @@ import { ToolRegistry } from './tool-registry';
 
 export interface ToolDependencies {
   catalog: CatalogService;
-  reviews: ReviewRepository;
-  orders: OrderRepository;
-  users: UserRepository;
+  reviews: Pick<ReviewsService, 'listForProduct'>;
+  orders: Pick<OrdersService, 'findForCustomer' | 'listForUser'>;
+  users: Pick<UserDirectory, 'findProfileByEmail'>;
   pricing: PricingService;
   offers: Pick<OffersService, 'bundlesForProduct'>;
   actions: PendingActionService;

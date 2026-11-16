@@ -1,23 +1,8 @@
-import { REVENUE_STATUSES, type OrderStatus } from '@storefront/contracts';
-import type { FilterQuery, Types } from 'mongoose';
+import type { FilterQuery } from 'mongoose';
 import { ConflictError } from '../../core/errors';
 import type { Session } from '../../core/persistence/transaction';
 import { Order, type OrderProps } from './order.aggregate';
 import { OrderModel, type OrderRecord } from './order.model';
-
-interface RevenueSummary {
-  revenue: number;
-  orders: number;
-  avg: number;
-}
-
-interface TopProductRow {
-  _id: Types.ObjectId;
-  title: string;
-  image?: string;
-  units: number;
-  revenue: number;
-}
 
 class OrderConcurrencyError extends ConflictError {
   constructor(orderId: string) {
@@ -28,9 +13,6 @@ class OrderConcurrencyError extends ConflictError {
 const compact = <T extends object>(obj: T): T => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T;
 
 const OPTIONAL_STATE_FIELDS = ['paidAt', 'deliveredAt', 'reservedUntil'] as const;
-
-/** Revenue after refunds, so partially refunded orders count only what the customer kept. */
-const NET_TOTAL = { $subtract: ['$total', '$refundedAmount'] };
 
 function toOrderProps(r: OrderRecord): OrderProps {
   return compact({
@@ -134,107 +116,14 @@ export class OrderRepository {
     return record ? Order.rehydrate(toOrderProps(record)) : null;
   }
 
+  /** A customer's own order by its number, as customers type it (any case). */
+  loadByNumber(orderNumber: string, userId: string): Promise<Order | null> {
+    return this.loadOne({ orderNumber: orderNumber.toUpperCase(), userId });
+  }
+
+  /** A customer's orders, newest first. */
   async loadForUser(userId: string, limit = 50): Promise<Order[]> {
     const records = await OrderModel.find({ userId }).sort({ createdAt: -1 }).limit(limit).lean<OrderRecord[]>();
     return records.map(r => Order.rehydrate(toOrderProps(r)));
-  }
-
-  findById(id: string): Promise<OrderRecord | null> {
-    return OrderModel.findById(id).lean<OrderRecord>();
-  }
-
-  listForUser(userId: string, limit = 50): Promise<OrderRecord[]> {
-    return OrderModel.find({ userId }).sort({ createdAt: -1 }).limit(limit).lean<OrderRecord[]>();
-  }
-
-  latestForUser(userId: string): Promise<OrderRecord | null> {
-    return OrderModel.findOne({ userId }).sort({ createdAt: -1 }).lean<OrderRecord>();
-  }
-
-  findByNumberForUser(orderNumber: string, userId: string): Promise<OrderRecord | null> {
-    return OrderModel.findOne({ orderNumber: orderNumber.toUpperCase(), userId }).lean<OrderRecord>();
-  }
-
-  async page(filter: { status?: OrderStatus }, page: number, limit: number): Promise<{ orders: OrderRecord[]; total: number }> {
-    const query: FilterQuery<OrderRecord> = filter.status ? { status: filter.status } : {};
-    const [orders, total] = await Promise.all([
-      OrderModel.find(query)
-        .sort({ createdAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .lean<OrderRecord[]>(),
-      OrderModel.countDocuments(query),
-    ]);
-    return { orders, total };
-  }
-
-  count(filter: FilterQuery<OrderRecord> = {}): Promise<number> {
-    return OrderModel.countDocuments(filter);
-  }
-
-  async revenueSummary(): Promise<RevenueSummary> {
-    const [row] = await OrderModel.aggregate<RevenueSummary>([
-      { $match: { status: { $in: REVENUE_STATUSES } } },
-      { $group: { _id: null, revenue: { $sum: NET_TOTAL }, orders: { $sum: 1 }, avg: { $avg: NET_TOTAL } } },
-    ]);
-    return row ?? { revenue: 0, orders: 0, avg: 0 };
-  }
-
-  revenueByDay(since: Date): Promise<Array<{ date: string; revenue: number; orders: number }>> {
-    return OrderModel.aggregate([
-      { $match: { status: { $in: REVENUE_STATUSES }, paidAt: { $gte: since } } },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m-%d', date: '$paidAt' } },
-          revenue: { $sum: NET_TOTAL },
-          orders: { $sum: 1 },
-        },
-      },
-      { $sort: { _id: 1 } },
-      { $project: { _id: 0, date: '$_id', revenue: 1, orders: 1 } },
-    ]);
-  }
-
-  async countByStatus(): Promise<Partial<Record<OrderStatus, number>>> {
-    const rows = await OrderModel.aggregate<{ _id: OrderStatus; count: number }>([{ $group: { _id: '$status', count: { $sum: 1 } } }]);
-    return Object.fromEntries(rows.map(r => [r._id, r.count]));
-  }
-
-  topProducts(limit = 6): Promise<TopProductRow[]> {
-    return OrderModel.aggregate<TopProductRow>([
-      { $match: { status: { $in: REVENUE_STATUSES } } },
-      { $unwind: '$items' },
-      {
-        $group: {
-          _id: '$items.productId',
-          title: { $first: '$items.title' },
-          image: { $first: '$items.image' },
-          units: { $sum: { $subtract: ['$items.qty', '$items.refundedQty'] } },
-          revenue: { $sum: { $subtract: ['$items.lineTotal', '$items.refundedAmount'] } },
-        },
-      },
-      { $sort: { revenue: -1 } },
-      { $limit: limit },
-    ]);
-  }
-
-  /** The product ids in each order paid since `since` (a basket per order), streamed. */
-  async *paidBaskets(since: Date): AsyncGenerator<string[]> {
-    const cursor = OrderModel.find({ status: { $in: REVENUE_STATUSES }, paidAt: { $gte: since } }, { 'items.productId': 1 })
-      .lean<Array<Pick<OrderRecord, 'items'>>>()
-      .cursor();
-    for await (const order of cursor) yield order.items.map(i => String(i.productId));
-  }
-
-  /** Product ids by units sold across paid orders, best first. */
-  async bestSellingProductIds(limit: number): Promise<string[]> {
-    const rows = await OrderModel.aggregate<{ _id: Types.ObjectId }>([
-      { $match: { status: { $in: REVENUE_STATUSES } } },
-      { $unwind: '$items' },
-      { $group: { _id: '$items.productId', units: { $sum: '$items.qty' } } },
-      { $sort: { units: -1 } },
-      { $limit: limit },
-    ]);
-    return rows.map(r => String(r._id));
   }
 }
