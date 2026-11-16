@@ -2,17 +2,19 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 import '../src/core/config/dotenv';
 import { loadEnv } from '../src/core/config/env';
 import { buildContainer } from '../src/core/container';
+import { migrations } from '../src/db/migrations';
+import { Migrator } from '../src/db/migrator';
 import type { ScenarioResult } from '../evals/eval.types';
 import { RateLimitedProvider } from '../evals/rate-limited.provider';
 import { compact, renderScorecard, summarize, type RunFile } from '../evals/report';
 import { formatScorecard, prepareEnvironment, runSuite } from '../evals/runner';
 import { SCENARIOS } from '../evals/scenarios';
 import { createVendorProvider } from '../src/modules/agent/llm/llm-provider.factory';
+import { startReplicaSet } from '../test/helpers/replica-set';
 
 const USAGE = `Runs the agent eval scenarios against a real model (ANTHROPIC_API_KEY or GROQ_API_KEY) on a
 throwaway in-memory database, and records the results under docs/evals.
@@ -94,14 +96,14 @@ async function main() {
   };
   const done = new Set(resume ? run.results.map(r => `${r.id}#${r.trial}`) : []);
 
-  const replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  const replSet = await startReplicaSet();
   process.env.MONGO_URL = replSet.getUri();
   process.env.DB_NAME = 'storefront_eval';
   const env = loadEnv();
   const fresh: ScenarioResult[] = [];
   try {
     await mongoose.connect(env.MONGO_URL, { dbName: env.DB_NAME });
-    await Promise.all(Object.values(mongoose.models).map(m => m.syncIndexes()));
+    await new Migrator(mongoose.connection.db!, migrations).up();
     const evalEnv = await prepareEnvironment(buildContainer(env));
     await mkdir(RESULTS, { recursive: true });
     const started = Date.now();

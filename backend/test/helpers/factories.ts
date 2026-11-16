@@ -1,10 +1,13 @@
 import { PromotionInputSchema, type Role } from '@storefront/contracts';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
-import jwt from 'jsonwebtoken';
+import { slugify } from '../../src/core/text';
+import { TokenService } from '../../src/modules/auth/token.service';
 import { UserModel as User } from '../../src/modules/auth/user.model';
 import { ProductModel as Product } from '../../src/modules/catalog/product.model';
 import type { PromotionsService } from '../../src/modules/pricing/promotions.service';
+
+const tokens = () => new TokenService({ access: process.env.JWT_ACCESS_SECRET!, refresh: process.env.JWT_REFRESH_SECRET! });
 
 export async function createUser(overrides: { email?: string; password?: string; name?: string; role?: Role } = {}) {
   const password = overrides.password ?? 'Password@123';
@@ -14,9 +17,7 @@ export async function createUser(overrides: { email?: string; password?: string;
     role: overrides.role ?? 'customer',
     passwordHash: await bcrypt.hash(password, 4),
   });
-  const token = jwt.sign({ sub: String(user._id), email: user.email, type: 'access' }, process.env.JWT_ACCESS_SECRET!, {
-    expiresIn: '15m',
-  });
+  const token = tokens().signAccess(String(user._id), user.email);
   return { user, password, token, id: String(user._id) };
 }
 
@@ -24,7 +25,7 @@ export async function createProduct(overrides: Record<string, unknown> = {}) {
   const title = (overrides.title as string) ?? `Product ${randomUUID().slice(0, 6)}`;
   return Product.create({
     title,
-    slug: title.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+    slug: slugify(title),
     category: 'Men',
     price: 100_000,
     images: ['https://images.unsplash.com/photo-1'],

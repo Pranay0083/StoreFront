@@ -1,4 +1,4 @@
-import { shippingFor, type OrderStatus } from '@storefront/contracts';
+import { DEMO_CUSTOMER, shippingFor, type OrderStatus } from '@storefront/contracts';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { logger } from '../../core/logger';
@@ -92,7 +92,7 @@ export interface SeedResult {
  */
 export async function seedDemoData(env: Pick<Env, 'ADMIN_EMAIL' | 'ADMIN_PASSWORD'>): Promise<SeedResult> {
   await seedAdmin(env);
-  const customer = await seedCustomer('customer@storefront.dev', 'Demo Customer', 'Customer@123');
+  const customer = await seedCustomer(DEMO_CUSTOMER.email, DEMO_CUSTOMER.name, DEMO_CUSTOMER.password);
   await seedDemoPromotions();
   await seedDemoExperiments(mongoose.connection.db!);
   const freshCatalog = (await ProductModel.countDocuments()) === 0;
