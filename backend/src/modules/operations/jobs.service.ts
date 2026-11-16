@@ -1,5 +1,4 @@
 import type { DeadLetterSource, DeadLetterView, JobsOverview } from '@storefront/contracts';
-import type { OutboxRelay } from '../../core/outbox/relay';
 import type { OutboxStore } from '../../core/events/outbox.store';
 import { NotFoundError } from '../../core/errors';
 import { logger } from '../../core/logger';
@@ -15,7 +14,6 @@ export class JobsAdminService {
     private readonly queue: JobQueue,
     private readonly deadLetters: DeadLetterStore,
     private readonly outbox: OutboxStore,
-    private readonly relay: OutboxRelay,
   ) {}
 
   async overview(): Promise<JobsOverview> {
@@ -58,7 +56,6 @@ export class JobsAdminService {
   async retry(source: DeadLetterSource, id: string, actorId: string): Promise<void> {
     if (source === 'event') {
       if (!(await this.outbox.revive(id))) throw new NotFoundError('Dead-lettered event not found');
-      this.relay.notify();
     } else {
       const entry = await this.deadLetters.find(id);
       if (!entry) throw new NotFoundError('Dead-lettered job not found');

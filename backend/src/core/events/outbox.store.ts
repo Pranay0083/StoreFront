@@ -1,11 +1,22 @@
 import { requestContext } from '../request-context';
 import { isDuplicateKeyError } from '../persistence/mongo-errors';
-import type { Session } from '../persistence/transaction';
+import { afterCommit, type Session } from '../persistence/transaction';
 import type { AnyDomainEvent, DomainEvent } from './domain-events';
 import { OutboxModel, type OutboxRecord } from './outbox.model';
 
 /** Write side of the transactional outbox: events are persisted in the same transaction as the state change. */
 export class OutboxStore {
+  private readonly listeners: Array<() => void> = [];
+
+  /** `listener` is told whenever events become due: once an append commits, or a dead event is revived. */
+  onDue(listener: () => void): void {
+    this.listeners.push(listener);
+  }
+
+  private signalDue(): void {
+    for (const listener of this.listeners) listener();
+  }
+
   async append(events: readonly DomainEvent[], session?: Session): Promise<void> {
     if (!events.length) return;
     const requestId = requestContext.requestId();
@@ -23,10 +34,12 @@ export class OutboxStore {
     }));
     if (session) {
       await OutboxModel.insertMany(docs, { session });
+      afterCommit(session, () => this.signalDue());
       return;
     }
     try {
       await OutboxModel.insertMany(docs, { ordered: false });
+      this.signalDue();
     } catch (e) {
       // Deterministic event ids make re-publishing the same fact a no-op.
       const writeErrors = (e as { writeErrors?: Array<{ code?: number; err?: { code?: number } }> }).writeErrors ?? [];
@@ -88,7 +101,9 @@ export class OutboxStore {
       { _id: id, status: 'dead' },
       { $set: { status: 'pending', attempts: 0, nextAttemptAt: now }, $unset: { processedAt: 1, lockedUntil: 1 } },
     );
-    return res.modifiedCount === 1;
+    if (res.modifiedCount !== 1) return false;
+    this.signalDue();
+    return true;
   }
 
   async discard(id: string): Promise<boolean> {
@@ -106,10 +121,6 @@ export class OutboxStore {
 
   find(id: string): Promise<OutboxRecord | null> {
     return OutboxModel.findById(id).lean<OutboxRecord>();
-  }
-
-  list(filter: Partial<Pick<OutboxRecord, 'status' | 'name' | 'aggregateId'>> = {}): Promise<OutboxRecord[]> {
-    return OutboxModel.find(filter).sort({ occurredAt: 1 }).lean<OutboxRecord[]>();
   }
 
   static toEvent(record: OutboxRecord): AnyDomainEvent {

@@ -14,6 +14,18 @@ const DEFAULT_RETRY_POLICY: TransactionRetryPolicy = { maxAttempts: 25, baseDela
 const TRANSIENT = 'TransientTransactionError';
 const UNKNOWN_COMMIT = 'UnknownTransactionCommitResult';
 
+const commitHooks = new WeakMap<Session, Array<() => void>>();
+
+/**
+ * Runs `hook` once the transaction `session` belongs to has committed; never if it aborts. Outside a
+ * TransactionRunner transaction it runs right away.
+ */
+export function afterCommit(session: Session, hook: () => void): void {
+  const hooks = commitHooks.get(session);
+  if (hooks) hooks.push(hook);
+  else hook();
+}
+
 const hasLabel = (err: unknown, label: string) =>
   typeof (err as { hasErrorLabel?: unknown })?.hasErrorLabel === 'function' &&
   (err as { hasErrorLabel(l: string): boolean }).hasErrorLabel(label);
@@ -37,11 +49,16 @@ export class TransactionRunner {
       return await withRetry(
         async () => {
           session.startTransaction({ readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
+          const hooks: Array<() => void> = [];
+          commitHooks.set(session, hooks);
           try {
             const result = await work(session);
             await this.commit(session);
+            commitHooks.delete(session);
+            for (const hook of hooks) hook();
             return result;
           } catch (err) {
+            commitHooks.delete(session);
             if (session.inTransaction()) await session.abortTransaction().catch(() => undefined);
             throw err;
           }

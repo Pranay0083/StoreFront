@@ -175,7 +175,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     businessMetrics,
   );
   const offers = new OffersService(promotionCache, pricingCatalog, pricing, infra.cache, logger, metrics.cacheObserver());
-  const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, relay, tx, logger, {
+  const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, tx, logger, {
     reservationTtlMs: env.RESERVATION_TTL_MINUTES * 60_000,
   });
   const configuredLlm = overrides.llm === undefined ? createLLMProvider(env) : null;
@@ -304,7 +304,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     pricing,
     promotions: new PromotionsService(repositories.promotions, promotionCache, pricing, tx, outbox, logger),
     offers,
-    jobsAdmin: new JobsAdminService(jobs, infra.deadLetters, outbox, relay),
+    jobsAdmin: new JobsAdminService(jobs, infra.deadLetters, outbox),
     emailProvider,
     smsProvider,
     notifications,
