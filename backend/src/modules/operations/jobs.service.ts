@@ -1,4 +1,4 @@
-import type { OutboxRelay } from '../../core/events/outbox-relay';
+import type { OutboxRelay } from '../../core/outbox/relay';
 import type { OutboxStore } from '../../core/events/outbox.store';
 import { NotFoundError } from '../../core/errors';
 import { logger } from '../../core/logger';

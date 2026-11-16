@@ -6,7 +6,6 @@ import { buildApp } from '../../src/app';
 import { loadEnv } from '../../src/core/config/env';
 import { buildContainer, buildHttp, type Container, type ContainerOverrides } from '../../src/core/container';
 import type { RouteTable } from '../../src/core/http/routes';
-import { MemoryJobQueue } from '../../src/core/queue/memory-job-queue';
 import { useDatabase } from './db';
 
 export { API_PREFIX as API } from '../../src/core/http/paths';
@@ -18,15 +17,6 @@ export interface TestApp {
   http: () => supertest.Agent;
   /** Delivers pending outbox events and runs due jobs, repeatedly, until nothing is left to do. */
   settle: () => Promise<void>;
-}
-
-export async function settle(container: Container): Promise<void> {
-  for (let round = 0; round < 20; round++) {
-    const events = await container.services.relay.drain();
-    const jobs = container.jobs instanceof MemoryJobQueue ? await container.jobs.drain() : 0;
-    if (!events && !jobs) return;
-  }
-  throw new Error('Background work did not settle');
 }
 
 export function useTestApp(overrides: ContainerOverrides & { env?: Record<string, string> } = {}): TestApp {
@@ -41,7 +31,7 @@ export function useTestApp(overrides: ContainerOverrides & { env?: Record<string
     ctx.routes = http.routes;
     ctx.app = buildApp(ctx.container, http);
     ctx.http = () => supertest.agent(ctx.app);
-    ctx.settle = () => settle(ctx.container);
+    ctx.settle = () => ctx.container.background.drain();
   });
 
   beforeEach(async () => {

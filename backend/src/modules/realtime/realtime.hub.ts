@@ -5,6 +5,8 @@ import type { PubSub } from '../../core/pubsub';
 const REALTIME_PUBSUB_CHANNEL = 'realtime:events';
 /** How long browsers wait before reconnecting a dropped stream. */
 const RECONNECT_MS = 5_000;
+/** Recent events kept per channel, so a reconnecting browser can replay what it missed. */
+export const REALTIME_REPLAY_BUFFER = 100;
 
 interface RealtimeMessage {
   /** `<epoch ms>-<seq>`, assigned by the publishing process so every instance replays the same ids. */

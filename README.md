@@ -324,7 +324,7 @@ The full lifecycle diagram and every consistency guarantee, each with the test t
 | Chain of Responsibility | `pricing/domain/stages.ts` (`MarkdownStage` → `BundleStage` → `CartDiscountStage` → `ShippingStage`) | An ordered pricing pipeline |
 | Builder | `catalog/product-query.builder.ts` | One query builder shared by the catalog, the agent and MCP |
 | Observer | `core/events/event-bus.ts` | Modules react to domain events without knowing each other |
-| Transactional outbox | `core/events/outbox.store.ts`, `outbox-relay.ts`, `queue-outbox-relay.ts` | Events commit with the state change and are delivered at least once |
+| Transactional outbox | `core/events/outbox.store.ts`, `core/outbox/relay.ts`, `core/outbox/delivery.ts` | Events commit with the state change and are delivered at least once |
 | Saga with compensation | `payments/refund.saga.ts` | Refunds across our database and the payment provider |
 | Command + registry | `agent/tools/agent-tool.ts`, `agent/tools/tool-registry.ts` | Each AI tool is a validated, permissioned command; MCP is generated from the registry |
 | Circuit breaker + retry | `core/resilience/circuit-breaker.ts`, `core/resilience/retry.ts` | Fail fast when a dependency is down; back off with jitter |

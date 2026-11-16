@@ -20,7 +20,8 @@ import { createRedis } from './redis';
  * application code.
  */
 export interface Infrastructure {
-  kind: 'memory' | 'redis';
+  /** True when the queue and pub/sub reach every process, so a separate worker can consume the jobs. */
+  sharedQueue: boolean;
   metrics: Metrics;
   queue: JobQueue;
   deadLetters: DeadLetterStore;
@@ -37,7 +38,7 @@ export function memoryInfrastructure(): Infrastructure {
   const pubsub = new LocalPubSub();
   const queue = new MemoryJobQueue(deadLetters, logger, { observer: metrics.jobObserver() });
   return {
-    kind: 'memory',
+    sharedQueue: false,
     metrics,
     queue,
     deadLetters,
@@ -66,7 +67,7 @@ function redisInfrastructure(url: string, prefix: string, options: Infrastructur
   const telemetry = options.tracing ? new BullMQOtel('storefront-jobs') : undefined;
   const queue = new BullMqJobQueue(redis, deadLetters, logger, { prefix, observer: metrics.jobObserver(), telemetry });
   return {
-    kind: 'redis',
+    sharedQueue: true,
     metrics,
     queue,
     deadLetters,
@@ -87,7 +88,7 @@ export function buildInfrastructure(env: Pick<Env, 'REDIS_URL' | 'QUEUE_PREFIX'>
 }
 
 /** `auto`: process jobs in the API only when there is no shared queue for a separate worker to drain. */
-export function runsJobsInProcess(env: Pick<Env, 'JOBS_IN_PROCESS'>, infra: Pick<Infrastructure, 'kind'>): boolean {
-  if (env.JOBS_IN_PROCESS === 'auto') return infra.kind === 'memory';
+export function runsJobsInProcess(env: Pick<Env, 'JOBS_IN_PROCESS'>, infra: Pick<Infrastructure, 'sharedQueue'>): boolean {
+  if (env.JOBS_IN_PROCESS === 'auto') return !infra.sharedQueue;
   return env.JOBS_IN_PROCESS === 'true';
 }
