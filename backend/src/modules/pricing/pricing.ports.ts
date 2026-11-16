@@ -1,7 +1,6 @@
-import { REVENUE_STATUSES, type Paise, type ProductSelector } from '@storefront/contracts';
+import type { Paise, ProductSelector } from '@storefront/contracts';
 import mongoose from 'mongoose';
 import { ProductModel } from '../catalog/product.model';
-import { OrderModel } from '../orders/order.model';
 
 export interface CatalogProduct {
   id: string;
@@ -14,13 +13,21 @@ export interface CatalogProduct {
   sizes: Array<{ size: string; stock: number }>;
 }
 
-/** What pricing needs from the catalog. Prices always come from here, never from the client. */
-export interface PricingCatalog {
-  findByIds(ids: readonly string[]): Promise<CatalogProduct[]>;
-  /** Cheapest in-stock products matching any of the selectors. */
-  findMatching(selectors: readonly ProductSelector[], limit: number): Promise<CatalogProduct[]>;
+export interface PieceQuery {
+  /** A size must have at least this many units (clearance targets deep stock). Default 1. */
+  minStock?: number;
+  /** Only products listed before this moment (clearance targets long-listed pieces). */
+  createdBefore?: Date;
 }
 
+/** What pricing (and the offers read model) needs from the catalog. Prices always come from here, never from the client. */
+export interface PricingCatalog {
+  findByIds(ids: readonly string[]): Promise<CatalogProduct[]>;
+  /** Cheapest in-stock products matching any of the selectors; no selectors match every product. */
+  findMatching(selectors: readonly ProductSelector[], limit: number, query?: PieceQuery): Promise<CatalogProduct[]>;
+}
+
+/** What pricing needs from orders, for segments such as first-time customers. */
 export interface CustomerHistory {
   completedOrderCount(userId: string): Promise<number>;
 }
@@ -58,26 +65,23 @@ export class MongoPricingCatalog implements PricingCatalog {
     return rows.map(toCatalogProduct);
   }
 
-  async findMatching(selectors: readonly ProductSelector[], limit: number): Promise<CatalogProduct[]> {
+  async findMatching(selectors: readonly ProductSelector[], limit: number, query: PieceQuery = {}): Promise<CatalogProduct[]> {
     const or = selectors.flatMap(s => [
       ...(s.productIds?.length ? [{ _id: { $in: s.productIds.filter(id => mongoose.isValidObjectId(id)) } }] : []),
       ...(s.slugs?.length ? [{ slug: { $in: s.slugs } }] : []),
       ...(s.categories?.length ? [{ category: { $in: s.categories } }] : []),
     ]);
-    if (!or.length) return [];
-    const rows = await ProductModel.find({ $or: or, 'sizes.stock': { $gt: 0 } }, PROJECTION)
+    const rows = await ProductModel.find(
+      {
+        ...(or.length && { $or: or }),
+        sizes: { $elemMatch: { stock: { $gte: Math.max(1, query.minStock ?? 1) } } },
+        ...(query.createdBefore && { createdAt: { $lte: query.createdBefore } }),
+      },
+      PROJECTION,
+    )
       .sort({ price: 1, _id: 1 })
       .limit(limit)
       .lean<ProductRow[]>();
     return rows.map(toCatalogProduct);
-  }
-}
-
-const COMPLETED_STATUSES = [...REVENUE_STATUSES, 'refunded'];
-
-export class MongoCustomerHistory implements CustomerHistory {
-  completedOrderCount(userId: string): Promise<number> {
-    if (!mongoose.isValidObjectId(userId)) return Promise.resolve(0);
-    return OrderModel.countDocuments({ userId, status: { $in: COMPLETED_STATUSES } });
   }
 }

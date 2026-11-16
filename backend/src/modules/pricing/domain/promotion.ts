@@ -3,6 +3,7 @@ import { buildAction } from './action.factory';
 import { CartDiscountAction, ConsumingAction, FreeShippingAction, MarkdownAction, type PromotionAction } from './actions';
 import { buildCondition } from './condition.factory';
 import type { Condition, ConditionResult } from './conditions';
+import { closedReason } from './schedule';
 
 /** Persistence-agnostic promotion definition (one immutable version of a promotion). */
 export interface PromotionDefinition {
@@ -75,11 +76,12 @@ export class CompiledPromotion {
     return this.action instanceof MarkdownAction ? this.action : undefined;
   }
 
+  /** Whether the promotion can apply at `now`: active, open by the clock (dates and time windows) and not used up. */
   liveness(now: Date): ConditionResult {
-    const { status, startsAt, endsAt, usageLimit, usedCount } = this.def;
+    const { status, usageLimit, usedCount } = this.def;
     if (status !== 'active') return { ok: false, reason: 'This offer is not active' };
-    if (startsAt && now < startsAt) return { ok: false, reason: 'This offer has not started yet' };
-    if (endsAt && now >= endsAt) return { ok: false, reason: 'This offer has expired' };
+    const closed = closedReason(this.def, now);
+    if (closed) return { ok: false, reason: closed };
     if (usageLimit !== undefined && usedCount >= usageLimit) return { ok: false, reason: 'This offer has been fully redeemed' };
     return { ok: true };
   }

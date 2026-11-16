@@ -2,7 +2,7 @@ import type { AdminUsersQuery, AuditLogQuery, UpdateUserRoleInput } from '@store
 import type { Response } from 'express';
 import type { AuthedReq, IdParams, Req } from '../../core/http/types';
 import type { AdminUsersService } from './admin-users.service';
-import type { AuditAnnotation } from './audit-trail';
+import { annotateAudit } from './audit-trail';
 import type { AuditService } from './audit.service';
 
 export class StaffController {
@@ -21,8 +21,7 @@ export class StaffController {
 
   updateRole = async (req: AuthedReq<UpdateUserRoleInput, unknown, IdParams>, res: Response) => {
     const { user, previous } = await this.adminUsers.changeRole(req.user, req.params.id, req.body.role);
-    const audit: AuditAnnotation = { targets: [user.id], changes: { role: { from: previous, to: user.role }, email: user.email } };
-    res.locals.audit = audit;
+    annotateAudit(res, { targets: [user.id], changes: { role: { from: previous, to: user.role }, email: user.email } });
     res.json({ user });
   };
 }

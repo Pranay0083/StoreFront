@@ -1,7 +1,7 @@
 import client, { type Registry } from 'prom-client';
 import type { Wiring } from '../../core/lifecycle';
 import type { AgentMetrics } from '../agent/agent.service';
-import type { PricingMetrics } from '../pricing/instrumented-pricing.service';
+import type { PricingMetrics } from '../pricing/pricing.service';
 
 /**
  * Business counters on the process registry. Order and refund counts are fed by domain-event

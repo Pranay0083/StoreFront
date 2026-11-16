@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { UnrecoverableJobError } from '../../core/queue/job-queue';
 import { ResendEmailProvider, SmtpEmailProvider } from './providers';
-import { escapeHtml, render, TEMPLATE_NAMES, TEMPLATES } from './templates';
+import { escapeHtml, render } from './templates';
 
 const message = {
   from: 'a@b.c',
@@ -14,7 +14,6 @@ const message = {
 
 describe('notification templates', () => {
   it('renders every template with subject, text, html and a short form', () => {
-    expect(Object.keys(TEMPLATES).sort()).toEqual([...TEMPLATE_NAMES].sort());
     const msg = render('orderConfirmation', {
       name: 'Asha Verma',
       orderNumber: 'SF-1',

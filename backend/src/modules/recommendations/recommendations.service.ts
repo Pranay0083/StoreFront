@@ -1,53 +1,22 @@
-import { REVENUE_STATUSES } from '@storefront/contracts';
-import mongoose, { Schema, Types } from 'mongoose';
+import { MAX_RECOMMENDATIONS, type RecommendedProduct, type Recommendations } from '@storefront/contracts';
 import type { Logger } from 'pino';
 import { CacheNamespace, type CacheObserver, type CacheProvider } from '../../core/cache/cache';
 import { NotFoundError } from '../../core/errors';
 import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
-import { ProductModel } from '../catalog/product.model';
-import { OrderModel } from '../orders/order.model';
-import { DEFAULT_THRESHOLDS, mineAssociations, type Association, type AssociationThresholds } from './association';
+import type { ProductRecord } from '../catalog/product.model';
+import { ProductQueryBuilder } from '../catalog/product-query.builder';
+import type { ProductRepository } from '../catalog/product.repository';
+import type { OrderRepository } from '../orders/order.repository';
+import { DEFAULT_THRESHOLDS, mineAssociations } from './association';
+import type { RecommendationRepository } from './recommendation.model';
 
 export const REBUILD_RECOMMENDATIONS_JOB = 'recommendations.rebuild';
-
-interface RecommendationRecord {
-  _id: string;
-  items: Association[];
-  computedAt: Date;
-}
-
-const recommendationSchema = new Schema<RecommendationRecord>(
-  {
-    _id: { type: String, required: true },
-    items: [{ _id: false, productId: String, pairCount: Number, support: Number, confidence: Number, lift: Number }],
-    computedAt: { type: Date, required: true },
-  },
-  { versionKey: false },
-);
-recommendationSchema.index({ computedAt: 1 });
-export const RecommendationModel = mongoose.model<RecommendationRecord>('Recommendation', recommendationSchema, 'recommendations');
-
-export type RecommendationSource = 'frequently-bought-together' | 'category-bestsellers';
-
-export interface RecommendedProduct {
-  _id: string;
-  title: string;
-  slug: string;
-  price: number;
-  compareAtPrice?: number | null;
-  images: string[];
-  category: string;
-  rating: number;
-  numReviews: number;
-  score?: { confidence: number; lift: number; pairCount: number };
-}
-
-export interface Recommendations {
-  productId: string;
-  source: RecommendationSource;
-  items: RecommendedProduct[];
-}
+const CACHE_TTL_SECONDS = 600;
+/** Larger than the biggest page plus the product itself. */
+const BESTSELLER_POOL = 2 * MAX_RECOMMENDATIONS;
+/** How many best sellers overall are considered when ranking a category. */
+const BESTSELLER_SCAN = 200;
 
 export interface RebuildStats {
   orders: number;
@@ -56,24 +25,38 @@ export interface RebuildStats {
   durationMs: number;
 }
 
-type ProductRow = RecommendedProduct & { sizes: Array<{ stock: number }> };
+export interface RecommendationSources {
+  products: Pick<ProductRepository, 'findById' | 'findManyByIds' | 'find'>;
+  orders: Pick<OrderRepository, 'paidBaskets' | 'bestSellingProductIds'>;
+  recommendations: RecommendationRepository;
+}
 
-const SUMMARY_FIELDS = { title: 1, slug: 1, price: 1, compareAtPrice: 1, images: 1, category: 1, rating: 1, numReviews: 1, sizes: 1 };
-const inStock = (p: { sizes?: Array<{ stock: number }> }) => (p.sizes ?? []).some(s => s.stock > 0);
-/** Larger than the biggest page (12) plus the product itself. */
-const BESTSELLER_POOL = 24;
+const inStock = (p: Pick<ProductRecord, 'sizes'>) => (p.sizes ?? []).some(s => s.stock > 0);
+
+const summary = (p: ProductRecord): RecommendedProduct => ({
+  _id: String(p._id),
+  title: p.title,
+  slug: p.slug,
+  price: p.price,
+  compareAtPrice: p.compareAtPrice ?? null,
+  images: p.images,
+  category: p.category,
+  rating: p.rating,
+  numReviews: p.numReviews,
+});
 
 export class RecommendationsService {
   private readonly cache: CacheNamespace;
 
   constructor(
+    private readonly sources: RecommendationSources,
     cache: CacheProvider,
     private readonly jobs: JobQueue,
     private readonly logger: Logger,
-    private readonly options: { rebuildIntervalMs: number; lookbackDays: number; thresholds?: AssociationThresholds },
+    private readonly options: { rebuildIntervalMs: number; lookbackDays: number },
     observer?: CacheObserver,
   ) {
-    this.cache = new CacheNamespace(cache, 'recommendations', 600, observer);
+    this.cache = new CacheNamespace(cache, 'recommendations', CACHE_TTL_SECONDS, observer);
   }
 
   register({ jobs, bus }: Wiring): void {
@@ -100,17 +83,10 @@ export class RecommendationsService {
     const started = performance.now();
     const since = new Date(now.getTime() - this.options.lookbackDays * 86_400_000);
     const baskets: string[][] = [];
-    const cursor = OrderModel.find({ status: { $in: REVENUE_STATUSES }, paidAt: { $gte: since } }, { 'items.productId': 1 })
-      .lean()
-      .cursor();
-    for await (const order of cursor) baskets.push(order.items.map(i => String(i.productId)));
+    for await (const basket of this.sources.orders.paidBaskets(since)) baskets.push(basket);
 
-    const rules = mineAssociations(baskets, this.options.thresholds ?? DEFAULT_THRESHOLDS);
-    const ops = [...rules].map(([productId, items]) => ({
-      replaceOne: { filter: { _id: productId }, replacement: { _id: productId, items, computedAt: now }, upsert: true },
-    }));
-    if (ops.length) await RecommendationModel.bulkWrite(ops, { ordered: false });
-    await RecommendationModel.deleteMany({ computedAt: { $lt: now } });
+    const rules = mineAssociations(baskets, DEFAULT_THRESHOLDS);
+    await this.sources.recommendations.replaceAll(rules, now);
     await this.cache.invalidate();
 
     const stats = {
@@ -123,29 +99,28 @@ export class RecommendationsService {
     return stats;
   }
 
-  forProduct(productId: string, limit = 4): Promise<Recommendations> {
+  forProduct(productId: string, limit: number): Promise<Recommendations> {
     return this.cache.getOrLoad(`${productId}:${limit}`, () => this.load(productId, limit));
   }
 
   private async load(productId: string, limit: number): Promise<Recommendations> {
-    const product = await ProductModel.findById(productId, { category: 1 }).lean<{ _id: Types.ObjectId; category: string }>();
+    const product = await this.sources.products.findById(productId);
     if (!product) throw new NotFoundError('Product not found');
 
-    const record = await RecommendationModel.findById(productId).lean<RecommendationRecord>();
-    if (record?.items.length) {
-      const ids = record.items.map(i => new Types.ObjectId(i.productId));
-      const products = await ProductModel.find({ _id: { $in: ids } }, SUMMARY_FIELDS).lean<ProductRow[]>();
+    const associations = await this.sources.recommendations.associationsFor(productId);
+    if (associations.length) {
+      const products = await this.sources.products.findManyByIds(associations.map(a => a.productId));
       const byId = new Map(products.filter(inStock).map(p => [String(p._id), p]));
-      const items = record.items
-        .filter(i => byId.has(i.productId))
-        .slice(0, limit)
-        .map(i => ({ ...this.summary(byId.get(i.productId)!), score: { confidence: i.confidence, lift: i.lift, pairCount: i.pairCount } }));
-      if (items.length) return { productId, source: 'frequently-bought-together', items };
+      const items = associations.flatMap(a => {
+        const p = byId.get(a.productId);
+        return p ? [{ ...summary(p), score: { confidence: a.confidence, lift: a.lift, pairCount: a.pairCount } }] : [];
+      });
+      if (items.length) return { productId, source: 'frequently-bought-together', items: items.slice(0, limit) };
     }
     return { productId, source: 'category-bestsellers', items: await this.categoryBestsellers(product, limit) };
   }
 
-  private async categoryBestsellers(product: { _id: Types.ObjectId; category: string }, limit: number): Promise<RecommendedProduct[]> {
+  private async categoryBestsellers(product: Pick<ProductRecord, '_id' | 'category'>, limit: number): Promise<RecommendedProduct[]> {
     const pool = await this.cache.getOrLoad(`bestsellers:${product.category}`, () => this.rankCategory(product.category));
     return pool.filter(p => p._id !== String(product._id)).slice(0, limit);
   }
@@ -155,37 +130,17 @@ export class RecommendationsService {
    * then top-rated. Only the candidates are loaded, never the whole category.
    */
   private async rankCategory(category: string): Promise<RecommendedProduct[]> {
-    const sold = await OrderModel.aggregate<{ _id: Types.ObjectId; units: number }>([
-      { $match: { status: { $in: REVENUE_STATUSES } } },
-      { $unwind: '$items' },
-      { $group: { _id: '$items.productId', units: { $sum: '$items.qty' } } },
-      { $sort: { units: -1 } },
-      { $limit: 200 },
-    ]);
-    const rank = new Map(sold.map((s, i) => [String(s._id), i]));
+    const sold = await this.sources.orders.bestSellingProductIds(BESTSELLER_SCAN);
+    const rank = new Map(sold.map((id, i) => [id, i]));
     const [bestSellers, topRated] = await Promise.all([
-      ProductModel.find({ category, _id: { $in: sold.map(s => s._id) } }, SUMMARY_FIELDS).lean<ProductRow[]>(),
-      ProductModel.find({ category }, SUMMARY_FIELDS).sort({ rating: -1, _id: -1 }).limit(BESTSELLER_POOL).lean<ProductRow[]>(),
+      this.sources.products.findManyByIds(sold),
+      this.sources.products.find(new ProductQueryBuilder().inCategory(category).sortBy('rating').page(1, BESTSELLER_POOL).build()),
     ]);
-    const candidates = new Map([...bestSellers, ...topRated].map(p => [String(p._id), p]));
+    const candidates = new Map([...bestSellers.filter(p => p.category === category), ...topRated].map(p => [String(p._id), p]));
     return [...candidates.values()]
       .filter(inStock)
       .sort((a, b) => (rank.get(String(a._id)) ?? Infinity) - (rank.get(String(b._id)) ?? Infinity) || b.rating - a.rating)
       .slice(0, BESTSELLER_POOL)
-      .map(p => this.summary(p));
-  }
-
-  private summary(p: RecommendedProduct): RecommendedProduct {
-    return {
-      _id: String(p._id),
-      title: p.title,
-      slug: p.slug,
-      price: p.price,
-      compareAtPrice: p.compareAtPrice ?? null,
-      images: p.images,
-      category: p.category,
-      rating: p.rating,
-      numReviews: p.numReviews,
-    };
+      .map(summary);
   }
 }

@@ -1,4 +1,3 @@
-import { REFUND_WINDOW_DAYS } from '@storefront/contracts';
 import { AdminController } from '../modules/admin/admin.controller';
 import { adminRoutes } from '../modules/admin/admin.routes';
 import { AdminUsersService } from '../modules/admin/admin-users.service';
@@ -47,22 +46,21 @@ import {
   RecommendationsController,
   recommendationsRoutes,
 } from '../modules/recommendations/recommendations.routes';
+import { RecommendationRepository } from '../modules/recommendations/recommendation.model';
 import { RecommendationsService } from '../modules/recommendations/recommendations.service';
 import { RealtimeHub } from '../modules/realtime/realtime.hub';
 import { RealtimeController, realtimeRoutes, registerRealtimeHandlers } from '../modules/realtime/realtime.routes';
 import { ImportsController, importsRoutes } from '../modules/imports/imports.routes';
 import { ImportsService } from '../modules/imports/imports.service';
 import { StorefrontRevalidator } from '../modules/storefront/storefront-revalidator';
-import { MongoOfferCatalog } from '../modules/offers/offer-catalog';
-import { OffersController, offersRoutes } from '../modules/offers/offers.routes';
+import { OffersController, offersRoutes, productBundlesRoutes } from '../modules/offers/offers.routes';
 import { OffersService } from '../modules/offers/offers.service';
 import { apiSpec, docsUiRoutes, openApiRoutes } from '../modules/docs/docs.routes';
-import { createSearchProvider } from '../modules/search/search.factory';
-import { SearchService } from '../modules/search/search.service';
+import { createSearch } from '../modules/search/search.factory';
 import { ProductRepository } from '../modules/catalog/product.repository';
 import { McpController } from '../modules/mcp/mcp.controller';
 import { AbandonedCartReminder } from '../modules/notifications/abandoned-cart';
-import { ConsoleMessagingProvider } from '../modules/notifications/channels';
+import { ConsoleProvider, type ShortMessage } from '../modules/notifications/channels';
 import { NotificationLogRepository } from '../modules/notifications/notification-log';
 import { registerNotificationHandlers } from '../modules/notifications/notification.handlers';
 import { NotificationDispatcher, NotificationService } from '../modules/notifications/notification.service';
@@ -75,32 +73,32 @@ import { OrderRepository } from '../modules/orders/order.repository';
 import { OrdersController } from '../modules/orders/orders.controller';
 import { ordersRoutes } from '../modules/orders/orders.routes';
 import { OrdersService } from '../modules/orders/orders.service';
-import { QueuedReservationScheduler } from '../modules/orders/reservation-jobs';
+import { OrderQueries } from '../modules/orders/order-queries';
+import { ReservationExpiry } from '../modules/orders/reservation-jobs';
 import { PaymentsController } from '../modules/payments/payments.controller';
 import { registerInventoryHandlers } from '../modules/inventory/inventory.handlers';
 import { InventoryController } from '../modules/inventory/inventory.controller';
 import { InventoryMovementRepository, StockReservationRepository } from '../modules/inventory/inventory.repository';
 import { inventoryRoutes } from '../modules/inventory/inventory.routes';
 import { InventoryService } from '../modules/inventory/inventory.service';
-import { PaymentGatewayFactory } from '../modules/payments/gateways/payment-gateway.factory';
+import { createPaymentGateway } from '../modules/payments/gateways/payment-gateway.factory';
 import { gatewayBreaker, ResilientPaymentGateway } from '../modules/payments/gateways/resilient.gateway';
 import { paymentsRoutes } from '../modules/payments/payments.routes';
 import { RefundSaga } from '../modules/payments/refund.saga';
 import { PaymentsService } from '../modules/payments/payments.service';
 import { WebhookEventRepository } from '../modules/payments/webhook-event.repository';
-import { DeliveredOrderPurchaseVerifier } from '../modules/reviews/purchase-verifier';
 import { ReviewRepository } from '../modules/reviews/review.repository';
 import { ReviewsController } from '../modules/reviews/reviews.controller';
 import { reviewsRoutes } from '../modules/reviews/reviews.routes';
 import { ReviewsService } from '../modules/reviews/reviews.service';
-import { BroadcastingPromotionCache } from '../modules/pricing/broadcasting-promotion.cache';
 import { PricingController, PromotionsController } from '../modules/pricing/pricing.controller';
-import { MongoCustomerHistory, MongoPricingCatalog } from '../modules/pricing/pricing.ports';
+import { MongoPricingCatalog } from '../modules/pricing/pricing.ports';
 import { registerPricingHandlers } from '../modules/pricing/pricing.handlers';
 import { adminPromotionsRoutes, pricingRoutes } from '../modules/pricing/pricing.routes';
 import { PromotionRedemptionRepository } from '../modules/pricing/promotion-redemption.model';
-import { InstrumentedPricingService } from '../modules/pricing/instrumented-pricing.service';
+import { PromotionCache } from '../modules/pricing/promotion.cache';
 import { PromotionRepository } from '../modules/pricing/promotion.repository';
+import { PricingService } from '../modules/pricing/pricing.service';
 import { PromotionsService } from '../modules/pricing/promotions.service';
 import { QuoteRepository } from '../modules/pricing/quote.model';
 import type { Env } from './config/env';
@@ -155,31 +153,25 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
   const tokens = new TokenService({ access: env.JWT_ACCESS_SECRET, refresh: env.JWT_REFRESH_SECRET });
   const inventory = new InventoryService(repositories.products, repositories.inventoryMovements, repositories.stockReservations, outbox);
-  const search = new SearchService(createSearchProvider(env), repositories.products);
-  const catalog = new CatalogService(repositories.products, inventory, tx, outbox, search);
+  const search = createSearch(env, repositories.products);
+  const catalog = new CatalogService(repositories.products, inventory, tx, outbox, search.engine);
   const cachedCatalog = new CachingCatalog(catalog, infra.cache, env.CATALOG_CACHE_TTL_SECONDS, metrics.cacheObserver());
   const cart = new CartService(repositories.carts, repositories.products);
-  const promotionCache = new BroadcastingPromotionCache(repositories.promotions, infra.pubsub, logger);
-  const pricing = new InstrumentedPricingService(
-    new MongoPricingCatalog(),
-    new MongoCustomerHistory(),
+  const promotionCache = new PromotionCache(repositories.promotions, infra.pubsub, logger);
+  const orderQueries = new OrderQueries();
+  const pricingCatalog = new MongoPricingCatalog();
+  const pricing = new PricingService(
+    pricingCatalog,
+    orderQueries,
     promotionCache,
     repositories.promotions,
     repositories.quotes,
     repositories.promotionRedemptions,
-  ).withMetrics(businessMetrics);
-  const offers = new OffersService(
-    repositories.promotions,
-    new MongoOfferCatalog(),
-    pricing,
-    infra.cache,
-    logger,
-    env.CATALOG_CACHE_TTL_SECONDS,
-    metrics.cacheObserver(),
+    businessMetrics,
   );
-  const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, relay, tx, {
+  const offers = new OffersService(promotionCache, pricingCatalog, pricing, infra.cache, logger, metrics.cacheObserver());
+  const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, relay, tx, logger, {
     reservationTtlMs: env.RESERVATION_TTL_MINUTES * 60_000,
-    refundWindowDays: REFUND_WINDOW_DAYS,
   });
   const llm = LLMProviderFactory.create(env);
   const agentActions = new PendingActionService(cart, orders, repositories.conversations, env.AGENT_ACTION_TTL_MINUTES * 60_000);
@@ -189,9 +181,10 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     orders: repositories.orders,
     users: repositories.users,
     pricing,
+    offers,
     actions: agentActions,
   });
-  const rawGateway = PaymentGatewayFactory.create({
+  const rawGateway = createPaymentGateway({
     keyId: env.RAZORPAY_KEY_ID,
     keySecret: env.RAZORPAY_KEY_SECRET,
     webhookSecret: env.RAZORPAY_WEBHOOK_SECRET,
@@ -200,9 +193,11 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   metrics.trackQueue(jobs).trackOutbox(outbox).trackCircuit(paymentGateway.breaker);
   if (llm) metrics.trackCircuit(llm.breaker);
 
-  const refunds = new RefundSaga(orders, inventory, paymentGateway, logger);
+  const refunds = new RefundSaga(orders, paymentGateway, logger);
+  const payments = new PaymentsService(paymentGateway, orders, repositories.webhookEvents, refunds, jobs, logger);
   const experiments = new ExperimentsService(infra.cache, 30, metrics.cacheObserver());
   const recommendations = new RecommendationsService(
+    { products: repositories.products, orders: repositories.orders, recommendations: new RecommendationRepository() },
     infra.cache,
     jobs,
     logger,
@@ -214,20 +209,15 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const storefront = env.STOREFRONT_REVALIDATE_SECRET
     ? new StorefrontRevalidator(
         { url: env.STOREFRONT_REVALIDATE_URL ?? `${env.FRONTEND_URL}/api/revalidate`, secret: env.STOREFRONT_REVALIDATE_SECRET },
-        repositories.products,
-        repositories.promotions,
-        jobs,
+        { products: repositories.products, jobs, promotions: promotionCache },
         logger,
       )
     : undefined;
-  const reservations = new QueuedReservationScheduler(orders, repositories.orders, jobs, logger, {
-    ttlMs: env.RESERVATION_TTL_MINUTES * 60_000,
-    sweepIntervalMs: env.RESERVATION_SWEEP_INTERVAL_MS,
-  });
+  const reservations = new ReservationExpiry(orders, jobs, logger, { sweepIntervalMs: env.RESERVATION_SWEEP_INTERVAL_MS });
 
   const emailProvider = createEmailProvider(env, logger);
-  const messagingProviders = [new ConsoleMessagingProvider('sms', logger), new ConsoleMessagingProvider('whatsapp', logger)];
-  const notifications = new NotificationService(emailProvider, messagingProviders, new NotificationLogRepository(), env.EMAIL_FROM, logger);
+  const smsProvider = new ConsoleProvider<ShortMessage>('sms', logger);
+  const notifications = new NotificationService(emailProvider, smsProvider, new NotificationLogRepository(), env.EMAIL_FROM, logger);
   const notificationDispatcher = new NotificationDispatcher(jobs, notifications);
   const abandonedCarts = new AbandonedCartReminder(
     repositories.carts,
@@ -245,7 +235,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
   const background = new Background({ bus: eventBus, jobs }, [
     relay,
-    search,
+    search.indexer,
     cachedCatalog,
     offers,
     businessMetrics,
@@ -253,6 +243,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
       registerInventoryHandlers(bus, { products: repositories.products, outbox, logger, lowStockThreshold: env.LOW_STOCK_THRESHOLD }),
     ({ bus }) => registerPricingHandlers(bus, { pricing, tx }),
     refunds,
+    payments,
     ({ bus }) => registerExperimentHandlers(bus, experiments),
     recommendations,
     ({ bus }) => registerRealtimeHandlers(bus, realtime),
@@ -290,13 +281,14 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     auth: new AuthService(repositories.users, new LoginThrottle(repositories.loginAttempts), repositories.authSessions, tokens),
     catalog,
     cachedCatalog,
-    search,
+    search: search.engine,
     inventory,
-    reviews: new ReviewsService(repositories.reviews, repositories.products, new DeliveredOrderPurchaseVerifier(), outbox),
+    reviews: new ReviewsService(repositories.reviews, repositories.products, orderQueries, outbox),
     cart,
     orders,
     refunds,
-    payments: new PaymentsService(paymentGateway, orders, repositories.webhookEvents, refunds, jobs),
+    payments,
+    paymentGateway,
     outbox,
     relay,
     reservations,
@@ -314,12 +306,12 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     ),
     promotionCache,
     pricing,
-    promotions: new PromotionsService(repositories.promotions, promotionCache, pricing, tx, outbox),
+    promotions: new PromotionsService(repositories.promotions, promotionCache, pricing, tx, outbox, logger),
     offers,
     storefront,
     jobsAdmin: new JobsAdminService(jobs, infra.deadLetters, outbox, relay),
     emailProvider,
-    messagingProviders,
+    smsProvider,
     notifications,
     notificationDispatcher,
     abandonedCarts,
@@ -332,7 +324,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const health = new HealthMonitor([
     mongoCheck,
     { name: 'queue', critical: true, check: () => jobs.ping() },
-    ...(search.provider.requiresIndexing ? [{ name: 'search', critical: false, check: () => search.provider.ping() }] : []),
+    ...(search.engine.requiresIndexing ? [{ name: 'search', critical: false, check: () => search.engine.ping() }] : []),
   ]);
 
   return { env, infra, jobs, metrics, health, tx, eventBus, background, repositories, services };
@@ -354,11 +346,11 @@ export function buildHttp(container: Container) {
     reviews: new ReviewsController(services.reviews),
     cart: new CartController(services.cart),
     orders: new OrdersController(services.orders),
-    payments: new PaymentsController(services.payments),
+    payments: new PaymentsController(services.payments, services.paymentGateway),
     agent: new AgentController(services.agent, services.agentActions, services.agentUsage),
     mcp: new McpController(services.agentTools),
     admin: new AdminController(services.admin),
-    inventory: new InventoryController(services.inventory),
+    inventory: new InventoryController(services.inventory, container.repositories.inventoryMovements),
     staff: new StaffController(services.audit, services.adminUsers),
     pricing: new PricingController(services.pricing),
     promotions: new PromotionsController(services.promotions),
@@ -407,6 +399,7 @@ export function buildHttp(container: Container) {
       docs: { 'POST /': { summary: 'Model Context Protocol endpoint (JSON-RPC over streamable HTTP)' } },
     },
     { path: '/pricing', router: pricingRoutes(controllers.pricing, guards) },
+    { path: '/pricing', router: productBundlesRoutes(controllers.offers) },
     {
       path: '/offers',
       router: offersRoutes(controllers.offers),

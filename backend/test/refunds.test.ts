@@ -1,7 +1,10 @@
 import mongoose from 'mongoose';
+import pino from 'pino';
 import { describe, expect, it, vi } from 'vitest';
 import { OutboxModel } from '../src/core/events/outbox.model';
 import { logger } from '../src/core/logger';
+import { MongoDeadLetterStore } from '../src/core/queue/dead-letter.store';
+import { MemoryJobQueue } from '../src/core/queue/memory-job-queue';
 import { ProductModel as Product } from '../src/modules/catalog/product.model';
 import { InventoryMovementModel as Movement } from '../src/modules/inventory/inventory-movement.model';
 import { recordOpeningBalances } from '../src/modules/inventory/opening-balances';
@@ -52,7 +55,15 @@ function fakeGateway(refund: () => Promise<RefundResult>): PaymentGateway {
   };
 }
 
-const sagaWith = (gateway: PaymentGateway) => new RefundSaga(t.container.services.orders, t.container.services.inventory, gateway, logger);
+const sagaWith = (gateway: PaymentGateway) => new RefundSaga(t.container.services.orders, gateway, logger);
+
+/** Payments with its own job queue, so a test can process webhooks against a fake gateway. */
+function paymentsWith(gateway: PaymentGateway, saga: RefundSaga) {
+  const jobs = new MemoryJobQueue(new MongoDeadLetterStore(), pino({ level: 'silent' }));
+  const payments = new PaymentsService(gateway, t.container.services.orders, new WebhookEventRepository(), saga, jobs, logger);
+  payments.register({ bus: t.container.eventBus, jobs });
+  return { payments, jobs };
+}
 
 describe('refund saga (demo gateway)', () => {
   it('refunds a paid order cancelled by the customer and releases its stock', async () => {
@@ -156,16 +167,17 @@ describe('refund saga (asynchronous gateway)', () => {
     expect((await Order.findById(order._id).lean())!.refunds![0]).toMatchObject({ status: 'pending', gatewayRefundId: 'rfnd_async' });
     expect(await stockOf(product._id)).toBe(8);
 
-    const payments = new PaymentsService(gateway, t.container.services.orders, new WebhookEventRepository(), saga);
+    const { payments, jobs } = paymentsWith(gateway, saga);
     const body = {
       event: 'refund.processed',
       payload: { refund: { entity: { id: 'rfnd_async', payment_id: 'pay_async', status: 'processed' } } },
     };
     const send = (eventId: string) =>
       payments.handleWebhook({ rawBody: Buffer.from(JSON.stringify(body)), signature: 'sig', eventId, payload: body });
-    await expect(send('evt_r1')).resolves.toEqual({ status: 'processed' });
+    await expect(send('evt_r1')).resolves.toEqual({ status: 'accepted' });
     await expect(send('evt_r1')).resolves.toEqual({ status: 'duplicate_ignored' });
-    await expect(send('evt_r2')).resolves.toEqual({ status: 'processed' });
+    await expect(send('evt_r2')).resolves.toEqual({ status: 'accepted' });
+    await jobs.drain();
 
     expect(await statusOf(order._id)).toBe('refunded');
     expect(await stockOf(product._id)).toBe(10);
@@ -180,12 +192,13 @@ describe('refund saga (asynchronous gateway)', () => {
     await t.http().post(`${API}/orders/${order._id}/cancel`).set(bearer(buyer.token)).expect(200);
     await saga.submit(order._id);
 
-    const payments = new PaymentsService(gateway, t.container.services.orders, new WebhookEventRepository(), saga);
+    const { payments, jobs } = paymentsWith(gateway, saga);
     const body = {
       event: 'refund.failed',
       payload: { refund: { entity: { id: 'rfnd_fail', payment_id: 'x', status: 'failed', error_description: 'Account closed' } } },
     };
     await payments.handleWebhook({ rawBody: Buffer.from('{}'), signature: 'sig', eventId: 'evt_f1', payload: body });
+    await jobs.drain();
 
     const restored = (await Order.findById(order._id).lean())!;
     expect(restored.status).toBe('packed');

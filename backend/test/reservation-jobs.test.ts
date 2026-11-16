@@ -6,7 +6,7 @@ import { MemoryJobQueue } from '../src/core/queue/memory-job-queue';
 import { ProductModel as Product } from '../src/modules/catalog/product.model';
 import { recordOpeningBalances } from '../src/modules/inventory/opening-balances';
 import { OrderModel as Order } from '../src/modules/orders/order.model';
-import { EXPIRE_RESERVATION_JOB, QueuedReservationScheduler } from '../src/modules/orders/reservation-jobs';
+import { EXPIRE_RESERVATION_JOB, ReservationExpiry } from '../src/modules/orders/reservation-jobs';
 import { EventBus } from '../src/core/events/event-bus';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
@@ -30,14 +30,7 @@ async function placeOrder() {
 function scheduler() {
   let now = Date.now();
   const jobs = new MemoryJobQueue(new MongoDeadLetterStore(), pino({ level: 'silent' }), { clock: () => now });
-  const s = new QueuedReservationScheduler(
-    t.container.services.orders,
-    t.container.repositories.orders,
-    jobs,
-    pino({ level: 'silent' }),
-    { ttlMs: TTL_MS, sweepIntervalMs: 60_000 },
-    () => now,
-  );
+  const s = new ReservationExpiry(t.container.services.orders, jobs, pino({ level: 'silent' }), { sweepIntervalMs: 60_000 }, () => now);
   s.register({ bus: new EventBus(), jobs });
   return { s, jobs, advance: (ms: number) => (now += ms) };
 }

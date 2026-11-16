@@ -1,5 +1,5 @@
 import { FREE_SHIPPING_THRESHOLD, formatINR, type Paise, type PricingSuggestion } from '@storefront/contracts';
-import { TieredAction } from './actions';
+import { describeTierReward, TieredAction } from './actions';
 import { type BundleApplication, type BundleCandidate, optimizeBundles, type OptimizerOptions } from './bundle-optimizer';
 import { subtotalThresholds } from './condition.factory';
 import type { EffectiveLine, PricingContext } from './pricing-line';
@@ -107,7 +107,7 @@ function spendMoreSuggestions({ ctx, state, cartPromotions, ineligibleCartPromot
     out.push({
       kind: 'spend-more',
       promotionId: promo.id,
-      message: `Spend ${formatINR(gap)} more to get ${TieredAction.describeReward(next)} with "${promo.name}".`,
+      message: `Spend ${formatINR(gap)} more to get ${describeTierReward(next)} with "${promo.name}".`,
       addedCost: gap,
       extraSavings: Math.max(0, action.discountAtTier(next, next.minSubtotal) - current),
     });

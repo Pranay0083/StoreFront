@@ -1,18 +1,21 @@
-import { isStaff, type Permission, type Role } from '@storefront/contracts';
+import { isStaff, type Permission } from '@storefront/contracts';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { ForbiddenError } from '../../core/errors';
+import { ForbiddenError, UnauthorizedError } from '../../core/errors';
 import { withAccess } from '../../core/http/access';
 import { ACCESS_COOKIE } from '../../core/http/cookies';
 import type { AuthUser } from '../../core/http/types';
 import type { AuthService } from './auth.service';
-
-export { ACCESS_COOKIE, REFRESH_COOKIE } from '../../core/http/cookies';
 
 /** An explicit Bearer header wins over cookies so API clients are never mistaken for a browser session. */
 function extractToken(req: Request): string | undefined {
   const header = req.headers.authorization;
   if (header?.startsWith('Bearer ')) return header.slice(7);
   return req.cookies?.[ACCESS_COOKIE] as string | undefined;
+}
+
+/** Records the staff grant on the request; the audit trail logs every mutating request that carries one. */
+function grant(req: Request, permissions: Permission[]): void {
+  req.authz = { permissions: [...new Set([...(req.authz?.permissions ?? []), ...permissions])] };
 }
 
 export class AuthGuards {
@@ -32,11 +35,13 @@ export class AuthGuards {
     { authentication: 'required' },
   );
 
+  /** A missing, expired or revoked token means a guest; anything else (e.g. the database being down) is still an error. */
   readonly optionalAuth: RequestHandler = withAccess(
     async (req: Request, _res: Response, next: NextFunction) => {
       try {
         await this.resolve(req);
-      } catch {
+      } catch (err) {
+        if (!(err instanceof UnauthorizedError)) throw err;
         req.user = undefined;
       }
       next();
@@ -49,33 +54,21 @@ export class AuthGuards {
     async (req: Request, _res: Response, next: NextFunction) => {
       const user = await this.resolve(req);
       if (!isStaff(user.role)) throw new ForbiddenError('Staff access required');
+      grant(req, []);
       next();
     },
     { authentication: 'required' },
   );
 
-  /** Requires every listed permission and records the grant for the audit trail. */
+  /** Requires every listed permission. */
   requirePermission(...required: [Permission, ...Permission[]]): RequestHandler {
     const guard = async (req: Request, _res: Response, next: NextFunction) => {
       const user = await this.resolve(req);
       const missing = required.find(p => !user.permissions.includes(p));
       if (missing) throw new ForbiddenError(`Missing permission: ${missing}`);
-      req.authz = { permissions: [...new Set([...(req.authz?.permissions ?? []), ...required])] };
+      grant(req, required);
       next();
     };
     return withAccess(guard, { authentication: 'required', permissions: required });
   }
-
-  requireRole(role: Role): RequestHandler {
-    const guard = async (req: Request, _res: Response, next: NextFunction) => {
-      const user = await this.resolve(req);
-      if (user.role !== role) throw new ForbiddenError(`${role} access required`);
-      req.authz = { permissions: [`role:${role}`] };
-      next();
-    };
-    return withAccess(guard, { authentication: 'required', role });
-  }
-
-  /** @deprecated Prefer `requirePermission(...)`; kept so admin-only routes keep working. */
-  readonly requireAdmin: RequestHandler = this.requireRole('admin');
 }

@@ -1,42 +1,41 @@
 import { TooManyRequestsError } from '../../core/errors';
 import { logger } from '../../core/logger';
+import { backoffDelay } from '../../core/resilience/retry';
 import type { LoginAttemptRepository } from './login-attempt.repository';
 
-export interface ThrottlePolicy {
-  scope: 'ip_email' | 'email';
+interface ThrottlePolicy {
+  key: (ip: string, email: string) => string;
   /** Failures allowed before any delay applies. */
   freeAttempts: number;
   baseDelayMs: number;
   maxDelayMs: number;
 }
 
+const IP_EMAIL: ThrottlePolicy = {
+  key: (ip, email) => `ip:${ip}|email:${email}`,
+  freeAttempts: 3,
+  baseDelayMs: 1_000,
+  maxDelayMs: 15 * 60_000,
+};
+const EMAIL: ThrottlePolicy = { key: (_ip, email) => `email:${email}`, freeAttempts: 10, baseDelayMs: 2_000, maxDelayMs: 15 * 60_000 };
+
 /**
  * Per IP+email keeps a single attacker slow without letting them lock the real owner out from
  * another network; the looser per-email policy slows credential stuffing spread across many IPs.
  */
-export const LOGIN_THROTTLE_POLICIES: readonly ThrottlePolicy[] = [
-  { scope: 'ip_email', freeAttempts: 3, baseDelayMs: 1_000, maxDelayMs: 15 * 60_000 },
-  { scope: 'email', freeAttempts: 10, baseDelayMs: 2_000, maxDelayMs: 15 * 60_000 },
-];
+export const LOGIN_THROTTLE_POLICIES: readonly ThrottlePolicy[] = [IP_EMAIL, EMAIL];
 
 export const backoffMs = (failures: number, p: ThrottlePolicy) =>
-  failures < p.freeAttempts ? 0 : Math.min(p.maxDelayMs, p.baseDelayMs * 2 ** (failures - p.freeAttempts));
+  failures < p.freeAttempts ? 0 : backoffDelay(failures - p.freeAttempts + 1, { ...p, jitter: 'none' });
 
 export class LoginThrottle {
-  constructor(
-    private readonly attempts: LoginAttemptRepository,
-    private readonly policies: readonly ThrottlePolicy[] = LOGIN_THROTTLE_POLICIES,
-  ) {}
-
-  private key(policy: ThrottlePolicy, ip: string, email: string) {
-    return policy.scope === 'email' ? `email:${email}` : `ip:${ip}|email:${email}`;
-  }
+  constructor(private readonly attempts: LoginAttemptRepository) {}
 
   async assertAllowed(ip: string, email: string, now = new Date()): Promise<void> {
-    const keys = this.policies.map(p => this.key(p, ip, email));
+    const keys = LOGIN_THROTTLE_POLICIES.map(p => p.key(ip, email));
     const records = new Map((await this.attempts.findMany(keys)).map(r => [r.key, r]));
     let waitMs = 0;
-    for (const [i, policy] of this.policies.entries()) {
+    for (const [i, policy] of LOGIN_THROTTLE_POLICIES.entries()) {
       const record = records.get(keys[i]);
       if (!record) continue;
       const until = record.lastFailureAt.getTime() + backoffMs(record.failures, policy);
@@ -50,11 +49,11 @@ export class LoginThrottle {
   }
 
   async recordFailure(ip: string, email: string, now = new Date()): Promise<void> {
-    await Promise.all(this.policies.map(p => this.attempts.recordFailure(this.key(p, ip, email), now)));
+    await Promise.all(LOGIN_THROTTLE_POLICIES.map(p => this.attempts.recordFailure(p.key(ip, email), now)));
   }
 
+  /** Only this network's counter resets: the per-email count is evidence of a spread-out attack the owner's login must not erase. */
   async recordSuccess(ip: string, email: string): Promise<void> {
-    const local = this.policies.find(p => p.scope === 'ip_email');
-    if (local) await this.attempts.clear(this.key(local, ip, email));
+    await this.attempts.clear(IP_EMAIL.key(ip, email));
   }
 }

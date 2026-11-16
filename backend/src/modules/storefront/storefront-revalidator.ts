@@ -3,7 +3,8 @@ import type { Wiring } from '../../core/lifecycle';
 import type { logger as appLogger } from '../../core/logger';
 import { UnrecoverableJobError, type JobQueue } from '../../core/queue/job-queue';
 import type { ProductRepository } from '../catalog/product.repository';
-import { nextBoundary, SCHEDULE_HORIZON_MS, type Scheduled } from '../offers/offer-schedule';
+import { SCHEDULE_HORIZON_MS } from '../pricing/domain/schedule';
+import type { LivePromotions } from '../pricing/promotion.cache';
 
 export const REVALIDATE_STOREFRONT_JOB = 'storefront.revalidate';
 export const OFFER_BOUNDARY_JOB = 'storefront.offer-boundary';
@@ -23,28 +24,23 @@ export interface RevalidateJob {
 }
 
 export interface OfferBoundaryJob {
-  promotionId: string;
-  version: number;
-  /** False for a horizon checkpoint that only looks for the next boundary again. */
+  /** False for a horizon checkpoint that only looks for the next change again. */
   revalidate: boolean;
 }
 
-type ScheduledPromotion = Scheduled & { _id: unknown; version: number };
-
-export interface PromotionSchedule {
-  findById(id: string): Promise<ScheduledPromotion | null>;
-  findActive(): Promise<ScheduledPromotion[]>;
-}
-
 type Logger = Pick<typeof appLogger, 'debug' | 'warn'>;
+
+export interface StorefrontRevalidatorDeps {
+  products: Pick<ProductRepository, 'findById'>;
+  jobs: JobQueue;
+  promotions: LivePromotions;
+}
 
 /** Tells the Next.js storefront which cached pages are stale; best-effort, pages also expire on their own. */
 export class StorefrontRevalidator {
   constructor(
     private readonly config: StorefrontRevalidatorConfig,
-    private readonly products: Pick<ProductRepository, 'findById'>,
-    private readonly promotions: PromotionSchedule,
-    private readonly jobs: Pick<JobQueue, 'enqueue'>,
+    private readonly deps: StorefrontRevalidatorDeps,
     private readonly logger: Logger,
     private readonly http: typeof fetch = fetch,
     private readonly clock: () => Date = () => new Date(),
@@ -56,7 +52,7 @@ export class StorefrontRevalidator {
     if (productIds.length) tags.add(STOREFRONT_TAGS.products).add(STOREFRONT_TAGS.offers);
     for (const id of new Set(productIds)) {
       tags.add(STOREFRONT_TAGS.productId(id));
-      const product = await this.products.findById(id);
+      const product = await this.deps.products.findById(id);
       if (product) tags.add(STOREFRONT_TAGS.product(product.slug));
     }
     return [...tags].sort();
@@ -78,8 +74,8 @@ export class StorefrontRevalidator {
     throw new Error(`Storefront revalidation failed with ${res.status}`);
   }
 
-  register({ bus, jobs }: Wiring): void {
-    jobs.register<RevalidateJob>({
+  register({ bus }: Wiring): void {
+    this.deps.jobs.register<RevalidateJob>({
       name: REVALIDATE_STOREFRONT_JOB,
       queue: 'maintenance',
       attempts: 3,
@@ -91,50 +87,36 @@ export class StorefrontRevalidator {
         this.logger.debug({ tags }, 'Storefront cache revalidated');
       },
     });
-    jobs.register<OfferBoundaryJob>({
+    this.deps.jobs.register<OfferBoundaryJob>({
       name: OFFER_BOUNDARY_JOB,
       queue: 'maintenance',
       attempts: 3,
       backoffMs: 5_000,
-      handler: async ({ promotionId, version, revalidate }) => {
-        const promotion = await this.promotions.findById(promotionId);
-        // A newer version scheduled its own boundaries; this one is stale.
-        if (!promotion || promotion.version !== version) return;
+      handler: async ({ revalidate }) => {
         if (revalidate) {
           await this.revalidate([STOREFRONT_TAGS.offers]);
-          this.logger.debug({ promotionId, version }, 'Offer started or stopped on schedule; storefront revalidated');
+          this.logger.debug('An offer started or stopped on schedule; storefront revalidated');
         }
-        await this.schedule(promotion);
+        await this.scheduleNextChange();
       },
     });
 
     bus.subscribe('ProductChanged', 'storefront.revalidate-product', e => this.enqueue({ productIds: [e.payload.productId] }));
     bus.subscribe('StockChanged', 'storefront.revalidate-stock', e => this.enqueue({ productIds: e.payload.productIds }));
     bus.subscribe('PromotionChanged', 'storefront.revalidate-offers', () => this.enqueue({ tags: [STOREFRONT_TAGS.offers] }));
-    bus.subscribe('PromotionChanged', 'storefront.schedule-offer-boundaries', async e => {
-      const promotion = await this.promotions.findById(e.payload.promotionId);
-      if (promotion && promotion.version === e.payload.version) await this.schedule(promotion);
-    });
+    bus.subscribe('PromotionChanged', 'storefront.schedule-offer-boundaries', () => this.scheduleNextChange());
   }
 
-  /** Re-arms every active promotion's next boundary, e.g. after an in-memory queue lost its delayed jobs on restart. */
+  /** Re-arms the next offer boundary, e.g. after an in-memory queue lost its delayed jobs on restart. */
   async start(): Promise<void> {
-    const active = await this.promotions.findActive().catch(err => {
-      this.logger.warn({ err }, 'Could not schedule offer boundaries');
-      return [];
-    });
-    for (const promotion of active) {
-      await this.schedule(promotion).catch(err =>
-        this.logger.warn({ err, promotionId: String(promotion._id) }, 'Could not schedule offer boundary'),
-      );
-    }
+    await this.scheduleNextChange().catch(err => this.logger.warn({ err }, 'Could not schedule offer boundaries'));
   }
 
   enqueue({ productIds = [], tags = [] }: RevalidateJob): Promise<void> {
     if (!productIds.length && !tags.length) return Promise.resolve();
     const ids = [...new Set(productIds)].sort();
     const extra = [...new Set(tags)].sort();
-    return this.jobs.enqueue(
+    return this.deps.jobs.enqueue(
       REVALIDATE_STOREFRONT_JOB,
       { productIds: ids, tags: extra },
       { delayMs: COALESCE_MS, jobId: `revalidate:${ids.join(',')}|${extra.join(',')}` },
@@ -142,24 +124,20 @@ export class StorefrontRevalidator {
   }
 
   /**
-   * Time passing fires no event, so a promotion's next start or stop (its window, or a recurring
-   * day/hour window) is a delayed job that revalidates the offers tag and then arms the one after.
-   * Boundaries beyond the horizon get a checkpoint that looks again, keeping every delay short.
+   * Time passing fires no event, so the next moment any offer starts or stops (its dates, or a
+   * recurring day/hour window) is a delayed job that revalidates the offers tag and then arms the
+   * one after. With nothing inside the horizon, a checkpoint on a fixed grid looks again within it.
+   * A job armed before a promotion changed may still fire; it only revalidates once more and re-arms,
+   * and job ids are the run time, so every chain lands on the same next job.
    */
-  async schedule(promotion: ScheduledPromotion): Promise<void> {
+  async scheduleNextChange(): Promise<void> {
     const now = this.clock();
-    const promotionId = String(promotion._id);
-    const at = nextBoundary(promotion, now);
-    const later = [promotion.startsAt, promotion.endsAt].some(d => d && d.getTime() > now.getTime() + SCHEDULE_HORIZON_MS);
-    const runAt = at ?? (later ? new Date(now.getTime() + SCHEDULE_HORIZON_MS) : undefined);
-    if (!runAt) return;
-    await this.jobs.enqueue<OfferBoundaryJob>(
+    const { nextChangeAt } = await this.deps.promotions.liveAt(now);
+    const runAt = nextChangeAt ?? new Date((Math.floor(now.getTime() / SCHEDULE_HORIZON_MS) + 1) * SCHEDULE_HORIZON_MS);
+    await this.deps.jobs.enqueue<OfferBoundaryJob>(
       OFFER_BOUNDARY_JOB,
-      { promotionId, version: promotion.version, revalidate: Boolean(at) },
-      {
-        delayMs: runAt.getTime() - now.getTime() + BOUNDARY_GRACE_MS,
-        jobId: `offer-boundary:${promotionId}:${promotion.version}:${runAt.getTime()}`,
-      },
+      { revalidate: Boolean(nextChangeAt) },
+      { delayMs: runAt.getTime() - now.getTime() + BOUNDARY_GRACE_MS, jobId: `offer-boundary:${runAt.getTime()}` },
     );
   }
 }

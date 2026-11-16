@@ -1,14 +1,18 @@
-import { IdParamsSchema } from '@storefront/contracts';
+import { IdParamsSchema, MAX_RECOMMENDATIONS } from '@storefront/contracts';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { handler } from '../../core/http/handler';
 import type { AuthedReq, Req } from '../../core/http/types';
 import { validate } from '../../core/http/validate';
 import type { JobQueue } from '../../core/queue/job-queue';
+import { annotateAudit } from '../admin/audit-trail';
 import type { AuthGuards } from '../auth/auth.guards';
 import { REBUILD_RECOMMENDATIONS_JOB, type RecommendationsService } from './recommendations.service';
 
-export const RecommendationsQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(12).catch(4).default(4) });
+const DEFAULT_RECOMMENDATIONS = 4;
+const RecommendationsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(MAX_RECOMMENDATIONS).catch(DEFAULT_RECOMMENDATIONS),
+});
 
 export class RecommendationsController {
   constructor(
@@ -23,7 +27,7 @@ export class RecommendationsController {
 
   rebuild = async (req: AuthedReq, res: Response) => {
     await this.jobs.enqueue(REBUILD_RECOMMENDATIONS_JOB, {}, { jobId: `recommendations-manual-${Math.floor(Date.now() / 60_000)}` });
-    res.locals.audit = { targets: ['recommendations'], changes: { action: 'rebuild', by: req.user.id } };
+    annotateAudit(res, { targets: ['recommendations'], changes: { action: 'rebuild', by: req.user.id } });
     res.status(202).json({ queued: true });
   };
 }

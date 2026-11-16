@@ -1,10 +1,12 @@
 import {
   EvaluateQuerySchema,
+  ExperimentKeySchema,
   ExperimentInputSchema,
   ExperimentUpdateSchema,
   ExposureInputSchema,
   FlagInputSchema,
   FlagUpdateSchema,
+  staffActor,
   type EvaluateQuery,
   type ExperimentInput,
   type ExperimentUpdate,
@@ -18,10 +20,11 @@ import type { EventBus } from '../../core/events/event-bus';
 import { handler } from '../../core/http/handler';
 import type { AuthedReq, Req } from '../../core/http/types';
 import { validate } from '../../core/http/validate';
+import { annotateAudit } from '../admin/audit-trail';
 import type { AuthGuards } from '../auth/auth.guards';
 import type { ExperimentsService } from './experiments.service';
 
-export const KeyParamsSchema = z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9-]{1,48}$/, 'Invalid key') });
+const KeyParamsSchema = z.object({ key: ExperimentKeySchema });
 type KeyParams = z.infer<typeof KeyParamsSchema>;
 
 export class ExperimentsController {
@@ -41,20 +44,20 @@ export class ExperimentsController {
   };
 
   createFlag = async (req: AuthedReq<FlagInput>, res: Response) => {
-    const flag = await this.experiments.createFlag(req.body, `admin:${req.user.id}`);
-    res.locals.audit = { targets: [flag.key], changes: req.body };
+    const flag = await this.experiments.createFlag(req.body, staffActor(req.user.id));
+    annotateAudit(res, { targets: [flag.key], changes: req.body });
     res.status(201).json(flag);
   };
 
   updateFlag = async (req: AuthedReq<FlagUpdate, unknown, KeyParams>, res: Response) => {
-    const flag = await this.experiments.updateFlag(req.params.key, req.body, `admin:${req.user.id}`);
-    res.locals.audit = { targets: [flag.key], changes: req.body };
+    const flag = await this.experiments.updateFlag(req.params.key, req.body, staffActor(req.user.id));
+    annotateAudit(res, { targets: [flag.key], changes: req.body });
     res.json(flag);
   };
 
   deleteFlag = async (req: AuthedReq<unknown, unknown, KeyParams>, res: Response) => {
     await this.experiments.deleteFlag(req.params.key);
-    res.locals.audit = { targets: [req.params.key], changes: { action: 'delete' } };
+    annotateAudit(res, { targets: [req.params.key], changes: { action: 'delete' } });
     res.json({ ok: true });
   };
 
@@ -67,20 +70,20 @@ export class ExperimentsController {
   };
 
   createExperiment = async (req: AuthedReq<ExperimentInput>, res: Response) => {
-    const experiment = await this.experiments.createExperiment(req.body, `admin:${req.user.id}`);
-    res.locals.audit = { targets: [experiment.key], changes: req.body };
+    const experiment = await this.experiments.createExperiment(req.body, staffActor(req.user.id));
+    annotateAudit(res, { targets: [experiment.key], changes: req.body });
     res.status(201).json(experiment);
   };
 
   updateExperiment = async (req: AuthedReq<ExperimentUpdate, unknown, KeyParams>, res: Response) => {
-    const experiment = await this.experiments.updateExperiment(req.params.key, req.body, `admin:${req.user.id}`);
-    res.locals.audit = { targets: [experiment.key], changes: req.body };
+    const experiment = await this.experiments.updateExperiment(req.params.key, req.body, staffActor(req.user.id));
+    annotateAudit(res, { targets: [experiment.key], changes: req.body });
     res.json(experiment);
   };
 
   deleteExperiment = async (req: AuthedReq<unknown, unknown, KeyParams>, res: Response) => {
     await this.experiments.deleteExperiment(req.params.key);
-    res.locals.audit = { targets: [req.params.key], changes: { action: 'delete' } };
+    annotateAudit(res, { targets: [req.params.key], changes: { action: 'delete' } });
     res.json({ ok: true });
   };
 

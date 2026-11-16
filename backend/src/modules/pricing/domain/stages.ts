@@ -4,7 +4,7 @@ import type { MarkdownResult } from './markdown';
 import type { PricingState } from './pricing-state';
 import type { CompiledPromotion } from './promotion';
 
-/** Chain of Responsibility: each stage prices one concern, then hands the state to the next. */
+/** Each stage prices one concern, then hands the state to the next. */
 export abstract class PricingStage {
   private next?: PricingStage;
 

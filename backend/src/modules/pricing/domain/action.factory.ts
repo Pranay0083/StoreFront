@@ -12,7 +12,7 @@ import {
   TieredAction,
 } from './actions';
 
-/** Factory: maps a stored action spec onto its pricing strategy. */
+/** Maps a stored action spec onto the action that prices it. */
 export function buildAction(spec: ActionSpec): PromotionAction {
   switch (spec.type) {
     case 'fixedBundle':

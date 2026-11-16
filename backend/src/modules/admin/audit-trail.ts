@@ -3,10 +3,16 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { logger } from '../../core/logger';
 import type { AuditService } from './audit.service';
 
-/** Controllers can enrich their entry via `res.locals.audit`, e.g. with a before/after diff. */
 export interface AuditAnnotation {
   targets?: string[];
   changes?: Record<string, unknown>;
+}
+
+const annotations = new WeakMap<Response, AuditAnnotation>();
+
+/** Replaces the targets and/or changes the audit trail would derive from the request, e.g. with a before/after diff. */
+export function annotateAudit(res: Response, annotation: AuditAnnotation): void {
+  annotations.set(res, annotation);
 }
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -40,9 +46,9 @@ export function targetsOf(path: string, body: unknown, responseBody: unknown): s
 }
 
 /**
- * Records every state-changing request that passed a permission guard: who, which permission,
- * what route and targets, the (redacted) changes and the outcome. Written after the response
- * finishes so auditing never slows down or fails the request itself.
+ * Records every state-changing request that a staff guard (`requireStaff` or `requirePermission`)
+ * let through: who, which permissions, what route and targets, the (redacted) changes and the
+ * outcome. Written after the response finishes so auditing never slows down or fails the request.
  */
 export function auditTrail(audit: AuditService): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -58,7 +64,7 @@ export function auditTrail(audit: AuditService): RequestHandler {
     res.on('finish', () => {
       if (!req.user || !req.authz) return;
       const path = req.originalUrl.split('?')[0];
-      const annotation = (res.locals.audit ?? {}) as AuditAnnotation;
+      const annotation = annotations.get(res) ?? {};
       const changes = annotation.changes ?? (redact(req.body ?? {}) as Record<string, unknown>);
       const changedKeys = Object.keys(changes);
       audit

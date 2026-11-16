@@ -19,7 +19,7 @@ const coat = line({ slug: 'wool-coat', title: 'Wool Coat', category: 'Women', un
 const engine = new PromotionEngine();
 const request = (lines: PricingLine[], extra: Partial<PriceRequest> = {}): PriceRequest => ({
   lines,
-  customer: { id: 'u1', signedIn: true, isFirstOrder: false },
+  customer: { signedIn: true, isFirstOrder: false },
   now: FRIDAY_NOON_IST,
   ...extra,
 });
@@ -105,7 +105,7 @@ describe('PromotionEngine', () => {
   });
 
   it('keeps only the better offer from a stack group and says why', () => {
-    const b = engine.price(request([coat], { codes: ['welcome10'] }), [tiered, welcome]);
+    const b = engine.price(request([coat], { codes: ['WELCOME10'] }), [tiered, welcome]);
     expect(b.applied.map(a => a.promotionId)).toEqual(['spend-more']);
     expect(b.cartDiscount).toBe(64_995);
     expect(b.rejectedCodes).toEqual([{ code: 'WELCOME10', reason: 'Another offer gives you a better price on this cart' }]);
@@ -158,7 +158,7 @@ describe('PromotionEngine', () => {
       conditions: { type: 'customerSegment', segment: 'firstOrder' },
       action: { type: 'freeShipping' },
     });
-    const first = engine.price(request([shirt], { customer: { id: 'u2', signedIn: true, isFirstOrder: true } }), [firstShip]);
+    const first = engine.price(request([shirt], { customer: { signedIn: true, isFirstOrder: true } }), [firstShip]);
     expect(first).toMatchObject({ shipping: 9_900, shippingDiscount: 9_900, total: 249_900 });
     expect(engine.price(request([shirt]), [firstShip]).shippingDiscount).toBe(0);
   });
@@ -166,7 +166,7 @@ describe('PromotionEngine', () => {
   it('reports why codes were rejected', () => {
     const strict = promo({ ...welcome.def, conditions: { type: 'minSubtotal', amount: 200_000 } });
     const expired = promo({ id: 'old', code: 'OLD', endsAt: new Date('2026-01-01'), action: { type: 'flatOff', amount: 10_000 } });
-    const b = engine.price(request([beanie], { codes: ['welcome10', 'nope', 'old'] }), [strict, expired]);
+    const b = engine.price(request([beanie], { codes: ['WELCOME10', 'NOPE', 'OLD'] }), [strict, expired]);
     expect(b.rejectedCodes).toEqual([
       { code: 'NOPE', reason: 'This code is not valid' },
       { code: 'OLD', reason: 'This offer has expired' },

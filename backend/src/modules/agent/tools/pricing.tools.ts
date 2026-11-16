@@ -1,6 +1,7 @@
 import { formatINR, type PriceBreakdown } from '@storefront/contracts';
 import { z } from 'zod';
 import type { CatalogService } from '../../catalog/catalog.service';
+import type { OffersService } from '../../offers/offers.service';
 import type { PricingService } from '../../pricing/pricing.service';
 import { AgentTool, type ToolContext, type ToolResult } from './agent-tool';
 
@@ -68,7 +69,7 @@ export class SuggestBundlesTool extends AgentTool<typeof BundlesSchema> {
   readonly schema = BundlesSchema;
 
   constructor(
-    private readonly pricing: PricingService,
+    private readonly offers: Pick<OffersService, 'bundlesForProduct'>,
     private readonly catalog: CatalogService,
   ) {
     super();
@@ -77,7 +78,7 @@ export class SuggestBundlesTool extends AgentTool<typeof BundlesSchema> {
   async execute({ slug }: z.infer<typeof BundlesSchema>): Promise<ToolResult> {
     const product = await this.catalog.findBySlug(slug);
     if (!product) return { error: `No product found with slug "${slug}"` };
-    const offers = await this.pricing.bundlesForProduct(String(product._id));
+    const offers = await this.offers.bundlesForProduct(String(product._id));
     return {
       product: { title: product.title, slug: product.slug },
       offers: offers.map(o => ({

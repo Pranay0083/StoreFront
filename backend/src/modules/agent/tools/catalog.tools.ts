@@ -2,7 +2,6 @@ import { formatINR, PRODUCT_CATEGORIES, PRODUCT_SORTS, rupeesToPaise } from '@st
 import { z } from 'zod';
 import type { CatalogService } from '../../catalog/catalog.service';
 import type { ProductRecord } from '../../catalog/product.model';
-import { ProductQueryBuilder } from '../../catalog/product-query.builder';
 import type { ReviewRepository } from '../../reviews/review.repository';
 import { AgentTool, type ToolResult } from './agent-tool';
 
@@ -46,20 +45,16 @@ export class SearchProductsTool extends AgentTool<typeof SearchSchema> {
   }
 
   async execute(args: z.infer<typeof SearchSchema>): Promise<ToolResult> {
-    const limit = args.limit ?? 5;
-    let items = await this.catalog.search(
-      new ProductQueryBuilder()
-        .inCategory(args.category)
-        .priceBetween(toPaise(args.minPrice), toPaise(args.maxPrice))
-        .featuredOnly(args.featured === true)
-        .matchingText(args.query)
-        .sortBy(args.sort, 'rating')
-        .rankByRelevance(!args.sort)
-        .take(limit),
-    );
-    if (!items.length && args.query) {
-      items = await this.catalog.search(new ProductQueryBuilder().titleMatchingAnyWord(args.query).take(limit));
-    }
+    const { items } = await this.catalog.list({
+      q: args.query,
+      category: args.category,
+      minPrice: toPaise(args.minPrice),
+      maxPrice: toPaise(args.maxPrice),
+      featured: args.featured === true,
+      sort: args.sort ?? (args.query ? undefined : 'rating'),
+      page: 1,
+      limit: args.limit ?? 5,
+    });
     return { count: items.length, products: items.map(productSummary) };
   }
 }

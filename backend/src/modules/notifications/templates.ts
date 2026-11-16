@@ -15,7 +15,6 @@ export interface TemplateData {
 }
 
 export type TemplateName = keyof TemplateData;
-export const TEMPLATE_NAMES = ['orderConfirmation', 'orderShipped', 'orderDelivered', 'refundCompleted', 'abandonedCart'] as const;
 
 export interface RenderedMessage {
   subject: string;

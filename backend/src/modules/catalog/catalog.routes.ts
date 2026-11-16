@@ -1,9 +1,10 @@
+import { ProductInputSchema, ProductListQuerySchema } from '@storefront/contracts';
 import { Router } from 'express';
 import { handler } from '../../core/http/handler';
 import { validate } from '../../core/http/validate';
 import type { AuthGuards } from '../auth/auth.guards';
 import type { CatalogController } from './catalog.controller';
-import { ProductInputSchema, ProductListQuerySchema, ProductUpdateSchema, SlugParamsSchema, SuggestQuerySchema } from './catalog.schemas';
+import { ProductUpdateSchema, SlugParamsSchema, SuggestQuerySchema } from './catalog.schemas';
 
 export function catalogRoutes(controller: CatalogController, guards: AuthGuards): Router {
   const router = Router();

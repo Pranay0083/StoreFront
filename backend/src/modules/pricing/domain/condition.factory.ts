@@ -12,7 +12,7 @@ import {
   PaymentMethodCondition,
 } from './conditions';
 
-/** Interpreter: turns a stored JSON rule tree into executable condition objects. */
+/** Turns a stored JSON rule tree into executable condition objects. */
 export function buildCondition(spec: ConditionSpec | undefined | null): Condition {
   if (!spec) return new AlwaysTrue();
   switch (spec.type) {
@@ -49,7 +49,11 @@ export function subtotalThresholds(spec: ConditionSpec | undefined | null): numb
       return spec.conditions.flatMap(subtotalThresholds);
     case 'minSubtotal':
       return [spec.amount];
-    default:
+    case 'not':
+    case 'cartContains':
+    case 'customerSegment':
+    case 'dateWindow':
+    case 'paymentMethod':
       return [];
   }
 }

@@ -1,9 +1,9 @@
 import mongoose, { Schema, type Types } from 'mongoose';
 
-export const RESERVATION_STATUSES = ['active', 'committed', 'released', 'partially_returned', 'returned'] as const;
+const RESERVATION_STATUSES = ['active', 'committed', 'released', 'partially_returned', 'returned'] as const;
 export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
 
-export interface ReservedLine {
+interface ReservedLine {
   productId: Types.ObjectId;
   size: string;
   qty: number;

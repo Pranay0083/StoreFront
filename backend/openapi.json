@@ -927,8 +927,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 12,
-              "default": 4
+              "maximum": 12
             },
             "required": false,
             "name": "limit",

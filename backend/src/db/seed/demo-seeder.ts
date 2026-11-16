@@ -74,11 +74,7 @@ async function topUpCatalog() {
   const missing = wanted.filter(p => !present.has(p.slug));
   if (!missing.length) return [];
   const inserted = await ProductModel.insertMany(missing);
-  await recordOpeningBalances(
-    mongoose.connection.db!,
-    'system:seed',
-    inserted.map(p => p._id),
-  );
+  await recordOpeningBalances(mongoose.connection.db!, { actor: 'system:seed', productIds: inserted.map(p => p._id) });
   return inserted;
 }
 

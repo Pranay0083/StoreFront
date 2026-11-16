@@ -5,13 +5,13 @@ import type { Session } from '../../core/persistence/transaction';
 import { Order, type OrderProps } from './order.aggregate';
 import { OrderModel, type OrderRecord } from './order.model';
 
-export interface RevenueSummary {
+interface RevenueSummary {
   revenue: number;
   orders: number;
   avg: number;
 }
 
-export interface TopProductRow {
+interface TopProductRow {
   _id: Types.ObjectId;
   title: string;
   image?: string;
@@ -19,7 +19,7 @@ export interface TopProductRow {
   revenue: number;
 }
 
-export class OrderConcurrencyError extends ConflictError {
+class OrderConcurrencyError extends ConflictError {
   constructor(orderId: string) {
     super(`Order ${orderId} was modified concurrently, please retry`);
   }
@@ -30,9 +30,9 @@ const compact = <T extends object>(obj: T): T => Object.fromEntries(Object.entri
 const OPTIONAL_STATE_FIELDS = ['paidAt', 'deliveredAt', 'reservedUntil'] as const;
 
 /** Revenue after refunds, so partially refunded orders count only what the customer kept. */
-const NET_TOTAL = { $subtract: ['$total', { $ifNull: ['$refundedAmount', 0] }] };
+const NET_TOTAL = { $subtract: ['$total', '$refundedAmount'] };
 
-export function toOrderProps(r: OrderRecord): OrderProps {
+function toOrderProps(r: OrderRecord): OrderProps {
   return compact({
     id: String(r._id),
     orderNumber: r.orderNumber,
@@ -46,31 +46,31 @@ export function toOrderProps(r: OrderRecord): OrderProps {
         size: i.size,
         qty: i.qty,
         slug: i.slug,
-        markdownPerUnit: i.markdownPerUnit ?? 0,
-        discounts: (i.discounts ?? []).map(d => ({ promotionId: d.promotionId, amount: d.amount })),
-        lineTotal: i.lineTotal ?? i.price * i.qty,
-        refundedQty: i.refundedQty ?? 0,
-        refundedAmount: i.refundedAmount ?? 0,
+        markdownPerUnit: i.markdownPerUnit,
+        discounts: i.discounts.map(d => ({ promotionId: d.promotionId, amount: d.amount })),
+        lineTotal: i.lineTotal,
+        refundedQty: i.refundedQty,
+        refundedAmount: i.refundedAmount,
       }),
     ),
     address: r.address,
     subtotal: r.subtotal,
     shipping: r.shipping,
-    discount: r.discount ?? 0,
+    discount: r.discount,
     couponCode: r.couponCode ?? undefined,
     total: r.total,
     pricing: r.pricing ?? undefined,
     status: r.status,
     statusHistory: r.statusHistory.map(e => ({ from: e.from ?? null, to: e.to, by: e.by, note: e.note ?? '', at: e.at })),
     payment: compact({
-      provider: r.payment?.provider ?? 'demo',
-      razorpayOrderId: r.payment?.razorpayOrderId ?? undefined,
-      razorpayPaymentId: r.payment?.razorpayPaymentId ?? undefined,
-      status: r.payment?.status === 'captured' ? ('captured' as const) : ('pending' as const),
-      capturedAt: r.payment?.capturedAt ?? undefined,
+      provider: r.payment.provider,
+      razorpayOrderId: r.payment.razorpayOrderId ?? undefined,
+      razorpayPaymentId: r.payment.razorpayPaymentId ?? undefined,
+      status: r.payment.status === 'captured' ? ('captured' as const) : ('pending' as const),
+      capturedAt: r.payment.capturedAt ?? undefined,
     }),
-    refunds: (r.refunds ?? []).map(f => compact({ ...f, lines: f.lines.map(l => ({ ...l })) })),
-    refundedAmount: r.refundedAmount ?? 0,
+    refunds: r.refunds.map(f => compact({ ...f, lines: f.lines.map(l => ({ ...l })) })),
+    refundedAmount: r.refundedAmount,
     paidAt: r.paidAt ?? undefined,
     deliveredAt: r.deliveredAt ?? undefined,
     reservedUntil: r.reservedUntil ?? undefined,
@@ -132,6 +132,11 @@ export class OrderRepository {
       .session(session ?? null)
       .lean<OrderRecord>();
     return record ? Order.rehydrate(toOrderProps(record)) : null;
+  }
+
+  async loadForUser(userId: string, limit = 50): Promise<Order[]> {
+    const records = await OrderModel.find({ userId }).sort({ createdAt: -1 }).limit(limit).lean<OrderRecord[]>();
+    return records.map(r => Order.rehydrate(toOrderProps(r)));
   }
 
   findById(id: string): Promise<OrderRecord | null> {
@@ -204,19 +209,32 @@ export class OrderRepository {
           _id: '$items.productId',
           title: { $first: '$items.title' },
           image: { $first: '$items.image' },
-          units: { $sum: { $subtract: ['$items.qty', { $ifNull: ['$items.refundedQty', 0] }] } },
-          revenue: {
-            $sum: {
-              $subtract: [
-                { $ifNull: ['$items.lineTotal', { $multiply: ['$items.price', '$items.qty'] }] },
-                { $ifNull: ['$items.refundedAmount', 0] },
-              ],
-            },
-          },
+          units: { $sum: { $subtract: ['$items.qty', '$items.refundedQty'] } },
+          revenue: { $sum: { $subtract: ['$items.lineTotal', '$items.refundedAmount'] } },
         },
       },
       { $sort: { revenue: -1 } },
       { $limit: limit },
     ]);
+  }
+
+  /** The product ids in each order paid since `since` (a basket per order), streamed. */
+  async *paidBaskets(since: Date): AsyncGenerator<string[]> {
+    const cursor = OrderModel.find({ status: { $in: REVENUE_STATUSES }, paidAt: { $gte: since } }, { 'items.productId': 1 })
+      .lean<Array<Pick<OrderRecord, 'items'>>>()
+      .cursor();
+    for await (const order of cursor) yield order.items.map(i => String(i.productId));
+  }
+
+  /** Product ids by units sold across paid orders, best first. */
+  async bestSellingProductIds(limit: number): Promise<string[]> {
+    const rows = await OrderModel.aggregate<{ _id: Types.ObjectId }>([
+      { $match: { status: { $in: REVENUE_STATUSES } } },
+      { $unwind: '$items' },
+      { $group: { _id: '$items.productId', units: { $sum: '$items.qty' } } },
+      { $sort: { units: -1 } },
+      { $limit: limit },
+    ]);
+    return rows.map(r => String(r._id));
   }
 }

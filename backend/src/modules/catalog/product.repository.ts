@@ -1,8 +1,10 @@
-import type { Category, ProductInput } from '@storefront/contracts';
+import type { Category, FacetCount, ProductInput, ProductSuggestion } from '@storefront/contracts';
 import type { FilterQuery } from 'mongoose';
 import type { Session } from '../../core/persistence/transaction';
+import { escapeRegex } from '../../core/text';
 import { ProductModel, type ProductRecord } from './product.model';
-import type { ProductQuery } from './product-query.builder';
+import { ProductQueryBuilder, type ProductQuery } from './product-query.builder';
+import type { ProductSearchResults, ProductTextQuery } from './product-search';
 
 export interface LowStockRow {
   _id: string;
@@ -12,6 +14,15 @@ export interface LowStockRow {
   size: string;
   stock: number;
 }
+
+interface FacetedRow {
+  items: ProductRecord[];
+  total: Array<{ n: number }>;
+  categories: Array<{ _id: string; count: number }>;
+  sizes: Array<{ _id: string; count: number }>;
+}
+
+const toFacets = (rows: Array<{ _id: string; count: number }>): FacetCount[] => rows.map(r => ({ value: r._id, count: r.count }));
 
 export class ProductRepository {
   find(q: ProductQuery): Promise<ProductRecord[]> {
@@ -79,12 +90,52 @@ export class ProductRepository {
     return (await ProductModel.findByIdAndDelete(id, { session })) !== null;
   }
 
-  /** Keyset batches in _id order, for full reindexing. */
+  /** Keyset batches in _id order. */
   findPage(afterId: string | undefined, limit: number): Promise<ProductRecord[]> {
     return ProductModel.find(afterId ? { _id: { $gt: afterId } } : {})
       .sort({ _id: 1 })
       .limit(limit)
       .lean<ProductRecord[]>();
+  }
+
+  /**
+   * One page of a text query with category and in-stock size counts over all matches. `words`
+   * matches any title word instead of the stemmed `$text` index; results without an explicit sort
+   * are ranked by text relevance.
+   */
+  async searchText(query: ProductTextQuery, match: 'text' | 'words'): Promise<ProductSearchResults> {
+    const builder = ProductQueryBuilder.filteredBy(query);
+    if (match === 'text') builder.matchingText(query.q);
+    else builder.titleMatchingAnyWord(query.q);
+    const { filter, sort, skip, limit } = builder.sortBy(query.sort).rankByRelevance(!query.sort).page(query.page, query.limit).build();
+    const [row] = await ProductModel.aggregate<FacetedRow>([
+      { $match: filter },
+      {
+        $facet: {
+          items: [{ $sort: sort }, { $skip: skip }, { $limit: limit }],
+          total: [{ $count: 'n' }],
+          categories: [{ $group: { _id: '$category', count: { $sum: 1 } } }, { $sort: { count: -1, _id: 1 } }],
+          sizes: [
+            { $unwind: '$sizes' },
+            { $match: { 'sizes.stock': { $gt: 0 } } },
+            { $group: { _id: '$sizes.size', count: { $sum: 1 } } },
+            { $sort: { _id: 1 } },
+          ],
+        },
+      },
+    ]);
+    return { items: row.items, total: row.total[0]?.n ?? 0, facets: { categories: toFacets(row.categories), sizes: toFacets(row.sizes) } };
+  }
+
+  /** Best-rated products with a title word starting with `prefix`, for autocomplete. */
+  suggestByTitle(prefix: string, limit: number): Promise<ProductSuggestion[]> {
+    return ProductModel.find(
+      { title: { $regex: `(^|\\s)${escapeRegex(prefix)}`, $options: 'i' } },
+      { _id: 0, slug: 1, title: 1, category: 1, price: 1 },
+    )
+      .sort({ rating: -1, _id: 1 })
+      .limit(limit)
+      .lean<ProductSuggestion[]>();
   }
 
   async categoryCounts(): Promise<Category[]> {

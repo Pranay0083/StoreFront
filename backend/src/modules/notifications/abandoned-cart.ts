@@ -1,20 +1,20 @@
 import type { Logger } from 'pino';
 import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
-import type { UserRepository } from '../auth/user.repository';
+import type { UserDirectory } from '../auth/user.repository';
 import type { CartRepository } from '../cart/cart.repository';
 import type { ProductRepository } from '../catalog/product.repository';
 import type { NotificationDispatcher } from './notification.service';
 
-export const SCAN_ABANDONED_CARTS_JOB = 'notifications.scan-abandoned-carts';
+const SCAN_ABANDONED_CARTS_JOB = 'notifications.scan-abandoned-carts';
+/** Carts older than this are stale; reminding about them reads as spam. */
+const MAX_AGE_DAYS = 7;
+const BATCH_SIZE = 500;
 
-export interface AbandonedCartOptions {
+interface AbandonedCartOptions {
   idleHours: number;
   scanIntervalMs: number;
   frontendUrl: string;
-  /** Carts older than this are stale; reminding about them reads as spam. */
-  maxAgeDays?: number;
-  batchSize?: number;
 }
 
 /**
@@ -25,7 +25,7 @@ export interface AbandonedCartOptions {
 export class AbandonedCartReminder {
   constructor(
     private readonly carts: CartRepository,
-    private readonly users: UserRepository,
+    private readonly users: Pick<UserDirectory, 'findProfile'>,
     private readonly products: ProductRepository,
     private readonly dispatcher: NotificationDispatcher,
     private readonly jobs: JobQueue,
@@ -45,11 +45,11 @@ export class AbandonedCartReminder {
 
   async scan(now = new Date()): Promise<number> {
     const updatedBefore = new Date(now.getTime() - this.options.idleHours * 3_600_000);
-    const updatedAfter = new Date(now.getTime() - (this.options.maxAgeDays ?? 7) * 86_400_000);
-    const carts = await this.carts.findIdle({ updatedBefore, updatedAfter }, this.options.batchSize ?? 500);
+    const updatedAfter = new Date(now.getTime() - MAX_AGE_DAYS * 86_400_000);
+    const carts = await this.carts.findIdle({ updatedBefore, updatedAfter }, BATCH_SIZE);
     let queued = 0;
     for (const cart of carts) {
-      const user = await this.users.findById(String(cart.userId));
+      const user = await this.users.findProfile(String(cart.userId));
       if (!user?.email || !cart.updatedAt) continue;
       const products = await this.products.findManyByIds(cart.items.map(i => String(i.productId)));
       const titles = new Map(products.map(p => [String(p._id), p.title]));

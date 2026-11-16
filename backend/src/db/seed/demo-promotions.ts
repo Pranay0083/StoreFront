@@ -1,4 +1,5 @@
 import { PromotionInputSchema, rupeesToPaise as inr, type PromotionInput } from '@storefront/contracts';
+import mongoose from 'mongoose';
 import { PromotionModel } from '../../modules/pricing/promotion.model';
 import { PromotionRepository } from '../../modules/pricing/promotion.repository';
 
@@ -163,6 +164,6 @@ export async function seedDemoPromotions(): Promise<void> {
   for (const raw of DEMO_PROMOTIONS) {
     const input = PromotionInputSchema.parse({ status: 'active', ...raw });
     if (await PromotionModel.exists({ $or: [{ name: input.name }, ...(input.code ? [{ code: input.code }] : [])] })) continue;
-    await promotions.create(input, 'system:seed');
+    await mongoose.connection.transaction(session => promotions.create(input, 'system:seed', session));
   }
 }

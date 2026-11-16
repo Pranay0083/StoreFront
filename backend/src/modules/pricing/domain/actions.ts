@@ -16,8 +16,6 @@ abstract class PromotionActionBase {
   }
 }
 
-// ---------- Markdown stage: transparent, item-level dynamic pricing ----------
-
 export abstract class MarkdownAction extends PromotionActionBase {
   /** Percentage off the unit price for this line (0 when it does not apply). */
   abstract percentFor(line: PricingLine, now: Date): number;
@@ -72,8 +70,6 @@ export class ClearanceAction extends MarkdownAction {
     return this.selector ? [this.selector] : [];
   }
 }
-
-// ---------- Bundle stage: offers that consume specific units ----------
 
 export interface Slot {
   selector: ProductSelector;
@@ -172,8 +168,6 @@ export class BuyXGetYAction extends ConsumingAction {
   }
 }
 
-// ---------- Cart / code stage: order-level discounts ----------
-
 export abstract class CartDiscountAction extends PromotionActionBase {
   abstract readonly selector: ProductSelector | undefined;
 
@@ -238,6 +232,10 @@ export interface Tier {
   amountOff?: Paise;
 }
 
+/** A tier's reward in a few words: "5% off" or "₹500 off". */
+export const describeTierReward = (tier: Tier): string =>
+  tier.percentOff !== undefined ? `${tier.percentOff}% off` : `${formatINR(tier.amountOff ?? 0)} off`;
+
 export class TieredAction extends CartDiscountAction {
   readonly type = 'tiered';
 
@@ -266,20 +264,11 @@ export class TieredAction extends CartDiscountAction {
     return tier ? this.discountAtTier(tier, scopeAmount) : 0;
   }
 
-  static describeReward(tier: Tier): string {
-    return tier.percentOff !== undefined ? `${tier.percentOff}% off` : `${formatINR(tier.amountOff ?? 0)} off`;
-  }
-
-  static describeTier(tier: Tier): string {
-    return `${TieredAction.describeReward(tier)} over ${formatINR(tier.minSubtotal)}`;
-  }
-
   summary(): string {
-    return `${this.tiers.map(TieredAction.describeTier).join(', ')}${this.selector ? ` on ${describeSelector(this.selector)}` : ''}`;
+    const tiers = this.tiers.map(t => `${describeTierReward(t)} over ${formatINR(t.minSubtotal)}`).join(', ');
+    return `${tiers}${this.selector ? ` on ${describeSelector(this.selector)}` : ''}`;
   }
 }
-
-// ---------- Shipping stage ----------
 
 export class FreeShippingAction extends PromotionActionBase {
   readonly type = 'freeShipping';

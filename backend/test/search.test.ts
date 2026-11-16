@@ -10,8 +10,8 @@ import { ProductModel } from '../src/modules/catalog/product.model';
 import { ProductRepository } from '../src/modules/catalog/product.repository';
 import { MeilisearchProvider } from '../src/modules/search/meilisearch.search';
 import { MongoTextSearch } from '../src/modules/search/mongo-text.search';
+import { SearchIndexer } from '../src/modules/search/search-indexer';
 import type { SearchProvider } from '../src/modules/search/search.provider';
-import { SearchService } from '../src/modules/search/search.service';
 import { createProduct } from './helpers/factories';
 import { API, useTestApp } from './helpers/app';
 
@@ -33,23 +33,21 @@ async function seedCatalog() {
   return ProductModel.find().lean();
 }
 
-const titlesOf = async (service: SearchService, q: string, extra: Record<string, unknown> = {}) =>
-  (await service.search({ q, page: 1, limit: 24, featured: false, ...extra })).items.map(p => p.title);
+const titlesOf = async (provider: SearchProvider, q: string, extra: Record<string, unknown> = {}) =>
+  (await provider.search({ q, page: 1, limit: 24, featured: false, ...extra })).items.map(p => p.title);
 
 function providerContract(name: string, make: () => SearchProvider, enabled = true) {
   describe.skipIf(!enabled)(`${name} search provider contract`, () => {
-    let service: SearchService;
     let provider: SearchProvider;
 
     beforeEach(async () => {
       provider = make();
-      service = new SearchService(provider, new ProductRepository());
       await provider.configure();
       await provider.index(await seedCatalog());
     });
 
     it('finds products by text and counts facets within the results', async () => {
-      const res = await service.search({ q: 'linen', page: 1, limit: 24, featured: false });
+      const res = await provider.search({ q: 'linen', page: 1, limit: 24, featured: false });
       expect(res.items.map(p => p.title).sort()).toEqual(['Breton Linen Shirt', 'Linen Camp Collar', 'Linen Wrap Dress']);
       expect(res.total).toBe(3);
       expect(res.facets.categories).toEqual([
@@ -60,16 +58,19 @@ function providerContract(name: string, make: () => SearchProvider, enabled = tr
     });
 
     it('applies filters and explicit sort orders', async () => {
-      expect(await titlesOf(service, 'linen', { category: 'Men', sort: 'price-asc' })).toEqual(['Linen Camp Collar', 'Breton Linen Shirt']);
-      expect(await titlesOf(service, 'linen', { maxPrice: 300_000, sort: 'price-desc' })).toEqual([
+      expect(await titlesOf(provider, 'linen', { category: 'Men', sort: 'price-asc' })).toEqual([
+        'Linen Camp Collar',
+        'Breton Linen Shirt',
+      ]);
+      expect(await titlesOf(provider, 'linen', { maxPrice: 300_000, sort: 'price-desc' })).toEqual([
         'Breton Linen Shirt',
         'Linen Camp Collar',
       ]);
-      expect(await titlesOf(service, 'linen', { size: 'XL' })).toEqual([]);
+      expect(await titlesOf(provider, 'linen', { size: 'XL' })).toEqual([]);
     });
 
     it('suggests titles from a prefix for autocomplete', async () => {
-      const suggestions = await service.suggest('lin', 5);
+      const suggestions = await provider.suggest('lin', 5);
       expect(suggestions.map(s => s.title)).toEqual(expect.arrayContaining(['Linen Wrap Dress', 'Linen Camp Collar']));
       expect(suggestions[0]).toEqual({
         slug: expect.any(String),
@@ -77,12 +78,12 @@ function providerContract(name: string, make: () => SearchProvider, enabled = tr
         category: expect.any(String),
         price: expect.any(Number),
       });
-      expect(await service.suggest('   ', 5)).toEqual([]);
+      expect(await provider.suggest('   ', 5)).toEqual([]);
     });
   });
 }
 
-providerContract('mongo', () => new MongoTextSearch());
+providerContract('mongo', () => new MongoTextSearch(new ProductRepository()));
 
 const meiliIndexes: string[] = [];
 providerContract(
@@ -90,7 +91,7 @@ providerContract(
   () => {
     const uid = `test_products_${randomUUID().slice(0, 8)}`;
     meiliIndexes.push(uid);
-    return new MeilisearchProvider({ host: MEILI_URL!, apiKey: MEILI_KEY }, uid, true);
+    return new MeilisearchProvider({ host: MEILI_URL!, apiKey: MEILI_KEY, indexUid: uid }, new ProductRepository(), true);
   },
   Boolean(MEILI_URL),
 );
@@ -99,16 +100,15 @@ describe.skipIf(!MEILI_URL)('meilisearch specifics', () => {
   it('tolerates typos and keeps the index in sync through catalog events', async () => {
     const uid = `test_products_${randomUUID().slice(0, 8)}`;
     meiliIndexes.push(uid);
-    const provider = new MeilisearchProvider({ host: MEILI_URL!, apiKey: MEILI_KEY }, uid, true);
-    const service = new SearchService(provider, new ProductRepository());
+    const provider = new MeilisearchProvider({ host: MEILI_URL!, apiKey: MEILI_KEY, indexUid: uid }, new ProductRepository(), true);
     await provider.configure();
     await provider.index(await seedCatalog());
 
-    expect((await titlesOf(service, 'lnen shrt')).at(0)).toBe('Breton Linen Shirt');
+    expect((await titlesOf(provider, 'lnen shrt')).at(0)).toBe('Breton Linen Shirt');
 
     const bus = new EventBus();
     const jobs = new MemoryJobQueue(new MongoDeadLetterStore(), pino({ level: 'silent' }));
-    service.register({ bus, jobs });
+    new SearchIndexer(provider, new ProductRepository()).register({ bus, jobs });
     const added = await createProduct({ title: 'Linen Bucket Hat', category: 'Accessories' });
     const [handler] = bus.handlersFor('ProductChanged');
     await handler.run(domainEvent('ProductChanged', String(added._id), { productId: String(added._id), change: 'created' }), {
@@ -116,7 +116,7 @@ describe.skipIf(!MEILI_URL)('meilisearch specifics', () => {
       maxAttempts: 1,
     });
     await jobs.drain();
-    expect(await titlesOf(service, 'bucket')).toEqual(['Linen Bucket Hat']);
+    expect(await titlesOf(provider, 'bucket')).toEqual(['Linen Bucket Hat']);
 
     await ProductModel.deleteOne({ _id: added._id });
     await handler.run(domainEvent('ProductChanged', String(added._id), { productId: String(added._id), change: 'deleted' }), {
@@ -124,7 +124,7 @@ describe.skipIf(!MEILI_URL)('meilisearch specifics', () => {
       maxAttempts: 1,
     });
     await jobs.drain();
-    expect(await titlesOf(service, 'bucket')).toEqual([]);
+    expect(await titlesOf(provider, 'bucket')).toEqual([]);
   });
 
   afterAll(async () => {

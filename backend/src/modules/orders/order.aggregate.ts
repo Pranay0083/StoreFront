@@ -1,4 +1,7 @@
 import {
+  ADMIN_ORDER_ACTIONS,
+  canTransition,
+  CUSTOMER_CANCELLABLE_STATUSES,
   isWithinRefundWindow,
   lineKey,
   OPEN_REFUND_STATES,
@@ -17,9 +20,8 @@ import {
 import { Types } from 'mongoose';
 import { BadRequestError, ConflictError } from '../../core/errors';
 import { domainEvent, type DomainEvent, type StockLine } from '../../core/events/domain-events';
-import { OrderStateMachine } from './order-state-machine';
 
-export interface OrderLine {
+interface OrderLine {
   productId: string;
   title: string;
   image?: string;
@@ -34,7 +36,7 @@ export interface OrderLine {
   refundedAmount: Paise;
 }
 
-export type NewOrderLine = Omit<OrderLine, 'refundedQty' | 'refundedAmount'>;
+type NewOrderLine = Omit<OrderLine, 'refundedQty' | 'refundedAmount'>;
 
 export interface StatusEvent {
   from: OrderStatus | null;
@@ -44,7 +46,7 @@ export interface StatusEvent {
   at: Date;
 }
 
-export interface PaymentState {
+interface PaymentState {
   provider: string;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
@@ -107,16 +109,31 @@ export interface PlaceOrderInput {
 
 export interface CapturedPayment {
   by: string;
-  paymentId?: string;
-  provider?: string;
+  paymentId: string;
+  provider: string;
 }
 
-export interface RefundRequestDetails {
+interface RefundRequestDetails {
   by: string;
   reason: string;
   windowDays?: number;
   /** Units to refund; omitted means everything not yet refunded. */
-  lines?: ReadonlyArray<{ productId: string; size: string; qty: number }>;
+  lines?: readonly StockLine[];
+}
+
+/** What the payment provider needs to refund a claimed refund. */
+export interface RefundSubmission {
+  orderId: string;
+  orderNumber: string;
+  refundId: string;
+  paymentId: string;
+  amount: Paise;
+}
+
+class IllegalTransitionError extends ConflictError {
+  constructor(from: OrderStatus, to: OrderStatus) {
+    super(`Illegal transition: ${from} → ${to}`);
+  }
 }
 
 /**
@@ -177,6 +194,10 @@ export class Order {
   get status() {
     return this.props.status;
   }
+  /** The note recorded with the latest status change. */
+  get statusNote() {
+    return this.props.statusHistory[this.props.statusHistory.length - 1].note;
+  }
   get total() {
     return this.props.total;
   }
@@ -199,13 +220,34 @@ export class Order {
   get isPaymentCaptured() {
     return this.props.payment.status === 'captured';
   }
+  get isAwaitingPayment() {
+    return this.status === 'created';
+  }
+  /** When the stock held for an unpaid order is released; undefined once the order is paid or cancelled. */
+  get reservedUntil(): Date | undefined {
+    return this.isAwaitingPayment ? this.props.reservedUntil : undefined;
+  }
+  /** Refunded units go back to stock as returns only if they could have reached the customer. */
+  get hasShipped() {
+    return this.props.statusHistory.some(e => e.to === 'shipped');
+  }
+  get appliedPromotionIds(): string[] {
+    return this.props.pricing?.applied.map(a => a.promotionId) ?? [];
+  }
 
   stockLines(): StockLine[] {
     return this.props.items.map(i => ({ productId: i.productId, size: i.size, qty: i.qty }));
   }
 
+  /** Throws unless a payment can still be started: the order is unpaid and its payment window is open. */
+  assertPayable(now = new Date()): void {
+    if (!this.isAwaitingPayment) throw new ConflictError(`Order is already ${this.status}`);
+    if (this.props.reservedUntil && this.props.reservedUntil <= now)
+      throw new ConflictError('The payment window for this order has expired');
+  }
+
   attachPaymentSession(provider: string, gatewayOrderId?: string): void {
-    if (this.status !== 'created') throw new ConflictError(`Order is already ${this.status}`);
+    if (!this.isAwaitingPayment) throw new ConflictError(`Order is already ${this.status}`);
     this.props.payment = { ...this.props.payment, provider, ...(gatewayOrderId && { razorpayOrderId: gatewayOrderId }) };
   }
 
@@ -221,15 +263,20 @@ export class Order {
       total: this.total,
       provider: this.props.payment.provider,
       items: this.stockLines(),
-      ...(payment.paymentId && { paymentId: payment.paymentId }),
+      paymentId: payment.paymentId,
     });
   }
 
-  /** A capture that arrives after the order was cancelled (e.g. its reservation expired) is refunded automatically. */
-  acceptLatePayment(payment: CapturedPayment, now = new Date()): void {
-    if (this.status !== 'cancelled') throw new ConflictError(`Order is ${this.status}, not cancelled`);
+  /**
+   * A capture that arrives after the order was cancelled (e.g. its reservation expired) is refunded
+   * automatically. Returns false when there is nothing to accept: the order is not cancelled, or its
+   * payment was already captured (a replayed confirmation).
+   */
+  acceptLatePayment(payment: CapturedPayment, now = new Date()): boolean {
+    if (this.status !== 'cancelled' || this.isPaymentCaptured) return false;
     this.capture(payment, now);
     this.requestRefund({ by: payment.by, reason: 'Payment received after the order was cancelled' }, now);
+    return true;
   }
 
   pack(by: string, note = '', now = new Date()): void {
@@ -257,6 +304,30 @@ export class Order {
       reason,
       by,
     });
+  }
+
+  /** An unpaid order is cancelled outright; a paid one that has not shipped yet is refunded in full. */
+  cancelByCustomer(by: string, reason: string, now = new Date()): void {
+    if (!CUSTOMER_CANCELLABLE_STATUSES.includes(this.status)) throw new IllegalTransitionError(this.status, 'cancelled');
+    if (this.isAwaitingPayment) this.cancel(by, reason, now);
+    else this.requestRefund({ by, reason }, now);
+  }
+
+  /** Operator actions are limited to ADMIN_ORDER_ACTIONS; payment and refund settlement stay gateway-driven. */
+  applyAdminAction(to: OrderStatus, by: string, note: string, now = new Date()): void {
+    if (!ADMIN_ORDER_ACTIONS[this.status].includes(to)) throw new IllegalTransitionError(this.status, to);
+    switch (to) {
+      case 'packed':
+        return this.pack(by, note, now);
+      case 'shipped':
+        return this.ship(by, note, now);
+      case 'delivered':
+        return this.deliver(by, note, now);
+      case 'cancelled':
+        return this.cancel(by, note || 'Cancelled by admin', now);
+      case 'refund_requested':
+        this.requestRefund({ by, reason: note || 'Refund issued by admin', windowDays: Number.POSITIVE_INFINITY }, now);
+    }
   }
 
   /**
@@ -322,12 +393,18 @@ export class Order {
     return refund;
   }
 
-  /** Claims the open refund for submission to the gateway; false if another worker already claimed it. */
-  beginRefundSubmission(): boolean {
+  /** Claims the open refund for submission to the gateway; null if another worker already claimed it. */
+  beginRefundSubmission(): RefundSubmission | null {
     const refund = this.findOpenRefund();
-    if (this.status !== 'refund_requested' || refund?.status !== 'requested') return false;
+    if (this.status !== 'refund_requested' || refund?.status !== 'requested') return null;
     refund.status = 'processing';
-    return true;
+    return {
+      orderId: this.id,
+      orderNumber: this.orderNumber,
+      refundId: refund.id,
+      paymentId: this.props.payment.razorpayPaymentId ?? '',
+      amount: refund.amount,
+    };
   }
 
   /** Returns a claimed refund to the queue after a transient gateway error. */
@@ -397,12 +474,6 @@ export class Order {
     return true;
   }
 
-  /** Units go back to stock as RETURN only if they could have reached the customer. */
-  restockKind(): 'RELEASE' | 'RETURN' {
-    const shipped = this.props.statusHistory.some(e => e.to === 'shipped');
-    return shipped ? 'RETURN' : 'RELEASE';
-  }
-
   pullEvents(): DomainEvent[] {
     const events = this.pendingEvents;
     this.pendingEvents = [];
@@ -425,8 +496,8 @@ export class Order {
   private capture(payment: CapturedPayment, now: Date): void {
     this.props.payment = {
       ...this.props.payment,
-      ...(payment.provider && { provider: payment.provider }),
-      ...(payment.paymentId && { razorpayPaymentId: payment.paymentId }),
+      provider: payment.provider,
+      razorpayPaymentId: payment.paymentId,
       status: 'captured',
       capturedAt: now,
     };
@@ -461,7 +532,7 @@ export class Order {
 
   private transition(to: OrderStatus, by: string, note: string, now: Date): void {
     const from = this.props.status;
-    OrderStateMachine.assert(from, to);
+    if (!canTransition(from, to)) throw new IllegalTransitionError(from, to);
     this.props.status = to;
     this.props.statusHistory = [...this.props.statusHistory, { from, to, by, note, at: now }];
   }

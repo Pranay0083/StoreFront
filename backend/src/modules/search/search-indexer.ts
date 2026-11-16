@@ -1,47 +1,15 @@
-import type { ProductListQuery } from '@storefront/contracts';
 import type { Wiring } from '../../core/lifecycle';
-import type { ProductRecord } from '../catalog/product.model';
 import type { ProductRepository } from '../catalog/product.repository';
-import type { SearchFacets, SearchProvider, Suggestion } from './search.provider';
+import type { SearchProvider } from './search.provider';
 
-export const INDEX_PRODUCTS_JOB = 'search.index-products';
+const INDEX_PRODUCTS_JOB = 'search.index-products';
 
-export interface SearchResults {
-  items: ProductRecord[];
-  total: number;
-  facets: SearchFacets;
-}
-
-export class SearchService {
+/** Keeps an external search index in sync with the catalog. */
+export class SearchIndexer {
   constructor(
-    readonly provider: SearchProvider,
-    private readonly products: ProductRepository,
+    private readonly provider: SearchProvider,
+    private readonly products: Pick<ProductRepository, 'findManyByIds' | 'findPage'>,
   ) {}
-
-  /** Runs the query on the provider, then loads the products from Mongo in the provider's order. */
-  async search(query: ProductListQuery & { q: string }): Promise<SearchResults> {
-    const hits = await this.provider.search({
-      q: query.q,
-      category: query.category,
-      size: query.size,
-      minPrice: query.minPrice,
-      maxPrice: query.maxPrice,
-      featured: query.featured,
-      sort: query.sort,
-      limit: query.limit,
-      offset: (query.page - 1) * query.limit,
-    });
-    const found = new Map((await this.products.findManyByIds(hits.ids)).map(p => [String(p._id), p]));
-    return {
-      items: hits.ids.map(id => found.get(id)).filter((p): p is ProductRecord => Boolean(p)),
-      total: hits.total,
-      facets: hits.facets,
-    };
-  }
-
-  suggest(prefix: string, limit: number): Promise<Suggestion[]> {
-    return this.provider.suggest(prefix, limit);
-  }
 
   /** Upserts products that still exist and removes the rest. */
   async indexProducts(productIds: string[]): Promise<void> {
@@ -65,7 +33,7 @@ export class SearchService {
     }
   }
 
-  /** Keeps an external index in sync with catalog edits and stock moves; a no-op for the Mongo provider. */
+  /** Reindexes on catalog edits and stock moves; a no-op for providers without an index. */
   register({ bus, jobs }: Wiring): void {
     if (!this.provider.requiresIndexing) return;
     jobs.register<{ productIds: string[] }>({

@@ -1,11 +1,11 @@
 import type { EventBus } from '../../core/events/event-bus';
-import type { UserRepository } from '../auth/user.repository';
+import type { UserDirectory } from '../auth/user.repository';
 import type { OrderRecord } from '../orders/order.model';
 import type { OrderRepository } from '../orders/order.repository';
 import type { NotificationDispatcher } from './notification.service';
 
-export interface NotificationHandlerDeps {
-  users: UserRepository;
+interface NotificationHandlerDeps {
+  users: Pick<UserDirectory, 'findProfile'>;
   orders: OrderRepository;
   dispatcher: NotificationDispatcher;
   frontendUrl: string;
@@ -18,7 +18,7 @@ export function registerNotificationHandlers(bus: EventBus, deps: NotificationHa
   async function recipient(orderId: string): Promise<{ order: OrderRecord; name: string; email: string } | null> {
     const order = await deps.orders.findById(orderId);
     if (!order) return null;
-    const user = await deps.users.findById(String(order.userId));
+    const user = await deps.users.findProfile(String(order.userId));
     return user?.email ? { order, name: user.name, email: user.email } : null;
   }
 

@@ -1,3 +1,4 @@
+import { CURRENCY } from '@storefront/contracts';
 import type { PaymentGateway, PaymentSession, PaymentSessionRequest, RefundRequest, RefundResult } from './payment-gateway';
 import { verifyHmacSignature } from './signature';
 
@@ -12,7 +13,7 @@ export class DemoGateway implements PaymentGateway {
   }
 
   async createPayment(request: PaymentSessionRequest): Promise<PaymentSession> {
-    return { provider: this.name, amount: request.amount, currency: 'INR' };
+    return { provider: this.name, amount: request.amount, currency: CURRENCY };
   }
 
   verifyPayment(): boolean {

@@ -19,25 +19,13 @@ export interface ConditionResult {
 const PASS: ConditionResult = { ok: true };
 const fail = (reason: string): ConditionResult => ({ ok: false, reason });
 
-/** Specification pattern: composable eligibility rules evaluated against a pricing context. */
+/** A composable eligibility rule evaluated against a pricing context. */
 export abstract class Condition {
   abstract evaluate(ctx: PricingContext): ConditionResult;
   abstract describe(): string;
 
   isSatisfiedBy(ctx: PricingContext): boolean {
     return this.evaluate(ctx).ok;
-  }
-
-  and(other: Condition): Condition {
-    return new AllOf([this, other]);
-  }
-
-  or(other: Condition): Condition {
-    return new AnyOf([this, other]);
-  }
-
-  not(): Condition {
-    return new Not(this);
   }
 }
 
@@ -158,11 +146,19 @@ export class CustomerSegmentCondition extends Condition {
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const storeClock = new Intl.DateTimeFormat('en-US', { timeZone: STORE_TIME_ZONE, weekday: 'short', hour: 'numeric', hourCycle: 'h23' });
+const storeClock = new Intl.DateTimeFormat('en-US', {
+  timeZone: STORE_TIME_ZONE,
+  weekday: 'short',
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+  hourCycle: 'h23',
+});
 
-function storeTime(now: Date): { day: number; hour: number } {
+/** The store's wall clock at `now`. */
+export function storeTime(now: Date): { day: number; hour: number; minute: number; second: number } {
   const parts = Object.fromEntries(storeClock.formatToParts(now).map(p => [p.type, p.value]));
-  return { day: WEEKDAYS.indexOf(parts.weekday), hour: Number(parts.hour) };
+  return { day: WEEKDAYS.indexOf(parts.weekday), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
 }
 
 /** Time windows are evaluated in the store's time zone (IST) so flash sales match the storefront clock. */

@@ -8,15 +8,15 @@ import type { LoginThrottle } from './login-throttle';
 import type { AuthSessionRepository } from './session.repository';
 import { REFRESH_TOKEN_TTL_MS, TokenService } from './token.service';
 import type { UserRecord } from './user.model';
-import type { UserRepository } from './user.repository';
+import { toProfile, type UserRepository } from './user.repository';
 
 const BCRYPT_ROUNDS = 10;
 
 export const hashPassword = (password: string) => bcrypt.hash(password, BCRYPT_ROUNDS);
 /** Absolute lifetime of a login, however often its refresh token is rotated. */
-export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 /** A just-rotated token replayed within this window is a benign race between tabs, not theft. */
-export const ROTATION_GRACE_MS = 10_000;
+const ROTATION_GRACE_MS = 10_000;
 
 export interface ClientMeta {
   ip?: string;
@@ -34,13 +34,10 @@ export interface Session {
 let dummy: Promise<string> | undefined;
 const dummyHash = () => (dummy ??= bcrypt.hash('storefront-timing-equaliser', BCRYPT_ROUNDS));
 
-export const toPublicUser = (u: UserRecord): User => ({
-  id: String(u._id),
-  email: u.email,
-  name: u.name,
-  role: u.role,
-  permissions: permissionsFor(u.role),
-});
+const toPublicUser = (u: UserRecord): User => {
+  const { createdAt: _createdAt, ...profile } = toProfile(u);
+  return { ...profile, permissions: permissionsFor(u.role) };
+};
 
 export class AuthService {
   constructor(

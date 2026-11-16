@@ -3,15 +3,15 @@ import pino from 'pino';
 import { describe, expect, it, vi } from 'vitest';
 import { CartModel as Cart } from '../src/modules/cart/cart.model';
 import { recordOpeningBalances } from '../src/modules/inventory/opening-balances';
-import type { ConsoleEmailProvider, ConsoleMessagingProvider, EmailProvider } from '../src/modules/notifications/channels';
+import type { ConsoleProvider, EmailMessage, EmailProvider, ShortMessage } from '../src/modules/notifications/channels';
 import { NotificationLogModel, NotificationLogRepository } from '../src/modules/notifications/notification-log';
 import { NotificationService } from '../src/modules/notifications/notification.service';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
 
 const t = useTestApp();
-const email = () => t.container.services.emailProvider as ConsoleEmailProvider;
-const sms = () => t.container.services.messagingProviders.find(p => p.channel === 'sms') as ConsoleMessagingProvider;
+const email = () => t.container.services.emailProvider as ConsoleProvider<EmailMessage>;
+const sms = () => t.container.services.smsProvider as ConsoleProvider<ShortMessage>;
 const inbox = (to: string) => email().sent.filter(m => m.to === to);
 
 async function paidOrder() {
@@ -84,7 +84,7 @@ describe('NotificationService delivery guarantees', () => {
   it('records a failed attempt and sends exactly once when the retry succeeds', async () => {
     const send = vi.fn().mockRejectedValueOnce(new Error('smtp timeout')).mockResolvedValue({ provider: 'flaky' });
     const flaky: EmailProvider = { name: 'flaky', send };
-    const service = new NotificationService(flaky, [], new NotificationLogRepository(), 'from@test.dev', pino({ level: 'silent' }));
+    const service = new NotificationService(flaky, undefined, new NotificationLogRepository(), 'from@test.dev', pino({ level: 'silent' }));
     const request = {
       key: 'refund-completed:o1',
       template: 'refundCompleted' as const,
