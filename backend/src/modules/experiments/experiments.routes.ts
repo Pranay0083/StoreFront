@@ -1,5 +1,6 @@
 import {
   EvaluateQuerySchema,
+  ExperimentKeySchema,
   ExperimentInputSchema,
   ExperimentUpdateSchema,
   ExposureInputSchema,
@@ -21,7 +22,7 @@ import { validate } from '../../core/http/validate';
 import type { AuthGuards } from '../auth/auth.guards';
 import type { ExperimentsService } from './experiments.service';
 
-export const KeyParamsSchema = z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9-]{1,48}$/, 'Invalid key') });
+const KeyParamsSchema = z.object({ key: ExperimentKeySchema });
 type KeyParams = z.infer<typeof KeyParamsSchema>;
 
 export class ExperimentsController {
