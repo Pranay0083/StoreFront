@@ -2,21 +2,14 @@ import type { AdminUser, AdminUserPage, AdminUsersQuery, Role } from '@storefron
 import { ConflictError, NotFoundError } from '../../core/errors';
 import type { AuthUser } from '../../core/http/types';
 import { logger } from '../../core/logger';
-import type { UserRecord } from '../auth/user.model';
-import type { UserRepository } from '../auth/user.repository';
+import type { UserDirectory, UserProfile } from '../auth/user.repository';
 
 const PAGE_SIZE = 20;
 
-const toAdminUser = (u: UserRecord): AdminUser => ({
-  id: String(u._id),
-  email: u.email,
-  name: u.name,
-  role: u.role,
-  createdAt: (u as UserRecord & { createdAt: Date }).createdAt.toISOString(),
-});
+const toAdminUser = (u: UserProfile): AdminUser => ({ ...u, createdAt: u.createdAt.toISOString() });
 
 export class AdminUsersService {
-  constructor(private readonly users: UserRepository) {}
+  constructor(private readonly users: UserDirectory) {}
 
   async list(query: AdminUsersQuery): Promise<AdminUserPage> {
     const { users, total } = await this.users.search({ q: query.q, role: query.role }, query.page, PAGE_SIZE);
@@ -25,7 +18,7 @@ export class AdminUsersService {
 
   async changeRole(actor: AuthUser, userId: string, role: Role): Promise<{ user: AdminUser; previous: Role }> {
     if (actor.id === userId) throw new ConflictError('You cannot change your own role');
-    const user = await this.users.findById(userId);
+    const user = await this.users.findProfile(userId);
     if (!user) throw new NotFoundError('User not found');
     if (user.role === role) return { user: toAdminUser(user), previous: role };
     if (user.role === 'admin' && (await this.users.countByRole('admin')) <= 1) {

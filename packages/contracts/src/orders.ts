@@ -90,6 +90,12 @@ export const isWithinRefundWindow = (deliveredAt: Date, now: Date, windowDays = 
 
 export const REVENUE_STATUSES: readonly OrderStatus[] = ['paid', 'packed', 'shipped', 'delivered', 'partially_refunded'];
 
+/** Paid orders the warehouse still has to ship. */
+export const AWAITING_FULFILMENT_STATUSES: readonly OrderStatus[] = ['paid', 'packed'];
+
+/** Every status an order can only reach after its payment was captured. */
+export const PAID_STATUSES: readonly OrderStatus[] = [...REVENUE_STATUSES, 'refund_requested', 'refunded'];
+
 export const RefundLineSchema = z
   .object({
     productId: z.string().min(1, 'Product ID is required'),

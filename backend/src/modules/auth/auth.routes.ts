@@ -1,9 +1,9 @@
+import { IdParamsSchema, LoginSchema, RegisterSchema } from '@storefront/contracts';
 import { Router } from 'express';
 import { handler } from '../../core/http/handler';
 import { validate } from '../../core/http/validate';
 import type { AuthController } from './auth.controller';
 import type { AuthGuards } from './auth.guards';
-import { IdParamsSchema, LoginSchema, RegisterSchema } from './auth.schemas';
 
 export function authRoutes(controller: AuthController, guards: AuthGuards): Router {
   const router = Router();
