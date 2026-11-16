@@ -133,7 +133,7 @@ export class RecommendationsService {
     const rank = new Map(sold.map((id, i) => [id, i]));
     const [bestSellers, topRated] = await Promise.all([
       this.sources.products.findManyByIds(sold),
-      this.sources.products.find(new ProductQueryBuilder().inCategory(category).sortBy('rating').take(BESTSELLER_POOL).build()),
+      this.sources.products.find(new ProductQueryBuilder().inCategory(category).sortBy('rating').page(1, BESTSELLER_POOL).build()),
     ]);
     const candidates = new Map([...bestSellers.filter(p => p.category === category), ...topRated].map(p => [String(p._id), p]));
     return [...candidates.values()]
