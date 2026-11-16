@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_CART_LINES, MAX_LINE_QTY } from './cart';
+import { ObjectIdSchema } from './ids';
 import { PaiseSchema, type Paise } from './money';
 
 const percent = z.number().int('Percent must be a whole number').min(1, 'Percent must be at least 1').max(100, 'Percent cannot exceed 100');
@@ -233,7 +234,7 @@ export interface PromotionVersion {
 
 const PricingItemSchema = z
   .object({
-    productId: z.string({ required_error: 'Product ID is required' }).min(1),
+    productId: ObjectIdSchema,
     size: z.string({ required_error: 'Size is required' }).min(1),
     qty: z.number({ required_error: 'Quantity is required' }).int().min(1).max(MAX_LINE_QTY),
   })

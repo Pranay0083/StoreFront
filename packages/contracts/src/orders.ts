@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_CART_LINES, MAX_LINE_QTY } from './cart';
+import { ObjectIdSchema } from './ids';
 import type { Paise } from './money';
 import { PAYMENT_METHODS, PromoCodesSchema, type AppliedPromotion, type LineDiscount, type OptimizerReport } from './pricing';
 
@@ -125,7 +126,7 @@ export const STOPPED_STATUSES: readonly OrderStatus[] = ['cancelled', 'refunded'
 
 const RefundLineSchema = z
   .object({
-    productId: z.string().min(1, 'Product ID is required'),
+    productId: ObjectIdSchema,
     size: z.string().min(1, 'Size is required'),
     qty: z.number().int('Quantity must be a whole number').min(1, 'Quantity must be at least 1').max(MAX_LINE_QTY),
   })
@@ -185,7 +186,7 @@ export const CreateOrderSchema = z
       .array(
         z
           .object({
-            productId: z.string({ required_error: 'Product ID is required' }),
+            productId: ObjectIdSchema,
             size: z.string({ required_error: 'Size is required' }),
             qty: z
               .number({ required_error: 'Quantity is required' })

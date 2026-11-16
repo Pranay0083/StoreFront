@@ -2405,7 +2405,8 @@
                       "type": "object",
                       "properties": {
                         "productId": {
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^[a-f\\d]{24}$"
                         },
                         "size": {
                           "type": "string"
@@ -2896,7 +2897,7 @@
                       "properties": {
                         "productId": {
                           "type": "string",
-                          "minLength": 1
+                          "pattern": "^[a-f\\d]{24}$"
                         },
                         "size": {
                           "type": "string",
@@ -4266,7 +4267,7 @@
                       "properties": {
                         "productId": {
                           "type": "string",
-                          "minLength": 1
+                          "pattern": "^[a-f\\d]{24}$"
                         },
                         "size": {
                           "type": "string",
@@ -5830,7 +5831,7 @@
                       "properties": {
                         "productId": {
                           "type": "string",
-                          "minLength": 1
+                          "pattern": "^[a-f\\d]{24}$"
                         },
                         "size": {
                           "type": "string",
@@ -10025,7 +10026,7 @@
                       "properties": {
                         "productId": {
                           "type": "string",
-                          "minLength": 1
+                          "pattern": "^[a-f\\d]{24}$"
                         },
                         "size": {
                           "type": "string",

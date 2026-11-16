@@ -96,8 +96,9 @@ describe('policies state the rules the code enforces', () => {
   });
 
   it('terms: order limits are read from the checkout schema', () => {
-    const line = (qty: number) => [{ productId: 'p0', size: 'M', qty }];
-    const tooMany = (n: number) => Array.from({ length: n }, (_, i) => ({ productId: `p${i}`, size: 'M', qty: 1 }));
+    const id = (i: number) => i.toString(16).padStart(24, '0');
+    const line = (qty: number) => [{ productId: id(0), size: 'M', qty }];
+    const tooMany = (n: number) => Array.from({ length: n }, (_, i) => ({ productId: id(i), size: 'M', qty: 1 }));
     const address = { name: 'Asha', line1: '12 Lake Road', city: 'Pune', state: 'MH', pincode: '411001', phone: '9876543210' };
     expect(CreateOrderSchema.safeParse({ items: tooMany(MAX_CART_LINES), address }).success).toBe(true);
     expect(CreateOrderSchema.safeParse({ items: tooMany(MAX_CART_LINES + 1), address }).success).toBe(false);

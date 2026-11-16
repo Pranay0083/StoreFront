@@ -40,7 +40,10 @@ describe('promotion contracts', () => {
   });
 
   it('normalises quote request codes', () => {
-    const req = PricingQuoteRequestSchema.parse({ items: [{ productId: 'p1', size: 'M', qty: 1 }], codes: [' welcome10'] });
+    const req = PricingQuoteRequestSchema.parse({
+      items: [{ productId: '64b7f0f0f0f0f0f0f0f0f0f0', size: 'M', qty: 1 }],
+      codes: [' welcome10'],
+    });
     expect(req.codes).toEqual(['WELCOME10']);
   });
 });

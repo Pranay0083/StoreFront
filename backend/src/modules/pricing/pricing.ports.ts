@@ -1,4 +1,4 @@
-import { isObjectId, type Paise, type ProductSelector } from '@storefront/contracts';
+import type { Paise, ProductSelector } from '@storefront/contracts';
 import type { ProductRecord } from '../catalog/product.model';
 import type { ProductRepository } from '../catalog/product.repository';
 
@@ -48,8 +48,7 @@ export class CatalogPricingSource implements PricingCatalog {
   constructor(private readonly products: Pick<ProductRepository, 'findManyByIds' | 'findCheapestInStock'>) {}
 
   async findByIds(ids: readonly string[]): Promise<CatalogProduct[]> {
-    const valid = ids.filter(isObjectId);
-    return valid.length ? (await this.products.findManyByIds(valid)).map(toCatalogProduct) : [];
+    return ids.length ? (await this.products.findManyByIds(ids)).map(toCatalogProduct) : [];
   }
 
   async findMatching(selectors: readonly ProductSelector[], limit: number, query: PieceQuery = {}): Promise<CatalogProduct[]> {

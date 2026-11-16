@@ -1,9 +1,10 @@
-import { isObjectId, lineKey, type StockReconciliation, stockOf } from '@storefront/contracts';
+import { lineKey, type StockReconciliation, stockOf } from '@storefront/contracts';
 import { ConflictError, NotFoundError } from '../../core/errors';
 import { domainEvent, type StockLine } from '../../core/events/domain-events';
 import { KeyedMutex } from '../../core/persistence/keyed-mutex';
 import type { Session } from '../../core/persistence/transaction';
 import type { OutboxStore } from '../../core/events/outbox.store';
+import type { InventoryMovementRecord } from './inventory-movement.model';
 import type { InventoryMovementRepository, NewMovement, StockReservationRepository } from './inventory.repository';
 import { openingBalance } from './opening-balances';
 import type { StockRepository } from './stock.repository';
@@ -30,7 +31,7 @@ const EXPIRED_BATCH = 100;
 export class InventoryService {
   constructor(
     private readonly stock: StockRepository,
-    private readonly movements: InventoryMovementRepository,
+    private readonly ledger: InventoryMovementRepository,
     private readonly reservations: StockReservationRepository,
     private readonly outbox: OutboxStore,
   ) {}
@@ -52,7 +53,6 @@ export class InventoryService {
   /** Unknown products and sizes are let through: pricing rejects them with a clearer message. */
   private async assertAvailable(lines: readonly StockLine[]): Promise<void> {
     for (const line of lines) {
-      if (!isObjectId(line.productId)) continue;
       const product = await this.stock.findStockLevels(line.productId);
       const stock = stockOf(product, line.size);
       if (product && stock !== undefined && stock < line.qty) {
@@ -177,8 +177,12 @@ export class InventoryService {
   }
 
   /** Proves the ledger and the stock counters agree: for every variant, sum(delta) must equal stock. */
+  movements(filter: { productId?: string; orderId?: string }, limit: number): Promise<InventoryMovementRecord[]> {
+    return this.ledger.list(filter, limit);
+  }
+
   async reconcile(): Promise<StockReconciliation> {
-    const [balances, products] = await Promise.all([this.movements.balances(), this.stock.allStockLevels()]);
+    const [balances, products] = await Promise.all([this.ledger.balances(), this.stock.allStockLevels()]);
     const ledger = new Map(balances.map(b => [lineKey(b), b.balance]));
     const mismatches: StockReconciliation['mismatches'] = [];
     let variantsChecked = 0;
@@ -206,7 +210,7 @@ export class InventoryService {
 
   /** Appends to the ledger and, in the same transaction, tells read models which products' stock moved. */
   private async record(movements: NewMovement[], session: Session): Promise<void> {
-    await this.movements.append(movements, session);
+    await this.ledger.append(movements, session);
     const productIds = [...new Set(movements.filter(m => m.delta !== 0).map(m => m.productId))];
     if (productIds.length) await this.outbox.append([domainEvent('StockChanged', productIds[0], { productIds })], session);
   }
