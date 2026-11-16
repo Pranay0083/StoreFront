@@ -4,20 +4,21 @@ import { z } from 'zod';
 import { ForbiddenError } from '../../core/errors';
 import type { EventBus } from '../../core/events/event-bus';
 import { handler } from '../../core/http/handler';
-import type { AuthedReq } from '../../core/http/types';
+import type { AuthedReq, AuthUser } from '../../core/http/types';
 import { validate } from '../../core/http/validate';
 import type { AuthGuards } from '../auth/auth.guards';
 import type { RealtimeHub } from './realtime.hub';
 
-const STREAM_PERMISSIONS: Record<RealtimeStream, Permission | null> = {
-  orders: null,
-  'admin-orders': 'orders:read',
-  stock: 'catalog:write',
-};
+const userOrdersChannel = (userId: string) => `orders:user:${userId}`;
+const ADMIN_ORDERS_CHANNEL = 'admin:orders';
+const STOCK_CHANNEL = 'admin:stock';
 
-export const userOrdersChannel = (userId: string) => `orders:user:${userId}`;
-export const ADMIN_ORDERS_CHANNEL = 'admin:orders';
-export const STOCK_CHANNEL = 'admin:stock';
+/** Each stream a client may ask for: who may open it and the hub channel it reads. */
+const STREAMS: Record<RealtimeStream, { permission?: Permission; channel: (user: AuthUser) => string }> = {
+  orders: { channel: user => userOrdersChannel(user.id) },
+  'admin-orders': { permission: 'orders:read', channel: () => ADMIN_ORDERS_CHANNEL },
+  stock: { permission: 'catalog:write', channel: () => STOCK_CHANNEL },
+};
 
 const StreamQuerySchema = z.object({
   channels: z
@@ -34,22 +35,18 @@ export class RealtimeController {
 
   stream = async (req: AuthedReq<unknown, StreamQuery>, res: Response) => {
     const channels = req.query.channels.map(name => {
-      const permission = STREAM_PERMISSIONS[name];
+      const { permission, channel } = STREAMS[name];
       if (permission && !req.user.permissions.includes(permission)) throw new ForbiddenError(`Missing permission: ${permission}`);
-      if (name === 'orders') return userOrdersChannel(req.user.id);
-      return name === 'admin-orders' ? ADMIN_ORDERS_CHANNEL : STOCK_CHANNEL;
+      return channel(req.user);
     });
-    await this.hub.listen();
-
     res.status(200).set({
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
     });
-    res.flushHeaders();
     const lastEventId = (req as Request).header('last-event-id') ?? req.query.lastEventId;
-    const detach = this.hub.attach({ write: chunk => res.write(chunk), end: () => res.end() }, channels, lastEventId);
+    const detach = await this.hub.attach({ write: chunk => res.write(chunk), end: () => res.end() }, channels, lastEventId);
     req.on('close', detach);
   };
 }
@@ -62,17 +59,20 @@ export function realtimeRoutes(controller: RealtimeController, guards: AuthGuard
 
 /** Translates committed domain events into realtime messages for the order and stock channels. */
 export function registerRealtimeHandlers(eventBus: EventBus, hub: RealtimeHub): void {
-  const status = async (p: { orderId: string; orderNumber: string; userId: string }, to: OrderStatus) => {
-    const data = { orderId: p.orderId, orderNumber: p.orderNumber, status: to };
+  type OrderRef = { orderId: string; orderNumber: string; userId: string };
+  const toCustomer = (p: OrderRef, to: OrderStatus) =>
+    hub.publish(userOrdersChannel(p.userId), 'order.status', { orderId: p.orderId, orderNumber: p.orderNumber, status: to });
+  /** Staff see every status change except the creation itself, which reaches them as `order.placed`. */
+  const status = async (p: OrderRef, to: OrderStatus) => {
     await Promise.all([
-      hub.publish(userOrdersChannel(p.userId), 'order.status', data),
-      hub.publish(ADMIN_ORDERS_CHANNEL, 'order.status', data),
+      toCustomer(p, to),
+      hub.publish(ADMIN_ORDERS_CHANNEL, 'order.status', { orderId: p.orderId, orderNumber: p.orderNumber, status: to }),
     ]);
   };
   eventBus
     .subscribe('OrderPlaced', 'realtime.order-placed', async ({ payload: p }) => {
       await hub.publish(ADMIN_ORDERS_CHANNEL, 'order.placed', { orderId: p.orderId, orderNumber: p.orderNumber, total: p.total });
-      await hub.publish(userOrdersChannel(p.userId), 'order.status', { orderId: p.orderId, orderNumber: p.orderNumber, status: 'created' });
+      await toCustomer(p, 'created');
     })
     .subscribe('OrderPaid', 'realtime.order-paid', async ({ payload: p }) => {
       await hub.publish(ADMIN_ORDERS_CHANNEL, 'order.paid', { orderId: p.orderId, orderNumber: p.orderNumber, total: p.total });

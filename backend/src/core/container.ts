@@ -58,12 +58,11 @@ import { MongoOfferCatalog } from '../modules/offers/offer-catalog';
 import { OffersController, offersRoutes } from '../modules/offers/offers.routes';
 import { OffersService } from '../modules/offers/offers.service';
 import { ApiDocs, docsUiRoutes, OPENAPI_OVERRIDES, openApiRoutes } from '../modules/docs/docs.routes';
-import { createSearchProvider } from '../modules/search/search.factory';
-import { SearchService } from '../modules/search/search.service';
+import { createSearch } from '../modules/search/search.factory';
 import { ProductRepository } from '../modules/catalog/product.repository';
 import { McpController } from '../modules/mcp/mcp.controller';
 import { AbandonedCartReminder } from '../modules/notifications/abandoned-cart';
-import { ConsoleMessagingProvider } from '../modules/notifications/channels';
+import { ConsoleProvider, type ShortMessage } from '../modules/notifications/channels';
 import { NotificationLogRepository } from '../modules/notifications/notification-log';
 import { registerNotificationHandlers } from '../modules/notifications/notification.handlers';
 import { NotificationDispatcher, NotificationService } from '../modules/notifications/notification.service';
@@ -156,9 +155,9 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
   const tokens = new TokenService({ access: env.JWT_ACCESS_SECRET, refresh: env.JWT_REFRESH_SECRET });
   const inventory = new InventoryService(repositories.products, repositories.inventoryMovements, repositories.stockReservations, outbox);
-  const search = new SearchService(createSearchProvider(env), repositories.products);
-  search.registerIndexing(eventBus, jobs);
-  const catalog = new CatalogService(repositories.products, inventory, tx, outbox, search);
+  const search = createSearch(env, repositories.products);
+  search.indexer.register(eventBus, jobs);
+  const catalog = new CatalogService(repositories.products, inventory, tx, outbox, search.engine);
   const cachedCatalog = new CachingCatalog(catalog, infra.cache, env.CATALOG_CACHE_TTL_SECONDS, metrics.cacheObserver());
   cachedCatalog.registerInvalidation(eventBus);
   const cart = new CartService(repositories.carts, repositories.products);
@@ -238,8 +237,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const reservationSweeper: ReservationExpiryScheduler = reservationScheduler;
 
   const emailProvider = createEmailProvider(env, logger);
-  const messagingProviders = [new ConsoleMessagingProvider('sms', logger), new ConsoleMessagingProvider('whatsapp', logger)];
-  const notifications = new NotificationService(emailProvider, messagingProviders, new NotificationLogRepository(), env.EMAIL_FROM, logger);
+  const smsProvider = new ConsoleProvider<ShortMessage>('sms', logger);
+  const notifications = new NotificationService(emailProvider, smsProvider, new NotificationLogRepository(), env.EMAIL_FROM, logger);
   const notificationDispatcher = new NotificationDispatcher(jobs);
   notificationDispatcher.register(notifications);
   registerNotificationHandlers(eventBus, {
@@ -298,7 +297,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     auth: new AuthService(repositories.users, new LoginThrottle(repositories.loginAttempts), repositories.authSessions, tokens),
     catalog,
     cachedCatalog,
-    search,
+    search: search.engine,
     inventory,
     reviews: new ReviewsService(repositories.reviews, repositories.products, new DeliveredOrderPurchaseVerifier(), outbox),
     cart,
@@ -327,7 +326,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     storefront,
     jobsAdmin: new JobsAdminService(jobs, infra.deadLetters, outbox, relay),
     emailProvider,
-    messagingProviders,
+    smsProvider,
     notifications,
     notificationDispatcher,
     abandonedCarts,
@@ -404,7 +403,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     mongoCheck,
     ...(infra.kind === 'redis' ? [{ name: 'redis', critical: true, check: () => infra.ping() }] : []),
     { name: 'queue', critical: true, check: () => jobs.ping() },
-    ...(search.provider.requiresIndexing ? [{ name: 'search', critical: false, check: () => search.provider.ping() }] : []),
+    ...(search.engine.requiresIndexing ? [{ name: 'search', critical: false, check: () => search.engine.ping() }] : []),
   ]);
 
   return {

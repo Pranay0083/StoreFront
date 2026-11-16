@@ -2,8 +2,8 @@ import mongoose, { Schema } from 'mongoose';
 import { isDuplicateKeyError } from '../../core/persistence/mongo-errors';
 import type { Channel } from './channels';
 
-export const NOTIFICATION_STATUSES = ['sending', 'sent', 'failed'] as const;
-export type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number];
+const NOTIFICATION_STATUSES = ['sending', 'sent', 'failed'] as const;
+type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number];
 
 export interface NotificationLogRecord {
   /** `<idempotency key>:<channel>` */
@@ -46,10 +46,11 @@ schema.index({ createdAt: 1 }, { expireAfterSeconds: 180 * 24 * 3600 });
 
 export const NotificationLogModel = mongoose.model<NotificationLogRecord>('NotificationLog', schema, 'notification_log');
 
+/** A claim older than this belongs to a worker that died mid-send. */
+const STALE_LOCK_MS = 2 * 60_000;
+
 /** Idempotency ledger: one row per (key, channel). A row that reached `sent` is never sent again. */
 export class NotificationLogRepository {
-  constructor(private readonly staleLockMs = 2 * 60_000) {}
-
   /** Claims the right to send; false when it was already sent or another worker is sending it right now. */
   async claim(entry: Pick<NotificationLogRecord, '_id' | 'key' | 'template' | 'channel' | 'to'>, now = new Date()): Promise<boolean> {
     try {
@@ -61,7 +62,7 @@ export class NotificationLogRepository {
     const taken = await NotificationLogModel.findOneAndUpdate(
       {
         _id: entry._id,
-        $or: [{ status: 'failed' }, { status: 'sending', lockedAt: { $lt: new Date(now.getTime() - this.staleLockMs) } }],
+        $or: [{ status: 'failed' }, { status: 'sending', lockedAt: { $lt: new Date(now.getTime() - STALE_LOCK_MS) } }],
       },
       { $set: { status: 'sending', lockedAt: now }, $inc: { attempts: 1 } },
     ).lean();
