@@ -1,4 +1,4 @@
-import { PRODUCT_CATEGORIES } from '@storefront/contracts';
+import { PRODUCT_CATEGORIES, SIZE_RANGES } from '@storefront/contracts';
 import mongoose from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { slugify } from '../src/core/text';
@@ -100,6 +100,12 @@ describe('demo catalogue data', () => {
       expect(p.sizes.length, p.title).toBeGreaterThan(0);
       for (const v of p.sizes) expect(v.stock, `${p.title} ${v.size}`).toBeGreaterThan(0);
     }
+  });
+
+  it('sells only sizes the size guide covers', () => {
+    const covered = new Set<string>([...SIZE_RANGES.apparel, ...SIZE_RANGES.footwear, 'One Size']);
+    const uncovered = DEMO_PRODUCTS.flatMap(p => p.sizes.filter(v => !covered.has(v.size)).map(v => `${p.title} ${v.size}`));
+    expect(uncovered).toEqual([]);
   });
 
   it('only advertises promotions on products that exist', () => {

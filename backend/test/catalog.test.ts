@@ -38,6 +38,19 @@ describe('catalog', () => {
 
     const range = await t.http().get(`${API}/products?minPrice=250000&maxPrice=700000`).expect(200);
     expect(range.body.items.map((p: { title: string }) => p.title).sort()).toEqual(['Canvas Sneakers', 'Silk Dress']);
+
+    const upTo = await t.http().get(`${API}/products?maxPrice=300000`).expect(200);
+    expect(upTo.body.items.map((p: { title: string }) => p.title).sort()).toEqual(['Canvas Sneakers', 'Oxford Shirt']);
+    const from = await t.http().get(`${API}/products?minPrice=700000`).expect(200);
+    expect(from.body.items.map((p: { title: string }) => p.title)).toEqual(['Linen Blazer']);
+  });
+
+  it('falls back to newest first and sane pagination for out-of-range query values', async () => {
+    await seedCatalog();
+    const newest = await t.http().get(`${API}/products?sort=newest`).expect(200);
+    const res = await t.http().get(`${API}/products?sort=bogus&page=-4&limit=500`).expect(200);
+    expect(res.body).toMatchObject({ page: 1, total: 4 });
+    expect(res.body.items.map((p: { _id: string }) => p._id)).toEqual(newest.body.items.map((p: { _id: string }) => p._id));
   });
 
   it('only matches sizes that are in stock', async () => {

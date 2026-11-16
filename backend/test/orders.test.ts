@@ -100,4 +100,22 @@ describe('orders', () => {
     expect(again.body.error).toMatch(/Illegal transition/);
     expect((await Order.findById(order._id))!.status).toBe('cancelled');
   });
+
+  it('refuses to save a stale copy of an order, so concurrent writers cannot overwrite each other', async () => {
+    const buyer = await createUser();
+    const product = await createProduct();
+    const placed = (await placeOrder(buyer.token, { items: [{ productId: String(product._id), size: 'M', qty: 1 }] }).expect(201)).body;
+    const repo = t.container.repositories.orders;
+
+    const first = (await repo.load(placed._id))!;
+    const stale = (await repo.load(placed._id))!;
+    first.attachPaymentSession('demo');
+    await repo.save(first);
+    first.cancel('admin', 'second write by the same writer');
+    await repo.save(first);
+
+    stale.cancel('admin', 'lost update');
+    await expect(repo.save(stale)).rejects.toThrow(/modified concurrently/);
+    expect((await Order.findById(placed._id))!.statusHistory.at(-1)).toMatchObject({ note: 'second write by the same writer' });
+  });
 });

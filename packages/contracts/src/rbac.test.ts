@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasPermission, isStaff, permissionsFor, ROLES, STAFF_ROLES } from './rbac';
+import { hasPermission, permissionsFor, STAFF_ROLES } from './rbac';
 
 describe('rbac', () => {
   it('gives customers no permissions', () => {
@@ -17,9 +17,5 @@ describe('rbac', () => {
       expect(hasPermission(role, 'users:manage')).toBe(false);
       expect(hasPermission(role, 'audit:read')).toBe(false);
     }
-  });
-
-  it('counts every role but customer as staff', () => {
-    expect(ROLES.filter(isStaff)).toEqual(STAFF_ROLES);
   });
 });

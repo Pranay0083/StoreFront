@@ -38,7 +38,7 @@ describe('order notifications', () => {
     expect(mail.subject).toBe(`Order ${order.orderNumber} confirmed`);
     expect(mail.text).toContain('Oxford Shirt (M) × 2');
     expect(mail.html).toContain(`/orders/${order._id}`);
-    expect(await NotificationLogModel.findById(`order-confirmation:${order._id}:email`).lean()).toMatchObject({
+    expect(await NotificationLogModel.findOne({ key: `order-confirmation:${order._id}`, channel: 'email' }).lean()).toMatchObject({
       status: 'sent',
       provider: 'console',
       attempts: 1,
@@ -93,7 +93,7 @@ describe('NotificationService delivery guarantees', () => {
     };
 
     await expect(service.deliver(request)).rejects.toThrow('smtp timeout');
-    expect(await NotificationLogModel.findById('refund-completed:o1:email').lean()).toMatchObject({
+    expect(await NotificationLogModel.findOne({ key: 'refund-completed:o1', channel: 'email' }).lean()).toMatchObject({
       status: 'failed',
       lastError: 'smtp timeout',
     });

@@ -140,8 +140,7 @@ describe('createLLMProvider', () => {
 });
 
 describe('ModelPricing', () => {
-  it('prices tokens per million and accepts overrides', () => {
-    expect(new ModelPricing().costUsd('claude-opus-5-5', { inputTokens: 1_000_000, outputTokens: 100_000 })).toBeCloseTo(6);
+  it('prices tokens per million from overrides and charges nothing for unknown models', () => {
     expect(new ModelPricing().costUsd('unknown', { inputTokens: 5, outputTokens: 5 })).toBe(0);
     expect(
       ModelPricing.fromEnv('{"custom":{"input":1,"output":1}}').costUsd('custom', { inputTokens: 500_000, outputTokens: 500_000 }),

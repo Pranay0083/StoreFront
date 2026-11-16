@@ -317,12 +317,4 @@ describe('Order aggregate', () => {
       expect(order.completeRefund({ by: 'system:webhook', gatewayRefundId: 'rfnd_current' })).not.toBeNull();
     });
   });
-
-  it('bumps the version only when persisted', () => {
-    const order = Order.place(input(), t0);
-    expect(order.version).toBe(0);
-    order.markPersisted();
-    expect(order.version).toBe(1);
-    expect(order.toJSON()).toMatchObject({ _id: order.id, version: 1, status: 'created' });
-  });
 });

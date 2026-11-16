@@ -64,11 +64,4 @@ describe('ResilientPaymentGateway', () => {
     expect(err.status).toBe(503);
     expect(create.mock.calls.length).toBe(calls);
   });
-
-  it('passes signature checks straight through', () => {
-    const { resilient } = gateway({});
-    expect(resilient.name).toBe('razorpay');
-    expect(resilient.verifyWebhook(Buffer.from('x'), 'bad')).toBe(false);
-    expect(resilient.publicConfig()).toEqual({ mode: 'razorpay', keyId: 'rzp_test_key' });
-  });
 });

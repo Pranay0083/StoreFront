@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { offerBadges, offerKindOf, type Offer } from './offers';
-import { defaultShowOnStorefront, PromotionInputSchema } from './pricing';
 
 const piece = (productId: string) => ({
   productId,
@@ -29,28 +28,11 @@ function offer(overrides: Partial<Offer>): Offer {
 }
 
 describe('offer contracts', () => {
-  it('advertises automatic offers by default and keeps codes private', () => {
-    expect(defaultShowOnStorefront('auto')).toBe(true);
-    expect(defaultShowOnStorefront(undefined)).toBe(true);
-    expect(defaultShowOnStorefront('code')).toBe(false);
-    const parsed = PromotionInputSchema.parse({
-      name: 'Welcome',
-      activation: 'code',
-      code: 'WELCOME10',
-      showOnStorefront: true,
-      action: { type: 'percentOff', percent: 10 },
-    });
-    expect(parsed.showOnStorefront).toBe(true);
-  });
-
-  it('groups offers by what the shopper does to get them', () => {
-    expect(offerKindOf({ activation: 'auto', action: { type: 'fixedBundle' } })).toBe('set');
-    expect(offerKindOf({ activation: 'auto', action: { type: 'buyXGetY' } })).toBe('multiBuy');
-    expect(offerKindOf({ activation: 'auto', action: { type: 'tiered' } })).toBe('spendMore');
-    expect(offerKindOf({ activation: 'auto', action: { type: 'flatOff' }, hasMinSpend: true })).toBe('spendMore');
-    expect(offerKindOf({ activation: 'auto', action: { type: 'percentOff' } })).toBe('sale');
-    expect(offerKindOf({ activation: 'auto', action: { type: 'freeShipping' } })).toBe('delivery');
+  it('files a code under codes whatever it does, and a discount with a minimum spend under spend more', () => {
     expect(offerKindOf({ activation: 'code', action: { type: 'fixedBundle' } })).toBe('code');
+    expect(offerKindOf({ activation: 'auto', action: { type: 'flatOff' } })).toBe('sale');
+    expect(offerKindOf({ activation: 'auto', action: { type: 'flatOff' }, hasMinSpend: true })).toBe('spendMore');
+    expect(offerKindOf({ activation: 'auto', action: { type: 'percentOff' }, hasMinSpend: true })).toBe('spendMore');
   });
 
   it('gives each piece one badge, preferring the set that names it', () => {

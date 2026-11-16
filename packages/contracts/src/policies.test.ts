@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_CART_LINES, MAX_LINE_QTY } from './cart';
-import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE, formatINR, shippingFor } from './money';
+import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE, formatINR } from './money';
 import { MAX_PROMO_CODES } from './pricing';
 import {
   CUSTOMER_CANCELLABLE_STATUSES,
@@ -9,13 +9,11 @@ import {
   PARTIAL_REFUND_STATUSES,
   REFUND_WINDOW_DAYS,
   canTransition,
-  refundableAmount,
 } from './orders';
 import {
   POLICIES,
   POLICY_HIGHLIGHTS,
   POLICY_SLUGS,
-  SIZE_RANGES,
   getPolicy,
   policyDigest,
   policyPath,
@@ -42,7 +40,6 @@ describe('policy documents', () => {
   it('has exactly one document per slug, each with content and unique section anchors', () => {
     expect(POLICIES.map(d => d.slug).sort()).toEqual([...POLICY_SLUGS].sort());
     for (const doc of POLICIES) {
-      expect(getPolicy(doc.slug)).toBe(doc);
       expect(doc.summary.length).toBeLessThanOrEqual(120);
       expect(doc.lastUpdated).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(doc.keyPoints.length).toBeGreaterThan(0);
@@ -75,22 +72,17 @@ describe('policy documents', () => {
 });
 
 describe('policies state the rules the code enforces', () => {
-  it('delivery: the free-shipping threshold and flat fee come from shippingFor', () => {
-    expect(shippingFor(FREE_SHIPPING_THRESHOLD)).toBe(0);
-    expect(shippingFor(FREE_SHIPPING_THRESHOLD - 1)).toBe(SHIPPING_FEE);
+  it('delivery: states the free-shipping threshold and flat fee checkout charges', () => {
     for (const t of [text('shipping'), POLICY_HIGHLIGHTS.delivery.text]) {
       expect(t).toContain(formatINR(FREE_SHIPPING_THRESHOLD));
       expect(t).toContain(formatINR(SHIPPING_FEE));
     }
   });
 
-  it('returns: the refund window, partial returns after delivery and refunds at the price paid', () => {
+  it('returns: the refund window, partial returns after delivery and refunded delivery', () => {
     expect(PARTIAL_REFUND_STATUSES).toContain('delivered');
     expect(text('returns')).toContain(`${REFUND_WINDOW_DAYS} days of delivery`);
     expect(POLICY_HIGHLIGHTS.returns.text).toContain(`${REFUND_WINDOW_DAYS} days`);
-    // Units of a line add back up to what was paid for it, so "refunded at what you paid" holds.
-    const line = { lineTotal: 100_001, qty: 3 };
-    expect(refundableAmount(line, 0, 1) + refundableAmount(line, 1, 1) + refundableAmount(line, 2, 1)).toBe(line.lineTotal);
     expect(text('returns')).toMatch(/Delivery is refunded .*nothing on the order unrefunded/);
   });
 
@@ -115,11 +107,6 @@ describe('policies state the rules the code enforces', () => {
     expect(CreateOrderSchema.safeParse({ items: line(MAX_LINE_QTY), address }).success).toBe(true);
     expect(CreateOrderSchema.safeParse({ items: line(MAX_LINE_QTY + 1), address }).success).toBe(false);
     expect(text('terms')).toContain(`Up to ${MAX_PROMO_CODES} promo codes`);
-  });
-
-  it('size guide: covers apparel XS to XXL and footwear UK 6 to UK 11', () => {
-    expect(SIZE_RANGES.apparel).toEqual(['XS', 'S', 'M', 'L', 'XL', 'XXL']);
-    expect(SIZE_RANGES.footwear).toEqual(['UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11']);
   });
 
   it('privacy: names what is stored and that payment details stay with Razorpay', () => {

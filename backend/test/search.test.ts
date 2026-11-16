@@ -146,6 +146,21 @@ describe('search over HTTP', () => {
     expect(res.body.nextCursor).toBeNull();
   });
 
+  it('ranks unsorted text matches by relevance, and by the sort when one is given', async () => {
+    await seedCatalog();
+    await createProduct({ title: 'Denim Jacket', description: 'Washed denim', category: 'Men' });
+    const ranked = await t.http().get(`${API}/products?q=denim jeans`).expect(200);
+    expect(ranked.body.items.map((p: { title: string }) => p.title)).toEqual(['Selvedge Denim Jeans', 'Denim Jacket']);
+    const newest = await t.http().get(`${API}/products?q=denim jeans&sort=newest`).expect(200);
+    expect(newest.body.items.map((p: { title: string }) => p.title)).toEqual(['Denim Jacket', 'Selvedge Denim Jeans']);
+  });
+
+  it('falls back to partial title words when text search finds nothing, reading regex characters literally', async () => {
+    await seedCatalog();
+    const res = await t.http().get(`${API}/products?q=${encodeURIComponent('selv (x')}`).expect(200);
+    expect(res.body.items.map((p: { title: string }) => p.title)).toEqual(['Selvedge Denim Jeans']);
+  });
+
   it('emits ProductChanged through the outbox on catalog writes', async () => {
     const product = await createProduct({ title: 'Event Tee' });
     const { OutboxModel } = await import('../src/core/events/outbox.model');

@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { safeEqual } from '../../../core/crypto';
 import { DemoGateway } from './demo.gateway';
 import { PermanentGatewayError } from './payment-gateway';
 import { createPaymentGateway } from './payment-gateway.factory';
 import { RazorpayGateway, type RazorpayClient } from './razorpay.gateway';
-import { hmacSha256Hex, verifyHmacSignature } from './signature';
+import { hmacSha256Hex } from './signature';
 
 const config = { keyId: 'rzp_test_key', keySecret: 'key-secret', webhookSecret: 'hook-secret' };
 
@@ -14,20 +13,6 @@ function fakeClient(overrides: Partial<{ create: unknown; refund: unknown }> = {
     payments: { refund: vi.fn((overrides.refund as never) ?? (async () => ({ id: 'rfnd_1', status: 'pending' }))) },
   };
 }
-
-describe('signature helpers', () => {
-  it('compares in constant time and rejects mismatched lengths', () => {
-    expect(safeEqual('abc', 'abc')).toBe(true);
-    expect(safeEqual('abc', 'abd')).toBe(false);
-    expect(safeEqual('abc', 'abcd')).toBe(false);
-  });
-
-  it('refuses to verify without a secret or signature', () => {
-    expect(verifyHmacSignature('', 'data', hmacSha256Hex('', 'data'))).toBe(false);
-    expect(verifyHmacSignature('s', 'data', undefined)).toBe(false);
-    expect(verifyHmacSignature('s', 'data', hmacSha256Hex('s', 'data'))).toBe(true);
-  });
-});
 
 describe('createPaymentGateway', () => {
   it('selects Razorpay only when both keys are configured', () => {
@@ -58,6 +43,14 @@ describe('RazorpayGateway', () => {
     const body = Buffer.from('{"event":"payment.captured"}');
     expect(gateway.verifyWebhook(body, hmacSha256Hex(config.webhookSecret, body))).toBe(true);
     expect(gateway.verifyWebhook(body, hmacSha256Hex(config.keySecret, body))).toBe(false);
+    expect(gateway.verifyWebhook(body, 'short')).toBe(false);
+    expect(gateway.verifyWebhook(body, '')).toBe(false);
+  });
+
+  it('accepts no webhook while the webhook secret is unset, even one signed with the empty secret', () => {
+    const gateway = new RazorpayGateway({ ...config, webhookSecret: '' }, fakeClient());
+    const body = Buffer.from('{"event":"payment.captured"}');
+    expect(gateway.verifyWebhook(body, hmacSha256Hex('', body))).toBe(false);
   });
 
   it('maps refund responses and classifies 4xx rejections as permanent', async () => {

@@ -13,7 +13,7 @@ const message = {
 };
 
 describe('notification templates', () => {
-  it('renders every template with subject, text, html and a short form', () => {
+  it('renders an order confirmation with greeting, lines, total, link and an SMS-length short form', () => {
     const msg = render('orderConfirmation', {
       name: 'Asha Verma',
       orderNumber: 'SF-1',

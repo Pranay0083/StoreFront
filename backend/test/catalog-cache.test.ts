@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { ProductModel } from '../src/modules/catalog/product.model';
 import { recordOpeningBalances } from '../src/modules/inventory/opening-balances';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
@@ -8,20 +9,15 @@ const t = useTestApp();
 
 describe('catalog read cache', () => {
   it('serves repeated reads from cache, per distinct query', async () => {
-    const product = await createProduct({ title: 'Cached Tee' });
-    const bySlug = vi.spyOn(t.container.repositories.products, 'findBySlug');
-    const find = vi.spyOn(t.container.repositories.products, 'find');
+    const product = await createProduct({ title: 'Cached Tee', price: 100_000 });
+    const price = async (path: string) => (await t.http().get(`${API}${path}`).expect(200)).body;
+    expect((await price(`/products/${product.slug}`)).price).toBe(100_000);
+    expect((await price('/products?category=Men&sort=price-asc')).items[0].price).toBe(100_000);
 
-    for (let i = 0; i < 3; i++) await t.http().get(`${API}/products/${product.slug}`).expect(200);
-    expect(bySlug).toHaveBeenCalledTimes(1);
-
-    await t.http().get(`${API}/products?category=Men&sort=price-asc`).expect(200);
-    await t.http().get(`${API}/products?sort=price-asc&category=Men`).expect(200);
-    await t.http().get(`${API}/products?category=Women`).expect(200);
-    expect(find).toHaveBeenCalledTimes(2);
-
-    bySlug.mockRestore();
-    find.mockRestore();
+    await ProductModel.updateOne({ _id: product._id }, { $set: { price: 120_000 } });
+    expect((await price(`/products/${product.slug}`)).price).toBe(100_000);
+    expect((await price('/products?sort=price-asc&category=Men')).items[0].price).toBe(100_000);
+    expect((await price('/products?category=Men&sort=price-desc')).items[0].price).toBe(120_000);
   });
 
   it('invalidates on admin writes so price changes are visible immediately', async () => {

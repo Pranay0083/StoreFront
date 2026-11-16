@@ -6,8 +6,8 @@ import type { ProductRepository } from '../catalog/product.repository';
 import { SCHEDULE_HORIZON_MS } from '../pricing/domain/schedule';
 import type { LivePromotions } from '../pricing/promotion.cache';
 
-export const REVALIDATE_STOREFRONT_JOB = 'storefront.revalidate';
-export const OFFER_BOUNDARY_JOB = 'storefront.offer-boundary';
+const REVALIDATE_STOREFRONT_JOB = 'storefront.revalidate';
+const OFFER_BOUNDARY_JOB = 'storefront.offer-boundary';
 /** Coalesces bursts (e.g. a run of checkouts on one product) into a single revalidation. */
 const COALESCE_MS = 5_000;
 /** Fire a moment after the boundary so the API's clock has certainly passed it when the page refetches. */
