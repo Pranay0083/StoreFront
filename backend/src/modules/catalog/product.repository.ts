@@ -1,19 +1,10 @@
-import type { Category, FacetCount, ProductInput, ProductSuggestion } from '@storefront/contracts';
+import type { Category, FacetCount, LowStockRow, ProductInput, ProductSuggestion } from '@storefront/contracts';
 import type { FilterQuery } from 'mongoose';
 import type { Session } from '../../core/persistence/transaction';
 import { escapeRegex } from '../../core/text';
 import { ProductModel, type ProductRecord } from './product.model';
 import { ProductQueryBuilder, type ProductQuery } from './product-query.builder';
 import type { ProductSearchResults, ProductTextQuery } from './product-search';
-
-export interface LowStockRow {
-  _id: string;
-  title: string;
-  slug: string;
-  image?: string;
-  size: string;
-  stock: number;
-}
 
 interface FacetedRow {
   items: ProductRecord[];

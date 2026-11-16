@@ -45,7 +45,7 @@ function catalogueLine(categories: Category[]): string | null {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const line = catalogueLine(await serverApi.categories().catch(() => []));
+  const line = catalogueLine(await serverApi.categoriesOrNone());
   return {
     title: 'STOREFRONT — Clothes at the lowest total',
     description: `${line ? `${line} of` : 'Pieces of'} menswear, womenswear, footwear and accessories. Whatever you put in your bag, a pricing optimizer finds the cheapest mix of offers.`,
@@ -79,13 +79,7 @@ function FeaturedHeading() {
 
 async function Featured() {
   await connection();
-  const [featured, { offers }] = await Promise.all([
-    serverApi
-      .featured()
-      .then(d => d.items)
-      .catch(() => []),
-    serverApi.offersOrNone(),
-  ]);
+  const [featured, { offers }] = await Promise.all([serverApi.featuredOrNone(), serverApi.offersOrNone()]);
   if (!featured.length) {
     return (
       <div className="mx-auto max-w-[1760px] px-4 sm:px-8">
@@ -124,7 +118,7 @@ function DepartmentRows({ counts }: { counts?: Map<string, number> }) {
 }
 
 async function Departments() {
-  const categories = await serverApi.categories().catch(() => []);
+  const categories = await serverApi.categoriesOrNone();
   return <DepartmentRows counts={new Map(categories.map(c => [c.name, c.count]))} />;
 }
 
@@ -134,7 +128,7 @@ async function Offers() {
 }
 
 export default async function HomePage() {
-  const line = catalogueLine(await serverApi.categories().catch(() => []));
+  const line = catalogueLine(await serverApi.categoriesOrNone());
   return (
     <div data-testid="home-page">
       <JsonLd

@@ -9,6 +9,7 @@ import {
   type PriceQuote,
   type Product,
   type ProductListResponse,
+  type Recommendations,
   type Review,
 } from '@storefront/contracts';
 
@@ -33,41 +34,43 @@ async function orNull<T>(load: Promise<T>): Promise<T | null> {
   }
 }
 
-export type Recommendation = Pick<
-  Product,
-  '_id' | 'title' | 'slug' | 'price' | 'compareAtPrice' | 'images' | 'category' | 'rating' | 'numReviews'
-> & {
-  score?: { confidence: number; lift: number; pairCount: number };
-};
-
+/** The `…OrNone` loaders never throw: a page renders without that block when the API cannot be reached. */
 export const serverApi = {
   products: (query: URLSearchParams) => get<ProductListResponse>(`/products?${query.toString()}`, [STOREFRONT_TAGS.products]),
-  featured: () => get<ProductListResponse>('/products?featured=true&limit=8', [STOREFRONT_TAGS.products]),
+  featuredOrNone: (): Promise<Product[]> =>
+    get<ProductListResponse>('/products?featured=true&limit=8', [STOREFRONT_TAGS.products])
+      .then(d => d.items)
+      .catch(() => []),
   categories: () => get<Category[]>('/products/categories', [STOREFRONT_TAGS.products]),
+  categoriesOrNone: (): Promise<Category[]> => serverApi.categories().catch(() => []),
+  /** Null when there is no such product; throws when the API cannot be reached. */
   product: (slug: string) => orNull(get<Product>(`/products/${encodeURIComponent(slug)}`, [STOREFRONT_TAGS.product(slug)])),
-  reviews: (productId: string) => get<Review[]>(`/reviews/product/${productId}`, [STOREFRONT_TAGS.productId(productId)]),
-  bundles: (productId: string) =>
+  productOrNone: (slug: string): Promise<Product | null> => serverApi.product(slug).catch(() => null),
+  reviewsOrNone: (productId: string): Promise<Review[]> =>
+    get<Review[]>(`/reviews/product/${productId}`, [STOREFRONT_TAGS.productId(productId)]).catch(() => []),
+  bundlesOrNone: (productId: string): Promise<BundleOffer[]> =>
     get<{ productId: string; offers: BundleOffer[] }>(`/pricing/products/${productId}/bundles`, [
       STOREFRONT_TAGS.productId(productId),
       STOREFRONT_TAGS.products,
       STOREFRONT_TAGS.offers,
-    ]),
+    ])
+      .then(d => d.offers)
+      .catch(() => []),
   /** Live, advertised offers with their pieces and worked examples (the offers read model). */
-  offers: () => get<OffersResponse>('/offers', [STOREFRONT_TAGS.offers], OFFERS_REVALIDATE_SECONDS),
-  /** Never throws: a page renders without offers when the API cannot be reached. */
-  offersOrNone: (): Promise<Pick<OffersResponse, 'offers'>> => serverApi.offers().catch(() => ({ offers: [] })),
-  recommendations: (productId: string) =>
-    get<{ productId: string; source: string; items: Recommendation[] }>(`/products/${productId}/recommendations?limit=4`, [
+  offersOrNone: (): Promise<Pick<OffersResponse, 'offers'>> =>
+    get<OffersResponse>('/offers', [STOREFRONT_TAGS.offers], OFFERS_REVALIDATE_SECONDS).catch(() => ({ offers: [] })),
+  recommendationsOrNone: (productId: string): Promise<Recommendations | null> =>
+    get<Recommendations>(`/products/${productId}/recommendations?limit=4`, [
       STOREFRONT_TAGS.productId(productId),
       STOREFRONT_TAGS.products,
-    ]),
+    ]).catch(() => null),
   /** A fresh quote for these lines, never cached: prices depend on the moment and the live offers. */
-  quote: (lines: CartLine[]) =>
+  quoteOrNone: (lines: CartLine[]): Promise<PriceQuote | null> =>
     api<PriceQuote>('/pricing/quote', {
       method: 'POST',
       cache: 'no-store',
       body: JSON.stringify({ items: lines.map(toCartLine), codes: [] }),
-    }),
+    }).catch(() => null),
   /** Every product slug, walking the keyset cursor; used by the sitemap. */
   async allProducts(): Promise<Product[]> {
     const all: Product[] = [];

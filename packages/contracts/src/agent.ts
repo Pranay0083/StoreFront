@@ -14,7 +14,7 @@ export const AGENT_ACTION_LABELS: Record<AgentActionType, string> = {
 export const AGENT_ACTION_STATUSES = ['pending', 'executing', 'completed', 'declined', 'failed', 'expired'] as const;
 export type AgentActionStatus = (typeof AGENT_ACTION_STATUSES)[number];
 
-export interface AgentOrderActionResult {
+interface AgentOrderActionResult {
   orderNumber: string;
   status: OrderStatus;
 }
@@ -69,3 +69,57 @@ export type AgentStreamEvent =
   | { [K in AgentEvent['type']]: { event: K; data: Extract<AgentEvent, { type: K }> } }[AgentEvent['type']]
   | { event: 'done'; data: AgentChatResult }
   | { event: 'error'; data: { error: string; status: number } };
+
+export type ConversationRole = 'user' | 'assistant' | 'tool';
+
+/**
+ * Staff-facing views of the assistant's conversations. `Time` is `Date` where the API builds them and
+ * an ISO string once they arrive as JSON; `Id` likewise for the conversation's database id.
+ */
+export interface TranscriptMessage<Time = string> {
+  role: ConversationRole;
+  content: string;
+  toolName?: string;
+  usage?: AgentMessageUsage;
+  action?: { id: string; type: AgentActionType; summary: string; status: AgentActionStatus };
+  at: Time;
+}
+
+/** A conversation as staff review it: the full transcript plus what the customer saw. */
+export interface ConversationTranscript<Time = string, Id = string> {
+  _id: Id;
+  sessionId: string;
+  userName: string | null;
+  userEmail: string | null;
+  channel: 'widget';
+  /** Messages shown to the customer (tool results excluded). */
+  messageCount: number;
+  toolCallCount: number;
+  /** Start of the customer's latest message. */
+  preview: string;
+  messages: TranscriptMessage<Time>[];
+  createdAt: Time;
+  updatedAt: Time;
+}
+
+export interface DailyUsage extends AgentUsage {
+  /** `YYYY-MM-DD`, UTC. */
+  date: string;
+  messages: number;
+}
+
+export interface ConversationUsageRow<Time = string> extends AgentUsage {
+  conversationId: string;
+  sessionId: string;
+  userEmail: string | null;
+  updatedAt: Time;
+}
+
+/** Model spend over the last `days` days, in total, per day and per conversation. */
+export interface AgentUsageSummary<Time = string> {
+  days: number;
+  since: string;
+  totals: AgentUsage & { messages: number };
+  daily: DailyUsage[];
+  conversations: ConversationUsageRow<Time>[];
+}

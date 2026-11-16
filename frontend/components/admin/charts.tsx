@@ -1,7 +1,7 @@
 'use client';
 
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { paiseToRupees } from '@storefront/contracts';
+import { paiseToRupees, type DayRevenue } from '@storefront/contracts';
 import { fmtCount, fmtDay, fmtRupees } from '@/lib/format';
 
 /**
@@ -35,12 +35,6 @@ function tickMoney(topPaise: number) {
     const v = paiseToRupees(paise) / div;
     return v === 0 ? '₹0' : `₹${+v.toFixed(2)}${unit}`;
   };
-}
-
-export interface DayRevenue {
-  date: string;
-  revenue: number;
-  orders: number;
 }
 
 /** Fills the days with no paid orders with real zeros, so an empty day is a missing bar, not a gap in time. */

@@ -6,7 +6,7 @@ const percent = z.number().int('Percent must be a whole number').min(1, 'Percent
 const positivePaise = PaiseSchema.positive('Amount must be greater than 0');
 const isoDate = z.string().datetime({ offset: true, message: 'Must be an ISO-8601 date-time' });
 
-export const ProductSelectorSchema = z
+const ProductSelectorSchema = z
   .object({
     productIds: z.array(z.string().min(1)).max(100).optional(),
     slugs: z.array(z.string().min(1)).max(100).optional(),
@@ -56,7 +56,7 @@ export type ConditionSpec =
   | { type: 'dateWindow'; from?: string; to?: string; daysOfWeek?: number[]; hours?: { start: number; end: number } }
   | { type: 'paymentMethod'; methods: PaymentMethod[] };
 
-export const ConditionSpecSchema: z.ZodType<ConditionSpec> = z.lazy(() =>
+const ConditionSpecSchema: z.ZodType<ConditionSpec> = z.lazy(() =>
   z.discriminatedUnion('type', [
     z.object({ type: z.literal('all'), conditions: z.array(ConditionSpecSchema).min(1).max(10) }).strict(),
     z.object({ type: z.literal('any'), conditions: z.array(ConditionSpecSchema).min(1).max(10) }).strict(),
@@ -90,7 +90,7 @@ const TierSchema = z
   .strict()
   .refine(t => (t.percentOff === undefined) !== (t.amountOff === undefined), 'Each tier needs exactly one of percentOff or amountOff');
 
-export const ActionSpecSchema = z.discriminatedUnion('type', [
+const ActionSpecSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('fixedBundle'), components: z.array(BundleComponentSchema).min(1).max(4), price: positivePaise }).strict(),
   z
     .object({
@@ -140,9 +140,9 @@ export type ActionSpec = z.infer<typeof ActionSpecSchema>;
 export type ActionType = ActionSpec['type'];
 
 /** Actions that consume specific units of the bag (bundles and multi-buys). */
-export const CONSUMING_ACTIONS = ['fixedBundle', 'mixAndMatch', 'buyXGetY'] as const satisfies readonly ActionType[];
+const CONSUMING_ACTIONS = ['fixedBundle', 'mixAndMatch', 'buyXGetY'] as const satisfies readonly ActionType[];
 /** Actions that lower the unit price of matching pieces. */
-export const MARKDOWN_ACTIONS = ['markdown', 'clearance'] as const satisfies readonly ActionType[];
+const MARKDOWN_ACTIONS = ['markdown', 'clearance'] as const satisfies readonly ActionType[];
 export const isConsumingAction = (type: ActionType): boolean => (CONSUMING_ACTIONS as readonly ActionType[]).includes(type);
 export const isMarkdownAction = (type: ActionType): boolean => (MARKDOWN_ACTIONS as readonly ActionType[]).includes(type);
 
@@ -226,7 +226,7 @@ export interface PromotionVersion {
   snapshot: Record<string, unknown>;
 }
 
-export const PricingItemSchema = z
+const PricingItemSchema = z
   .object({
     productId: z.string({ required_error: 'Product ID is required' }).min(1),
     size: z.string({ required_error: 'Size is required' }).min(1),
@@ -338,7 +338,7 @@ export interface PriceQuote {
   breakdown: PriceBreakdown;
 }
 
-export interface BundleOfferComponent {
+interface BundleOfferComponent {
   productId: string;
   slug: string;
   title: string;

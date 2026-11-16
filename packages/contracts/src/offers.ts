@@ -70,7 +70,7 @@ export interface OfferExample {
   pricedFor?: CustomerSegment;
 }
 
-export interface OfferTier {
+interface OfferTier {
   minSubtotal: Paise;
   percentOff?: number;
   amountOff?: Paise;

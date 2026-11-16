@@ -3,7 +3,7 @@ export type Role = (typeof ROLES)[number];
 export type StaffRole = Exclude<Role, 'customer'>;
 export const STAFF_ROLES = ROLES.filter((r): r is StaffRole => r !== 'customer');
 
-export const PERMISSIONS = [
+const PERMISSIONS = [
   'dashboard:read',
   'catalog:write',
   'orders:read',
@@ -18,7 +18,7 @@ export const PERMISSIONS = [
 export type Permission = (typeof PERMISSIONS)[number];
 
 /** Single source of truth for who may do what; the API enforces it and the UI hides what you cannot use. */
-export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
+const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   customer: [],
   support: ['dashboard:read', 'orders:read', 'chats:read'],
   fulfillment: ['dashboard:read', 'orders:read', 'orders:manage'],

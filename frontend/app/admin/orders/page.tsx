@@ -55,8 +55,8 @@ const MOVE_LABEL: Partial<Record<OrderStatus, string>> = {
   refund_requested: 'Request a refund',
 };
 
-/** The one forward step a row may show as its visible action. */
-const NEXT_STEP: Partial<Record<OrderStatus, OrderStatus>> = { paid: 'packed', packed: 'shipped', shipped: 'delivered' };
+/** Ways out of the fulfilment path; every other action a row allows is its forward step. */
+const EXITS: readonly OrderStatus[] = ['cancelled', 'refund_requested'];
 
 const EMPTY: Record<OrderStatus | 'all', string> = {
   all: 'No orders yet. They appear here the moment a customer checks out.',
@@ -294,7 +294,7 @@ function AdminOrdersScreen() {
               {data.orders.map(order => {
                 const allowed = data.transitions[order.status] || [];
                 const pieces = order.items.reduce((s, i) => s + i.qty, 0);
-                const next = NEXT_STEP[order.status];
+                const next = allowed.find(s => !EXITS.includes(s));
                 return (
                   <TableRow
                     key={order._id}
@@ -334,7 +334,7 @@ function AdminOrdersScreen() {
                     </TableCell>
                     {canManage && (
                       <TableCell className="hidden w-36 lg:table-cell">
-                        {next && allowed.includes(next) && (
+                        {next && (
                           <Button
                             size="sm"
                             variant="outline"
@@ -369,7 +369,7 @@ function AdminOrdersScreen() {
                               data-testid={`order-transition-${order.orderNumber}-${t}`}
                               onClick={() => transition([order._id], t)}
                             >
-                              {MOVE_LABEL[t as OrderStatus] ?? QUEUE_LABEL[t as OrderStatus]}
+                              {MOVE_LABEL[t] ?? QUEUE_LABEL[t]}
                             </DropdownMenuItem>
                           ))}
                           {allowed.includes('refund_requested') && (

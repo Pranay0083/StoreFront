@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { QueueCounts } from '@storefront/contracts';
 import type { Logger } from 'pino';
 import { backoffDelay } from '../resilience/retry';
 import type { DeadLetterStore } from './dead-letter.store';
@@ -14,7 +15,6 @@ import {
   type JobDefinition,
   type JobEnvelope,
   type JobQueue,
-  type QueueCounts,
 } from './job-queue';
 import { deadLetter, envelope, runJob, type JobObserver } from './job-runner';
 

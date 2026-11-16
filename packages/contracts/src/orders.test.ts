@@ -1,16 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ADMIN_ORDER_ACTIONS, ORDER_STATUSES, ORDER_TRANSITIONS, canTransition, refundableAmount } from './orders';
+import { ADMIN_ORDER_ACTIONS, ORDER_STATUSES, canTransition, refundableAmount } from './orders';
 
 describe('order transitions', () => {
-  it('defines transitions for every status and only targets known statuses', () => {
-    for (const status of ORDER_STATUSES) {
-      expect(ORDER_TRANSITIONS[status]).toBeDefined();
-      for (const next of ORDER_TRANSITIONS[status]) expect(ORDER_STATUSES).toContain(next);
-    }
-  });
-
   it('treats refunded as terminal and lets partially refunded orders return more items', () => {
-    expect(ORDER_TRANSITIONS.refunded).toEqual([]);
+    for (const next of ORDER_STATUSES) expect(canTransition('refunded', next)).toBe(false);
     expect(canTransition('partially_refunded', 'refund_requested')).toBe(true);
     expect(canTransition('refund_requested', 'partially_refunded')).toBe(true);
     expect(canTransition('partially_refunded', 'shipped')).toBe(false);

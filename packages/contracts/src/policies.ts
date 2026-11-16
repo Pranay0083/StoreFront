@@ -26,7 +26,7 @@ export type PolicyBlock =
   | { type: 'list'; items: string[] }
   | { type: 'table'; caption: string; columns: string[]; rows: string[][] };
 
-export interface PolicySection {
+interface PolicySection {
   /** Stable anchor for links into the page, e.g. `/policies/returns#how-to-return`. */
   id: string;
   heading: string;
@@ -93,7 +93,7 @@ const shippingExamples = [FREE_SHIPPING_THRESHOLD - 50_000, FREE_SHIPPING_THRESH
 
 // ── Highlights quoted on the product page and at checkout ────────────────────────────────────────
 
-export interface PolicyHighlight {
+interface PolicyHighlight {
   label: string;
   text: string;
   slug: PolicySlug;
@@ -789,14 +789,9 @@ export function policyDigest(slug: PolicySlug): string {
   return BY_SLUG.get(slug)!.keyPoints.join(' ');
 }
 
-/** A whole policy as plain text, section by section. */
-export function policyText(slug: PolicySlug): string {
-  const doc = BY_SLUG.get(slug)!;
-  const blockText = (b: PolicyBlock) =>
-    b.type === 'paragraph'
-      ? b.text
-      : b.type === 'list'
-        ? b.items.map(i => `- ${i}`).join('\n')
-        : [b.caption, b.columns.join(' | '), ...b.rows.map(r => r.join(' | '))].join('\n');
-  return [doc.title, doc.summary, ...doc.sections.map(s => [s.heading, ...s.blocks.map(blockText)].join('\n'))].join('\n\n');
+/** One section's paragraphs and list items as plain sentences (tables left out), the way the assistant receives it. */
+export function policySectionText(slug: PolicySlug, sectionId: string): string {
+  const section = BY_SLUG.get(slug)!.sections.find(s => s.id === sectionId);
+  if (!section) throw new Error(`Policy ${slug} has no section ${sectionId}`);
+  return section.blocks.flatMap(b => (b.type === 'paragraph' ? [b.text] : b.type === 'list' ? b.items : [])).join(' ');
 }

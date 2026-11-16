@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConditionSpecSchema, PricingQuoteRequestSchema, PromotionInputSchema } from './pricing';
+import { PricingQuoteRequestSchema, PromotionInputSchema } from './pricing';
 
 const bundle = { type: 'mixAndMatch', selector: { categories: ['Men'] }, quantity: 3, price: 499_900 } as const;
 
@@ -19,7 +19,7 @@ describe('promotion contracts', () => {
         },
       ],
     };
-    expect(ConditionSpecSchema.parse(spec)).toEqual(spec);
+    expect(PromotionInputSchema.parse({ name: 'Composite', action: bundle, conditions: spec }).conditions).toEqual(spec);
   });
 
   it('requires a code exactly when activation is code', () => {

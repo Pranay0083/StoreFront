@@ -17,53 +17,32 @@
 import { ArrowLeft, ChevronRight, Wrench } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { BlockError, Empty, Initial, KpiStrip, LoadingRows, PageHeader, Panel, Pill } from '@/components/admin/ledger';
+import { BlockError, Empty, Initial, KpiStrip, LoadingRows, PageHeader, Panel, Pill, type PillTone } from '@/components/admin/ledger';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
-import { capitalise } from '@storefront/contracts';
+import {
+  capitalise,
+  type AgentActionStatus,
+  type AgentUsageSummary,
+  type ConversationTranscript,
+  type TranscriptMessage,
+} from '@storefront/contracts';
 import { fmtCompact, fmtCount, fmtDay, fmtWhen, plural } from '@/lib/format';
 
-interface ConvoMsg {
-  role: 'user' | 'assistant' | 'tool';
-  content: string;
-  toolName?: string;
-  usage?: { model: string; inputTokens: number; outputTokens: number; costUsd: number; latencyMs: number; llmCalls: number };
-  action?: { type: string; summary: string; status: string };
-  at: string;
-}
-
-interface UsageTotals {
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-  llmCalls: number;
-}
-
-interface UsageSummary {
-  days: number;
-  totals: UsageTotals & { messages: number };
-  daily: Array<UsageTotals & { date: string; messages: number }>;
-  conversations: Array<UsageTotals & { conversationId: string }>;
-}
-
-interface Convo {
-  _id: string;
-  sessionId: string;
-  userName: string | null;
-  userEmail: string | null;
-  channel: string;
-  messageCount: number;
-  toolCallCount: number;
-  preview: string;
-  messages: ConvoMsg[];
-  updatedAt: string;
-}
+const ACTION_TONE: Record<AgentActionStatus, PillTone> = {
+  pending: 'warning',
+  executing: 'warning',
+  completed: 'positive',
+  declined: 'neutral',
+  failed: 'negative',
+  expired: 'neutral',
+};
 
 const usd = (n: number) => (n === 0 ? '$0.00' : n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
-const who = (c: Pick<Convo, 'userName' | 'userEmail'>) => c.userName || c.userEmail || 'Guest visitor';
+const who = (c: Pick<ConversationTranscript, 'userName' | 'userEmail'>) => c.userName || c.userEmail || 'Guest visitor';
 
-function ToolLine({ m }: { m: ConvoMsg }) {
+function ToolLine({ m }: { m: TranscriptMessage }) {
   const [open, setOpen] = useState(false);
   return (
     <div>
@@ -90,7 +69,7 @@ function ToolLine({ m }: { m: ConvoMsg }) {
   );
 }
 
-function UsageStrip({ usage }: { usage: UsageSummary }) {
+function UsageStrip({ usage }: { usage: AgentUsageSummary }) {
   const { totals } = usage;
   return (
     <div data-testid="agent-usage-panel">
@@ -109,8 +88,8 @@ function UsageStrip({ usage }: { usage: UsageSummary }) {
 export default function AdminChatsPage() {
   const [picked, setPicked] = useState<string | null>(null);
   const [detailOnPhone, setDetailOnPhone] = useState(false);
-  const usageQuery = useQuery({ queryKey: queryKeys.admin.chatUsage, queryFn: () => api<UsageSummary>('/admin/agent/usage') });
-  const convosQuery = useQuery({ queryKey: queryKeys.admin.chats, queryFn: () => api<Convo[]>('/admin/conversations') });
+  const usageQuery = useQuery({ queryKey: queryKeys.admin.chatUsage, queryFn: () => api<AgentUsageSummary>('/admin/agent/usage') });
+  const convosQuery = useQuery({ queryKey: queryKeys.admin.chats, queryFn: () => api<ConversationTranscript[]>('/admin/conversations') });
   const usage = usageQuery.data ?? null;
   const convos = convosQuery.data ?? null;
   const selected = picked ?? convos?.[0]?._id ?? null;
@@ -243,17 +222,7 @@ export default function AdminChatsPage() {
                         {m.action && (
                           <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]">
                             <span className="text-muted-foreground">Proposed: {m.action.summary}</span>
-                            <Pill
-                              tone={
-                                m.action.status === 'confirmed' || m.action.status === 'done'
-                                  ? 'positive'
-                                  : m.action.status === 'declined'
-                                    ? 'neutral'
-                                    : 'warning'
-                              }
-                            >
-                              {capitalise(m.action.status)}
-                            </Pill>
+                            <Pill tone={ACTION_TONE[m.action.status]}>{capitalise(m.action.status)}</Pill>
                           </p>
                         )}
                         {m.usage && (
