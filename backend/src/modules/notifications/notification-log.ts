@@ -79,12 +79,4 @@ export class NotificationLogRepository {
   async markFailed(id: string, error: string): Promise<void> {
     await NotificationLogModel.updateOne({ _id: id }, { $set: { status: 'failed', lastError: error.slice(0, 500) } });
   }
-
-  find(id: string): Promise<NotificationLogRecord | null> {
-    return NotificationLogModel.findById(id).lean<NotificationLogRecord>();
-  }
-
-  listByKey(key: string): Promise<NotificationLogRecord[]> {
-    return NotificationLogModel.find({ key }).lean<NotificationLogRecord[]>();
-  }
 }

@@ -18,5 +18,3 @@ export const logger = pino({
   },
   transport: NODE_ENV === 'development' ? { target: 'pino-pretty', options: { colorize: true, translateTime: 'SYS:standard' } } : undefined,
 });
-
-export type Logger = typeof logger;

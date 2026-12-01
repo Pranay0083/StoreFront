@@ -217,9 +217,6 @@ export class Order {
   get openRefund(): Readonly<RefundDetails> | undefined {
     return this.findOpenRefund();
   }
-  get version() {
-    return this.props.version;
-  }
   get isPaymentCaptured() {
     return this.props.payment.status === 'captured';
   }
