@@ -131,6 +131,19 @@ export type Env = z.output<typeof EnvSchema>;
 
 export class ConfigError extends Error {}
 
+let current: Env | undefined;
+
+/** Stores the configuration once at startup. Bootstrap, tests and scripts all do it through `buildContainer`. */
+export function setConfig(env: Env): void {
+  current = env;
+}
+
+/** The configuration loaded at startup. Modules read their settings from here instead of having them passed in. */
+export function config(): Env {
+  if (!current) throw new ConfigError('Configuration not loaded: call setConfig() at startup');
+  return current;
+}
+
 /** Empty variables count as unset, so `KEY=` in a .env file falls back to the default. */
 const withoutEmpty = (source: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ''));
 

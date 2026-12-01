@@ -18,3 +18,6 @@ export const logger = pino({
   },
   transport: NODE_ENV === 'development' ? { target: 'pino-pretty', options: { colorize: true, translateTime: 'SYS:standard' } } : undefined,
 });
+
+/** A logger whose lines carry `module: <name>`, so one module's steps can be filtered out of the stream. */
+export const moduleLogger = (name: string) => logger.child({ module: name });

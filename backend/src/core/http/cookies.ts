@@ -1,5 +1,5 @@
 import type { CookieOptions, Response } from 'express';
-import type { Env } from '../config/env';
+import { config, type Env } from '../config/env';
 import { API_PREFIX } from './paths';
 
 export const ACCESS_COOKIE = 'access_token';
@@ -14,31 +14,27 @@ type CookieEnv = Pick<Env, 'NODE_ENV' | 'COOKIE_SAMESITE' | 'COOKIE_SECURE' | 'C
  * Production defaults to SameSite=None; Secure because the storefront and API live on different
  * sites; elsewhere Lax over plain HTTP so local development works without TLS.
  */
-export class CookiePolicy {
-  readonly base: CookieOptions;
+export function cookieBase(env: CookieEnv = config()): CookieOptions {
+  const sameSite = env.COOKIE_SAMESITE ?? (env.NODE_ENV === 'production' ? 'none' : 'lax');
+  const secure = env.COOKIE_SECURE ?? (sameSite === 'none' || env.NODE_ENV === 'production');
+  return { sameSite, secure, path: '/', ...(env.COOKIE_DOMAIN && { domain: env.COOKIE_DOMAIN }) };
+}
 
-  constructor(env: CookieEnv) {
-    const sameSite = env.COOKIE_SAMESITE ?? (env.NODE_ENV === 'production' ? 'none' : 'lax');
-    const secure = env.COOKIE_SECURE ?? (sameSite === 'none' || env.NODE_ENV === 'production');
-    this.base = { sameSite, secure, path: '/', ...(env.COOKIE_DOMAIN && { domain: env.COOKIE_DOMAIN }) };
-  }
+export const accessCookieOptions = (maxAge: number): CookieOptions => ({ ...cookieBase(), httpOnly: true, maxAge });
 
-  access(maxAge: number): CookieOptions {
-    return { ...this.base, httpOnly: true, maxAge };
-  }
+export const refreshCookieOptions = (maxAge: number): CookieOptions => ({
+  ...cookieBase(),
+  httpOnly: true,
+  path: REFRESH_COOKIE_PATH,
+  maxAge,
+});
 
-  refresh(maxAge: number): CookieOptions {
-    return { ...this.base, httpOnly: true, path: REFRESH_COOKIE_PATH, maxAge };
-  }
+/** Readable by same-site scripts; cross-site clients get the value from the response body instead. */
+export const csrfCookieOptions = (): CookieOptions => ({ ...cookieBase(), httpOnly: false });
 
-  /** Readable by same-site scripts; cross-site clients get the value from the response body instead. */
-  csrf(): CookieOptions {
-    return { ...this.base, httpOnly: false };
-  }
-
-  clearAuth(res: Response): void {
-    res.clearCookie(ACCESS_COOKIE, this.base);
-    res.clearCookie(REFRESH_COOKIE, { ...this.base, path: REFRESH_COOKIE_PATH });
-    res.clearCookie(REFRESH_COOKIE, this.base);
-  }
+export function clearAuthCookies(res: Response): void {
+  const base = cookieBase();
+  res.clearCookie(ACCESS_COOKIE, base);
+  res.clearCookie(REFRESH_COOKIE, { ...base, path: REFRESH_COOKIE_PATH });
+  res.clearCookie(REFRESH_COOKIE, base);
 }

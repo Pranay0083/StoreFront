@@ -1,79 +1,88 @@
 import type { LoginInput, RegisterInput } from '@storefront/contracts';
 import type { Request, Response } from 'express';
-import { ACCESS_COOKIE, REFRESH_COOKIE, type CookiePolicy } from '../../core/http/cookies';
-import type { CsrfProtection } from '../../core/http/csrf';
+import { ACCESS_COOKIE, accessCookieOptions, clearAuthCookies, REFRESH_COOKIE, refreshCookieOptions } from '../../core/http/cookies';
+import { issueCsrfToken } from '../../core/http/csrf';
 import type { AuthedReq, IdParams, Req } from '../../core/http/types';
-import type { AuthService, ClientMeta, Session } from './auth.service';
+import { moduleLogger } from '../../core/logger';
+import * as auth from './auth.service';
+import type { ClientMeta, Session } from './auth.service';
 import { ACCESS_TOKEN_TTL_MS } from './token.service';
+
+const log = moduleLogger('auth.http');
 
 type AnyReq = Pick<Request, 'ip' | 'cookies' | 'get'>;
 
 const clientMeta = (req: AnyReq): ClientMeta => ({ ip: req.ip, userAgent: req.get('user-agent') });
 const refreshCookie = (req: AnyReq) => req.cookies?.[REFRESH_COOKIE] as string | undefined;
 
-export class AuthController {
-  constructor(
-    private readonly auth: AuthService,
-    private readonly cookies: CookiePolicy,
-    private readonly csrf: CsrfProtection,
-  ) {}
-
-  csrfToken = (req: Request, res: Response) => {
-    res.json({ csrfToken: this.csrf.issue(req, res) });
-  };
-
-  register = async (req: Req<RegisterInput>, res: Response) => {
-    const session = await this.auth.register(req.body, clientMeta(req));
-    this.setCookies(res, session);
-    const csrfToken = this.csrf.issue(req as Request, res, { rotate: true });
-    res.status(201).json({ user: session.user, token: session.accessToken, csrfToken });
-  };
-
-  login = async (req: Req<LoginInput>, res: Response) => {
-    const session = await this.auth.login(req.body, clientMeta(req));
-    this.setCookies(res, session);
-    const csrfToken = this.csrf.issue(req as Request, res, { rotate: true });
-    res.json({ user: session.user, token: session.accessToken, csrfToken });
-  };
-
-  refresh = async (req: Request, res: Response) => {
-    const session = await this.auth.refresh(refreshCookie(req), clientMeta(req));
-    this.setCookies(res, session);
-    res.json({ user: session.user, csrfToken: this.csrf.issue(req, res) });
-  };
-
-  logout = async (req: Request, res: Response) => {
-    await this.auth.logout(refreshCookie(req));
-    this.cookies.clearAuth(res);
-    res.json({ ok: true, csrfToken: this.csrf.issue(req, res, { rotate: true }) });
-  };
-
-  logoutAll = async (req: AuthedReq, res: Response) => {
-    const revoked = await this.auth.logoutAll(req.user.id);
-    this.cookies.clearAuth(res);
-    res.json({ ok: true, revoked });
-  };
-
-  sessions = async (req: AuthedReq, res: Response) => {
-    res.json({ sessions: await this.auth.listSessions(req.user.id, refreshCookie(req)) });
-  };
-
-  revokeSession = async (req: AuthedReq<unknown, unknown, IdParams>, res: Response) => {
-    await this.auth.revokeSession(req.user.id, req.params.id);
-    res.json({ ok: true });
-  };
-
-  me = (req: AuthedReq, res: Response) => {
-    res.json({ user: req.user });
-  };
-
-  /** Like `me`, but a guest is a normal answer (200, `user: null`) rather than an error. */
-  session = (req: Request, res: Response) => {
-    res.json({ user: req.user ?? null });
-  };
-
-  private setCookies(res: Response, session: Session) {
-    res.cookie(ACCESS_COOKIE, session.accessToken, this.cookies.access(ACCESS_TOKEN_TTL_MS));
-    res.cookie(REFRESH_COOKIE, session.refreshToken, this.cookies.refresh(session.refreshExpiresAt.getTime() - Date.now()));
-  }
+function setAuthCookies(res: Response, session: Session) {
+  log.debug({ sessionId: session.sessionId, refreshExpiresAt: session.refreshExpiresAt }, 'HTTP: setting the access and refresh cookies');
+  res.cookie(ACCESS_COOKIE, session.accessToken, accessCookieOptions(ACCESS_TOKEN_TTL_MS));
+  res.cookie(REFRESH_COOKIE, session.refreshToken, refreshCookieOptions(session.refreshExpiresAt.getTime() - Date.now()));
 }
+
+export const csrfToken = (req: Request, res: Response) => {
+  log.debug('HTTP GET /auth/csrf: issuing a CSRF token');
+  res.json({ csrfToken: issueCsrfToken(req, res) });
+};
+
+export const register = async (req: Req<RegisterInput>, res: Response) => {
+  log.debug({ ip: req.ip }, 'HTTP POST /auth/register: request received');
+  const session = await auth.register(req.body, clientMeta(req));
+  setAuthCookies(res, session);
+  const csrfToken = issueCsrfToken(req as Request, res, { rotate: true });
+  log.debug({ userId: session.user.id }, 'HTTP POST /auth/register: responding 201');
+  res.status(201).json({ user: session.user, token: session.accessToken, csrfToken });
+};
+
+export const login = async (req: Req<LoginInput>, res: Response) => {
+  log.debug({ ip: req.ip }, 'HTTP POST /auth/login: request received');
+  const session = await auth.login(req.body, clientMeta(req));
+  setAuthCookies(res, session);
+  const csrfToken = issueCsrfToken(req as Request, res, { rotate: true });
+  log.debug({ userId: session.user.id }, 'HTTP POST /auth/login: responding 200');
+  res.json({ user: session.user, token: session.accessToken, csrfToken });
+};
+
+export const refresh = async (req: Request, res: Response) => {
+  log.debug({ hasRefreshCookie: !!refreshCookie(req) }, 'HTTP POST /auth/refresh: request received');
+  const session = await auth.refresh(refreshCookie(req), clientMeta(req));
+  setAuthCookies(res, session);
+  res.json({ user: session.user, csrfToken: issueCsrfToken(req, res) });
+};
+
+export const logout = async (req: Request, res: Response) => {
+  log.debug({ hasRefreshCookie: !!refreshCookie(req) }, 'HTTP POST /auth/logout: request received');
+  await auth.logout(refreshCookie(req));
+  clearAuthCookies(res);
+  res.json({ ok: true, csrfToken: issueCsrfToken(req, res, { rotate: true }) });
+};
+
+export const logoutAll = async (req: AuthedReq, res: Response) => {
+  log.debug({ userId: req.user.id }, 'HTTP POST /auth/logout-all: request received');
+  const revoked = await auth.logoutAll(req.user.id);
+  clearAuthCookies(res);
+  res.json({ ok: true, revoked });
+};
+
+export const sessions = async (req: AuthedReq, res: Response) => {
+  log.debug({ userId: req.user.id }, 'HTTP GET /auth/sessions: request received');
+  res.json({ sessions: await auth.listSessions(req.user.id, refreshCookie(req)) });
+};
+
+export const revokeSession = async (req: AuthedReq<unknown, unknown, IdParams>, res: Response) => {
+  log.debug({ userId: req.user.id, sessionId: req.params.id }, 'HTTP DELETE /auth/sessions/:id: request received');
+  await auth.revokeSession(req.user.id, req.params.id);
+  res.json({ ok: true });
+};
+
+export const me = (req: AuthedReq, res: Response) => {
+  log.debug({ userId: req.user.id }, 'HTTP GET /auth/me: returning the signed-in user');
+  res.json({ user: req.user });
+};
+
+/** Like `me`, but a guest is a normal answer (200, `user: null`) rather than an error. */
+export const session = (req: Request, res: Response) => {
+  log.debug({ userId: req.user?.id ?? null }, 'HTTP GET /auth/session: returning the user or null for a guest');
+  res.json({ user: req.user ?? null });
+};

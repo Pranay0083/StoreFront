@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CookiePolicy } from '../src/core/http/cookies';
+import { cookieBase } from '../src/core/http/cookies';
 import { createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
 import { cookieFrom, fetchCsrf, setCookieHeader } from './helpers/cookies';
@@ -90,9 +90,9 @@ describe('cookie policy', () => {
   });
 
   it('defaults to SameSite=None; Secure in production and honours overrides', () => {
-    expect(new CookiePolicy({ NODE_ENV: 'production' }).base).toMatchObject({ sameSite: 'none', secure: true });
-    expect(new CookiePolicy({ NODE_ENV: 'development' }).base).toMatchObject({ sameSite: 'lax', secure: false });
-    expect(new CookiePolicy({ NODE_ENV: 'production', COOKIE_SAMESITE: 'strict', COOKIE_DOMAIN: 'shop.dev' }).base).toMatchObject({
+    expect(cookieBase({ NODE_ENV: 'production' })).toMatchObject({ sameSite: 'none', secure: true });
+    expect(cookieBase({ NODE_ENV: 'development' })).toMatchObject({ sameSite: 'lax', secure: false });
+    expect(cookieBase({ NODE_ENV: 'production', COOKIE_SAMESITE: 'strict', COOKIE_DOMAIN: 'shop.dev' })).toMatchObject({
       sameSite: 'strict',
       secure: true,
       domain: 'shop.dev',

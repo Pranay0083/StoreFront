@@ -2,20 +2,20 @@ import { IdParamsSchema, LoginSchema, RegisterSchema } from '@storefront/contrac
 import { Router } from 'express';
 import { handler } from '../../core/http/handler';
 import { validate } from '../../core/http/validate';
-import type { AuthController } from './auth.controller';
-import type { AuthGuards } from './auth.guards';
+import * as controller from './auth.controller';
+import { optionalAuth, requireAuth } from './auth.guards';
 
-export function authRoutes(controller: AuthController, guards: AuthGuards): Router {
+export function authRoutes(): Router {
   const router = Router();
   router.get('/csrf', handler(controller.csrfToken));
   router.post('/register', validate({ body: RegisterSchema }), handler(controller.register));
   router.post('/login', validate({ body: LoginSchema }), handler(controller.login));
   router.post('/logout', handler(controller.logout));
-  router.post('/logout-all', guards.requireAuth, handler(controller.logoutAll));
-  router.get('/me', guards.requireAuth, handler(controller.me));
-  router.get('/session', guards.optionalAuth, handler(controller.session));
+  router.post('/logout-all', requireAuth, handler(controller.logoutAll));
+  router.get('/me', requireAuth, handler(controller.me));
+  router.get('/session', optionalAuth, handler(controller.session));
   router.post('/refresh', handler(controller.refresh));
-  router.get('/sessions', guards.requireAuth, handler(controller.sessions));
-  router.delete('/sessions/:id', guards.requireAuth, validate({ params: IdParamsSchema }), handler(controller.revokeSession));
+  router.get('/sessions', requireAuth, handler(controller.sessions));
+  router.delete('/sessions/:id', requireAuth, validate({ params: IdParamsSchema }), handler(controller.revokeSession));
   return router;
 }

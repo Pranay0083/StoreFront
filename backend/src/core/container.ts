@@ -17,15 +17,9 @@ import { ModelPricing } from '../modules/agent/llm/model-pricing';
 import { buildToolRegistry } from '../modules/agent/tools';
 import { AgentUsageService } from '../modules/agent/usage/agent-usage.service';
 import { ConversationRepository } from '../modules/agent/conversation.repository';
-import { AuthController } from '../modules/auth/auth.controller';
-import { AuthGuards } from '../modules/auth/auth.guards';
+import { authGuards } from '../modules/auth/auth.guards';
 import { authRoutes } from '../modules/auth/auth.routes';
-import { AuthService } from '../modules/auth/auth.service';
-import { LoginAttemptRepository } from '../modules/auth/login-attempt.repository';
-import { LoginThrottle } from '../modules/auth/login-throttle';
-import { AuthSessionRepository } from '../modules/auth/session.repository';
-import { TokenService } from '../modules/auth/token.service';
-import { UserRepository } from '../modules/auth/user.repository';
+import * as userRepository from '../modules/auth/user.repository';
 import { CartController } from '../modules/cart/cart.controller';
 import { CartRepository } from '../modules/cart/cart.repository';
 import { cartRoutes } from '../modules/cart/cart.routes';
@@ -103,13 +97,12 @@ import { PromotionRepository } from '../modules/pricing/promotion.repository';
 import { PricingService } from '../modules/pricing/pricing.service';
 import { PromotionsService } from '../modules/pricing/promotions.service';
 import { QuoteRepository } from '../modules/pricing/quote.model';
-import type { Env } from './config/env';
+import { setConfig, type Env } from './config/env';
 import { EventBus } from './events/event-bus';
 import { OutboxStore } from './events/outbox.store';
 import { DirectDelivery, QueuedDelivery } from './outbox/delivery';
 import { OutboxRelay } from './outbox/relay';
-import { CookiePolicy } from './http/cookies';
-import { CsrfProtection } from './http/csrf';
+import { csrfMiddleware } from './http/csrf';
 import { idempotent } from './http/idempotency/idempotency.middleware';
 import { API_PREFIX } from './http/paths';
 import { rateLimiter } from './http/rate-limit';
@@ -127,12 +120,13 @@ export interface ContainerOverrides {
 
 /** Composition root for the domain: services, the background work they need, and readiness. */
 export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastructure(), overrides: ContainerOverrides = {}) {
+  // Migrated (functional) modules read settings through config() instead of receiving env.
+  setConfig(env);
   const { metrics, queue: jobs } = infra;
 
   const repositories = {
-    users: new UserRepository(),
-    loginAttempts: new LoginAttemptRepository(),
-    authSessions: new AuthSessionRepository(),
+    // Transitional: modules not migrated yet still receive the user repository as one object.
+    users: userRepository,
     products: new ProductRepository(),
     reviews: new ReviewRepository(),
     carts: new CartRepository(),
@@ -156,7 +150,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const relay = new OutboxRelay(outbox, delivery, infra.pubsub, logger, { pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS });
   const businessMetrics = new BusinessMetrics(metrics.registry);
 
-  const tokens = new TokenService({ access: env.JWT_ACCESS_SECRET, refresh: env.JWT_REFRESH_SECRET });
   const inventory = new InventoryService(repositories.stock, repositories.inventoryMovements, repositories.stockReservations, outbox);
   const search = createSearch(env, repositories.products);
   const catalog = new CatalogService(repositories.products, inventory, tx, outbox, search.engine);
@@ -281,7 +274,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const services = {
     audit,
     adminUsers: new AdminUsersService(repositories.users),
-    auth: new AuthService(repositories.users, new LoginThrottle(repositories.loginAttempts), repositories.authSessions, tokens),
     catalog,
     cachedCatalog,
     search: search.engine,
@@ -327,13 +319,11 @@ export type Container = ReturnType<typeof buildContainer>;
 /** Composition root for the HTTP API: controllers and the route table, with each mount's policy beside it. */
 export function buildHttp(container: Container) {
   const { env, infra, services } = container;
-  const cookies = new CookiePolicy(env);
-  const csrf = new CsrfProtection(env.CSRF_SECRET, cookies);
-  const guards = new AuthGuards(services.auth);
+  // Transitional: routes files not migrated yet still receive the guards as one argument.
+  const guards = authGuards;
   const idempotency = idempotent(infra.idempotency);
 
   const controllers = {
-    auth: new AuthController(services.auth, cookies, csrf),
     catalog: new CatalogController(services.cachedCatalog, services.search),
     reviews: new ReviewsController(services.reviews),
     cart: new CartController(services.cart),
@@ -357,7 +347,7 @@ export function buildHttp(container: Container) {
   const routes: RouteTable = new RouteTable([
     {
       path: '/auth',
-      router: authRoutes(controllers.auth, guards),
+      router: authRoutes(),
       rateLimits: { auth: ['POST /login', 'POST /register'], session: ['POST /refresh', 'POST /logout', 'POST /logout-all'] },
     },
     { path: '/products', router: recommendationsRoutes(controllers.recommendations), rateLimits: { catalogRead: ['GET /**'] } },
@@ -433,7 +423,7 @@ export function buildHttp(container: Container) {
   return {
     routes,
     controllers,
-    csrf: csrf.middleware(req => routes.csrfExempt(req)),
+    csrf: csrfMiddleware(req => routes.csrfExempt(req)),
     rateLimit: rateLimiter(env, req => routes.rateLimitPolicies(req), infra.rateLimitStores),
     auditTrail: auditTrail(services.audit),
   };
