@@ -74,8 +74,8 @@ without them the same code runs on in-memory implementations.
 | Search | Meilisearch 1.15 (optional) or MongoDB text search |
 | Payments | Razorpay (cards, UPI, netbanking) or a built-in demo gateway |
 | AI | Anthropic Claude or Groq through `LLMProvider`; Model Context Protocol server |
-| Observability | pino with request ids, Prometheus (`prom-client`), OpenTelemetry tracing, Grafana and Jaeger |
-| Testing | Vitest, Supertest, mongodb-memory-server, fast-check, Playwright, Lighthouse CI, k6 |
+| Observability | pino with request ids, Prometheus (`prom-client`), OpenTelemetry tracing, Jaeger |
+| Testing | Vitest, Supertest, mongodb-memory-server, fast-check, Playwright, Lighthouse CI |
 | Delivery | npm workspaces, Docker multi-stage non-root images, Docker Compose, GitHub Actions, Render blueprint |
 
 ## Quickstart
@@ -85,7 +85,7 @@ without them the same code runs on in-memory implementations.
 ```bash
 cp .env.example .env            # optional: Razorpay, LLM and e-mail keys; defaults work without it
 docker compose up --build       # web :3000 · api :4001 · worker · mongo (replica set) · redis · meilisearch
-docker compose --profile observability up --build   # adds Jaeger :16686, Prometheus :9090, Grafana :3001
+docker compose --profile observability up --build   # adds Jaeger :16686
 ```
 
 Open http://localhost:3000. The API applies migrations and seeds the demo catalog (60 products, about
@@ -159,8 +159,6 @@ flowchart TB
     meili[("Meilisearch<br/>optional")]
   end
   subgraph Observability["Observability (compose profile)"]
-    prom[(Prometheus)]
-    graf[Grafana]
     jaeger[(Jaeger)]
   end
 
@@ -174,9 +172,6 @@ flowchart TB
   worker <--> redis
   api --> meili
   worker --> meili
-  prom -- "scrape /metrics" --> api
-  prom -- scrape --> worker
-  graf --> prom
   api -. OTLP .-> jaeger
   worker -. OTLP .-> jaeger
 ```
@@ -363,7 +358,6 @@ capacity. Methodology is in [docs/performance.md](docs/performance.md).
 | Agent evals | 34 scenarios (multi-turn, confirmed actions, safety) graded on tool use, outcome, grounding and database state; scripted references and negative controls in CI, live runs across models ([scorecard](docs/evals/scorecard.md)) | `npm test`, `npm run eval:agent -w backend` |
 | End-to-end | Playwright in Chromium: bundle offer → cart discount → demo pay → live order update; promo rejection; CSRF; admin simulator | `npm run e2e:build -w frontend && npm run e2e -w frontend` |
 | Lighthouse CI | Budgets on the home and product pages | `npm run lhci -w frontend` |
-| Load | k6: browse, search, pricing, hot-SKU spike, webhook burst, soak, plus a correctness verifier | `npm run loadtest:up`, then e.g. `npm run loadtest:checkout` |
 | Contract drift | The committed OpenAPI spec must match the routes | `npm run openapi:check -w backend` |
 
 CI (`.github/workflows/ci.yml`) runs:
@@ -373,7 +367,7 @@ CI (`.github/workflows/ci.yml`) runs:
 - Playwright and Lighthouse
 - both Docker image builds
 
-CodeQL runs separately, and a manual workflow runs a load smoke test.
+CodeQL runs separately.
 
 ## Project layout
 
@@ -393,7 +387,6 @@ backend/                 @storefront/api
 frontend/                @storefront/web: Next.js app (app/(store), app/admin, app/api/revalidate),
                          components, lib (API client, query hooks, experiments), e2e/ Playwright
 packages/contracts/      @storefront/contracts: shared zod schemas, types, money, RBAC, transitions
-loadtest/                k6 scenarios, fixtures, verifier, compose overrides
 docs/                    architecture, ADRs, performance and the detailed guides below
 ```
 

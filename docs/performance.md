@@ -16,16 +16,9 @@ scenario against another), not as production capacity.
 | Data | The demo seed (24 products, 110 historical orders, 9 overlapping promotions) plus generated products: 1,024 products for the first runs, then 20,028 |
 | Load generator | k6 0.54 in a container on the compose network, hitting `http://api:4001` directly (no proxy) |
 
-Run it yourself:
-
-```bash
-npm run loadtest:up                 # build and start the stack, then reindex search
-npm run loadtest:catalog            # +1,000 products (set CATALOG_SIZE=19000 for the 20k runs)
-npm run loadtest:browse -- -e RATE=800 -e DURATION=1m
-npm run loadtest:checkout           # fixtures, then the k6 race, then the correctness checks
-npm run loadtest:metrics -- 2m      # server-side view from Prometheus
-npm run loadtest:down
-```
+The k6 harness that produced these numbers (`loadtest/`: scenarios, fixtures, the verifier and the
+compose overrides) has been removed from the repository. This page is kept as a record of the
+results; the harness is still in git history.
 
 ## Scenarios
 

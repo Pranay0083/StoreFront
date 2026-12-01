@@ -1,5 +1,5 @@
 # Local production-like stack. `docker compose up --build` starts the shop; add
-# `--profile observability` for Jaeger, Prometheus and Grafana (then set
+# `--profile observability` for Jaeger (then set
 # OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 in .env to export traces).
 # The fallback secrets below are for local use only; real deployments set them in the environment.
 x-backend-env: &backend-env
@@ -147,29 +147,6 @@ services:
       COLLECTOR_OTLP_ENABLED: 'true'
     ports:
       - '16686:16686'
-
-  prometheus:
-    image: prom/prometheus:v2.55.1
-    profiles: ['observability']
-    volumes:
-      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-    ports:
-      - '9090:9090'
-
-  grafana:
-    image: grafana/grafana:11.3.0
-    profiles: ['observability']
-    environment:
-      GF_AUTH_ANONYMOUS_ENABLED: 'true'
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
-    volumes:
-      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
-    ports:
-      - '3001:3000'
-    depends_on:
-      - prometheus
 
 volumes:
   mongo-data:

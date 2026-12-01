@@ -14,8 +14,7 @@
   `JOBS_IN_PROCESS=true` on the API.
 - **Docker**: `docker compose up --build` runs api, worker, web, Mongo (single-node replica set,
   auto-initiated), Redis and Meilisearch. `docker compose --profile observability up` adds Jaeger
-  (:16686), Prometheus (:9090) and Grafana (:3001, provisioned "StoreFront platform overview"
-  dashboard). Images run as non-root and take secrets only at runtime.
+  (:16686) for traces. Images run as non-root and take secrets only at runtime.
 - **CI**: `.github/workflows/ci.yml` — format check, lint, typecheck, the test suite on in-memory
   infrastructure and again against Redis + Meilisearch service containers, an API + worker boot
   smoke test, the frontend build and both container image builds.
