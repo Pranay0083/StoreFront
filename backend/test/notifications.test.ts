@@ -1,12 +1,10 @@
 import mongoose from 'mongoose';
-import pino from 'pino';
 import { describe, expect, it, vi } from 'vitest';
 import { CartModel as Cart } from '../src/modules/cart/cart.model';
 import { recordOpeningBalances } from '../src/modules/inventory/opening-balances';
 import type { ConsoleProvider, EmailMessage, EmailProvider, ShortMessage } from '../src/modules/notifications/channels';
-import * as notificationLog from '../src/modules/notifications/notification-log';
 import { NotificationLogModel } from '../src/modules/notifications/notification-log';
-import { NotificationService } from '../src/modules/notifications/notification.service';
+import * as notifications from '../src/modules/notifications/notification.service';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
 
@@ -81,17 +79,17 @@ describe('order notifications', () => {
   });
 });
 
-describe('NotificationService delivery guarantees', () => {
+describe('notification delivery guarantees', () => {
   it('records a failed attempt and sends exactly once when the retry succeeds', async () => {
     const send = vi.fn().mockRejectedValueOnce(new Error('smtp timeout')).mockResolvedValue({ provider: 'flaky' });
     const flaky: EmailProvider = { name: 'flaky', send };
-    const service = new NotificationService(flaky, undefined, notificationLog, 'from@test.dev', pino({ level: 'silent' }));
     const request = {
       key: 'refund-completed:o1',
       template: 'refundCompleted' as const,
       data: { name: 'A', orderNumber: 'SF-9', amount: 10_000, orderUrl: 'u' },
       to: { email: 'r@test.dev' },
     };
+    const service = { deliver: (r: typeof request) => notifications.deliver(r, { email: flaky, from: 'from@test.dev' }) };
 
     await expect(service.deliver(request)).rejects.toThrow('smtp timeout');
     expect(await NotificationLogModel.findOne({ key: 'refund-completed:o1', channel: 'email' }).lean()).toMatchObject({

@@ -44,11 +44,10 @@ import { registerSearchIndexer } from '../modules/search/search-indexer';
 import { createSearchEngine, setSearchEngine } from '../modules/search/search.engine';
 import * as productRepository from '../modules/catalog/product.repository';
 import { McpController } from '../modules/mcp/mcp.controller';
-import { AbandonedCartReminder } from '../modules/notifications/abandoned-cart';
+import * as abandonedCartModule from '../modules/notifications/abandoned-cart';
 import { consoleProvider, type ShortMessage } from '../modules/notifications/channels';
-import * as notificationLog from '../modules/notifications/notification-log';
 import { registerNotificationHandlers } from '../modules/notifications/notification.handlers';
-import { NotificationDispatcher, NotificationService } from '../modules/notifications/notification.service';
+import * as notificationService from '../modules/notifications/notification.service';
 import { createEmailProvider } from '../modules/notifications/providers';
 import { JobsController, jobsAdminRoutes } from '../modules/operations/jobs.routes';
 import * as businessMetricsModule from '../modules/operations/business-metrics';
@@ -150,7 +149,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const promotionCache = new PromotionCache(promotionRepository, infra.pubsub);
   // Migrated modules read and invalidate promotions through promotionCache() instead of receiving it.
   setPromotionCache(promotionCache);
-  // Transitional: notifications and admin still receive order queries.
+  // Transitional: admin still receives order queries.
   const orderQueries = orderQueriesModule;
   // Transitional: the assistant's tools still receive pricing as one object.
   const pricing = pricingService;
@@ -190,22 +189,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
   const emailProvider = createEmailProvider(env);
   const smsProvider = consoleProvider<ShortMessage>('sms');
-  // Transitional: the notification service is still a class and receives the log module.
-  const notifications = new NotificationService(emailProvider, smsProvider, notificationLog, env.EMAIL_FROM, logger);
-  const notificationDispatcher = new NotificationDispatcher(jobs, notifications);
-  const abandonedCarts = new AbandonedCartReminder(
-    repositories.carts,
-    repositories.users,
-    repositories.products,
-    notificationDispatcher,
-    jobs,
-    logger,
-    {
-      idleHours: env.ABANDONED_CART_HOURS,
-      scanIntervalMs: env.ABANDONED_CART_SCAN_INTERVAL_MS,
-      frontendUrl: env.FRONTEND_URL,
-    },
-  );
+  // Notifications deliver through these channels instead of receiving them.
+  notificationService.setNotificationChannels({ email: emailProvider, sms: smsProvider, from: env.EMAIL_FROM });
 
   const background = new Background({ bus: eventBus, jobs }, [
     relay,
@@ -223,15 +208,9 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     importsService.registerImportJobs,
     storefront?.background,
     reservationJobs.reservationExpiry,
-    notificationDispatcher,
-    ({ bus }) =>
-      registerNotificationHandlers(bus, {
-        users: repositories.users,
-        orders: orderQueries,
-        dispatcher: notificationDispatcher,
-        frontendUrl: env.FRONTEND_URL,
-      }),
-    abandonedCarts,
+    wiring => notificationService.registerNotificationJobs(wiring),
+    ({ bus }) => registerNotificationHandlers(bus),
+    abandonedCartModule.abandonedCartReminder,
   ]);
 
   const audit = new AuditService(repositories.auditLogs);
@@ -271,8 +250,9 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     jobsAdmin: new JobsAdminService(jobs, infra.deadLetters, outbox),
     emailProvider,
     smsProvider,
-    notifications,
-    abandonedCarts,
+    // Transitional: tests deliver and scan through services.notifications and services.abandonedCarts.
+    notifications: notificationService,
+    abandonedCarts: abandonedCartModule,
     recommendations: recommendationsService,
     realtime,
     imports: importsService,
