@@ -12,10 +12,10 @@ import type { AuthUser } from '../../core/http/types';
 import { logger } from '../../core/logger';
 import type * as cartModule from '../cart/cart.service';
 import { buildSystemPrompt } from './agent.prompt';
-import type { ContextWindow } from './context/context-window';
+import { buildContextWindow } from './context/context-window';
 import type * as conversationRepository from './conversation.repository';
 import { LLMAbortedError, type LLMMessage, type LLMProvider, type LLMRequest, type LLMResponse, type LLMUsage } from './llm/llm.types';
-import type { ModelPricing } from './llm/model-pricing';
+import { costUsd } from './llm/model-pricing';
 import { ToolUsePolicy } from './safety/tool-policy';
 import { OutputGuard, wrapToolResult } from './safety/untrusted-content';
 import type { ToolContext, ToolRegistry } from './tools';
@@ -69,15 +69,13 @@ export class AgentService {
     private readonly tools: ToolRegistry,
     private readonly conversations: ConversationRepository,
     private readonly cart: CartService,
-    private readonly context: ContextWindow,
-    private readonly pricing: ModelPricing,
     private readonly config: AgentConfig,
     private readonly metrics?: AgentMetrics,
   ) {}
 
   /** The same agent on another model, e.g. each model the eval suite grades. */
   withProvider(provider: LLMProvider): AgentService {
-    return new AgentService(provider, this.tools, this.conversations, this.cart, this.context, this.pricing, this.config, this.metrics);
+    return new AgentService(provider, this.tools, this.conversations, this.cart, this.config, this.metrics);
   }
 
   async chat(input: ChatInput, user: AuthUser | null, options: ChatOptions = {}): Promise<AgentChatResult> {
@@ -121,7 +119,7 @@ export class AgentService {
       sessionId: input.sessionId,
       cart: bag.map(i => ({ productId: i.productId, size: i.size, qty: i.qty })),
     };
-    const window = await this.context.build(convo, provider, await this.conversations.actionStatuses(convo.messages));
+    const window = await buildContextWindow(convo, provider, await this.conversations.actionStatuses(convo.messages));
     let usage = noUsage();
     if (window.summarizationUsage) usage = addUsage(usage, this.priced(provider, provider.model, window.summarizationUsage, 0, 'ok'));
 
@@ -232,9 +230,9 @@ export class AgentService {
 
   /** Prices one model call and reports it to metrics. */
   private priced(provider: LLMProvider, model: string, u: LLMUsage, latencyMs: number, outcome: 'ok' | 'refusal'): AgentUsage {
-    const costUsd = this.pricing.costUsd(model, u);
-    this.metrics?.observeLlmCall({ provider: provider.name, model, ...u, costUsd, latencyMs, outcome });
-    return { ...u, costUsd, llmCalls: 1 };
+    const cost = costUsd(model, u);
+    this.metrics?.observeLlmCall({ provider: provider.name, model, ...u, costUsd: cost, latencyMs, outcome });
+    return { ...u, costUsd: cost, llmCalls: 1 };
   }
 
   private async loadBag(user: AuthUser | null, lines: CartLine[] = []): Promise<CartItem[]> {

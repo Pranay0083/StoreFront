@@ -10,10 +10,8 @@ import { AgentController } from '../modules/agent/agent.controller';
 import { adminAgentRoutes, agentRoutes } from '../modules/agent/agent.routes';
 import { AgentService } from '../modules/agent/agent.service';
 import * as pendingActions from '../modules/agent/actions/pending-action.service';
-import { ContextWindow } from '../modules/agent/context/context-window';
 import { createLLMProvider } from '../modules/agent/llm/llm-provider.factory';
 import type { LLMProvider } from '../modules/agent/llm/llm.types';
-import { ModelPricing } from '../modules/agent/llm/model-pricing';
 import { buildToolRegistry } from '../modules/agent/tools';
 import * as agentUsage from '../modules/agent/usage/agent-usage.service';
 import * as conversationRepository from '../modules/agent/conversation.repository';
@@ -221,8 +219,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     agentTools,
     repositories.conversations,
     cart,
-    new ContextWindow(env.AGENT_HISTORY_TOKEN_BUDGET),
-    ModelPricing.fromEnv(env.AGENT_MODEL_PRICING),
     { maxToolTurns: env.AGENT_MAX_TOOL_TURNS },
     businessMetrics,
   );

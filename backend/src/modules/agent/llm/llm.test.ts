@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type Groq from 'groq-sdk';
 import { toAnthropicMessages } from './anthropic.provider';
-import { GroqProvider } from './groq.provider';
+import { groqProvider } from './groq.provider';
 import { createLLMProvider } from './llm-provider.factory';
 import { ToolCallRejectedError, type LLMProvider, type LLMRequest, type LLMResponse } from './llm.types';
-import { ModelPricing } from './model-pricing';
-import { ResilientLLMProvider } from './resilient.provider';
+import { costUsd, pricingTable } from './model-pricing';
+import { resilientProvider } from './resilient.provider';
 
 const request: LLMRequest = { system: 's', messages: [{ role: 'user', content: 'hi' }], tools: [], maxTokens: 100 };
 const ok: LLMResponse = { content: 'hello', toolCalls: [], stopReason: 'end', usage: { inputTokens: 10, outputTokens: 5 }, model: 'm' };
@@ -47,14 +47,14 @@ describe('toAnthropicMessages', () => {
   });
 });
 
-describe('GroqProvider', () => {
+describe('groqProvider', () => {
   const rejected = (failedGeneration: string) =>
     Object.assign(new Error('Tool call validation failed'), {
       status: 400,
       error: { code: 'tool_use_failed', failed_generation: failedGeneration },
     });
   const groqThatThrows = (err: unknown) =>
-    new GroqProvider('key', 'openai/gpt-oss-120b', {
+    groqProvider('key', 'openai/gpt-oss-120b', {
       chat: { completions: { create: vi.fn().mockRejectedValue(err) } },
     } as unknown as Groq);
   const request: LLMRequest = { system: '', messages: [{ role: 'user', content: 'tees' }], tools: [], maxTokens: 100 };
@@ -76,7 +76,7 @@ describe('GroqProvider', () => {
   });
 });
 
-describe('ResilientLLMProvider', () => {
+describe('resilientProvider', () => {
   const noSleep = { sleep: async () => {} };
 
   it('retries transient failures before anything was streamed', async () => {
@@ -85,7 +85,7 @@ describe('ResilientLLMProvider', () => {
       if (++calls < 3) throw http(503);
       return ok;
     });
-    await expect(new ResilientLLMProvider(inner, noSleep).generate(request)).resolves.toEqual(ok);
+    await expect(resilientProvider(inner, noSleep).generate(request)).resolves.toEqual(ok);
     expect(calls).toBe(3);
   });
 
@@ -95,14 +95,14 @@ describe('ResilientLLMProvider', () => {
       throw http(503);
     });
     const onText = vi.fn();
-    await expect(new ResilientLLMProvider(streamed, noSleep).generate(request, { onText })).rejects.toThrow('http 503');
+    await expect(resilientProvider(streamed, noSleep).generate(request, { onText })).rejects.toThrow('http 503');
     expect(streamed.generate).toHaveBeenCalledTimes(1);
     expect(onText).toHaveBeenCalledWith('partial');
 
     const bad = fakeProvider(async () => {
       throw http(400);
     });
-    await expect(new ResilientLLMProvider(bad, noSleep).generate(request)).rejects.toThrow('http 400');
+    await expect(resilientProvider(bad, noSleep).generate(request)).rejects.toThrow('http 400');
     expect(bad.generate).toHaveBeenCalledTimes(1);
   });
 
@@ -110,7 +110,7 @@ describe('ResilientLLMProvider', () => {
     const down = fakeProvider(async () => {
       throw http(500);
     });
-    const provider = new ResilientLLMProvider(down, { ...noSleep, retries: 0 });
+    const provider = resilientProvider(down, { ...noSleep, retries: 0 });
     for (let i = 0; i < 5; i++) await expect(provider.generate(request)).rejects.toThrow('http 500');
     expect(provider.breaker.state).toBe('open');
     await expect(provider.generate(request)).rejects.toMatchObject({ code: 'CIRCUIT_OPEN' });
@@ -139,11 +139,11 @@ describe('createLLMProvider', () => {
   });
 });
 
-describe('ModelPricing', () => {
+describe('model pricing', () => {
   it('prices tokens per million from overrides and charges nothing for unknown models', () => {
-    expect(new ModelPricing().costUsd('unknown', { inputTokens: 5, outputTokens: 5 })).toBe(0);
+    expect(costUsd('unknown', { inputTokens: 5, outputTokens: 5 }, pricingTable())).toBe(0);
     expect(
-      ModelPricing.fromEnv('{"custom":{"input":1,"output":1}}').costUsd('custom', { inputTokens: 500_000, outputTokens: 500_000 }),
+      costUsd('custom', { inputTokens: 500_000, outputTokens: 500_000 }, pricingTable('{"custom":{"input":1,"output":1}}')),
     ).toBeCloseTo(1);
   });
 });

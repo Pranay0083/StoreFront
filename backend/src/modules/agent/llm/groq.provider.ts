@@ -1,5 +1,6 @@
 import Groq from 'groq-sdk';
 import type { ChatCompletionMessageParam, ChatCompletionTool } from 'groq-sdk/resources/chat/completions';
+import { moduleLogger } from '../../../core/logger';
 import {
   ToolCallRejectedError,
   type GenerateOptions,
@@ -10,6 +11,8 @@ import {
   type LLMStopReason,
   type LLMToolCall,
 } from './llm.types';
+
+const log = moduleLogger('agent.llm.groq');
 
 function toGroqMessages(system: string, messages: LLMMessage[]): ChatCompletionMessageParam[] {
   const out: ChatCompletionMessageParam[] = [{ role: 'system', content: system }];
@@ -72,32 +75,13 @@ function recoverRejectedToolCalls(err: unknown, model: string): LLMResponse | nu
   };
 }
 
-export class GroqProvider implements LLMProvider {
-  readonly name = 'groq';
-  private readonly client: Groq;
+/** Groq chat completions, streaming or not. The key stays in the client's closure. */
+export function groqProvider(apiKey: string, model: string, client?: Groq): LLMProvider {
+  const api = client ?? new Groq({ apiKey, maxRetries: 0 });
 
-  constructor(
-    apiKey: string,
-    readonly model: string,
-    client?: Groq,
-  ) {
-    this.client = client ?? new Groq({ apiKey, maxRetries: 0 });
-  }
-
-  async generate(request: LLMRequest, options: GenerateOptions = {}): Promise<LLMResponse> {
-    try {
-      return await this.complete(request, options);
-    } catch (err) {
-      if (!isRejectedToolCall(err)) throw err;
-      const recovered = recoverRejectedToolCalls(err, this.model);
-      if (recovered) return recovered;
-      throw new ToolCallRejectedError((err as Error).message, { cause: err });
-    }
-  }
-
-  private async complete(request: LLMRequest, options: GenerateOptions): Promise<LLMResponse> {
+  async function complete(request: LLMRequest, options: GenerateOptions): Promise<LLMResponse> {
     const body = {
-      model: this.model,
+      model,
       messages: toGroqMessages(request.system, request.messages),
       ...(request.tools.length
         ? {
@@ -112,7 +96,7 @@ export class GroqProvider implements LLMProvider {
       max_tokens: request.maxTokens,
     };
     if (!options.onText) {
-      const completion = await this.client.chat.completions.create(body, { signal: options.signal });
+      const completion = await api.chat.completions.create(body, { signal: options.signal });
       const msg = completion.choices[0].message;
       const toolCalls = (msg.tool_calls ?? []).map(c => ({ id: c.id, name: c.function.name, arguments: c.function.arguments || '{}' }));
       return {
@@ -120,11 +104,11 @@ export class GroqProvider implements LLMProvider {
         toolCalls,
         stopReason: stopReason(completion.choices[0].finish_reason, toolCalls.length > 0),
         usage: { inputTokens: completion.usage?.prompt_tokens ?? 0, outputTokens: completion.usage?.completion_tokens ?? 0 },
-        model: completion.model ?? this.model,
+        model: completion.model ?? model,
       };
     }
 
-    const stream = await this.client.chat.completions.create({ ...body, stream: true }, { signal: options.signal });
+    const stream = await api.chat.completions.create({ ...body, stream: true }, { signal: options.signal });
     let content = '';
     let finish: string | null | undefined;
     let usage = { inputTokens: 0, outputTokens: 0 };
@@ -148,6 +132,52 @@ export class GroqProvider implements LLMProvider {
       if (u) usage = { inputTokens: u.prompt_tokens ?? 0, outputTokens: u.completion_tokens ?? 0 };
     }
     const toolCalls = [...calls.values()].map((c, i) => ({ ...c, id: c.id || `call_${i}`, arguments: c.arguments || '{}' }));
-    return { content, toolCalls, stopReason: stopReason(finish, toolCalls.length > 0), usage, model: this.model };
+    return { content, toolCalls, stopReason: stopReason(finish, toolCalls.length > 0), usage, model };
   }
+
+  return {
+    name: 'groq',
+    model,
+    async generate(request: LLMRequest, options: GenerateOptions = {}): Promise<LLMResponse> {
+      const started = Date.now();
+      log.debug(
+        {
+          model,
+          messages: request.messages.length,
+          tools: request.tools.length,
+          maxTokens: request.maxTokens,
+          streaming: !!options.onText,
+        },
+        'Groq: sending the request',
+      );
+      let res: LLMResponse;
+      try {
+        res = await complete(request, options);
+      } catch (err) {
+        if (!isRejectedToolCall(err)) throw err;
+        const recovered = recoverRejectedToolCalls(err, model);
+        if (!recovered) {
+          log.debug({ model }, 'Groq: rejected a tool call for its schema and it could not be recovered');
+          throw new ToolCallRejectedError((err as Error).message, { cause: err });
+        }
+        log.debug(
+          { model, toolCalls: recovered.toolCalls.map(c => c.name) },
+          'Groq: rejected a tool call for its schema; handing it back for validation',
+        );
+        res = recovered;
+      }
+      log.debug(
+        {
+          model: res.model,
+          stopReason: res.stopReason,
+          toolCalls: res.toolCalls.map(c => c.name),
+          inputTokens: res.usage.inputTokens,
+          outputTokens: res.usage.outputTokens,
+          durationMs: Date.now() - started,
+        },
+        'Groq: got the response',
+      );
+      return res;
+    },
+  };
 }

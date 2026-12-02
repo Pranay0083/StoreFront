@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { PendingActionModel } from '../src/modules/agent/actions/pending-action.model';
-import { ContextWindow, estimateTokens } from '../src/modules/agent/context/context-window';
+import { buildContextWindow, estimateTokens } from '../src/modules/agent/context/context-window';
 import { ConversationModel } from '../src/modules/agent/conversation.model';
 import { LLMAbortedError, type LLMProvider } from '../src/modules/agent/llm/llm.types';
 import { OutputGuard } from '../src/modules/agent/safety/untrusted-content';
@@ -277,9 +277,7 @@ describe('context window', () => {
     for (let i = 0; i < 30; i++)
       convo.messages.push({ role: i % 2 ? 'assistant' : 'user', content: `turn ${i} `.padEnd(400, 'x'), at: new Date() });
     const summarizer = new ScriptedLLMProvider(() => ({ text: 'Customer wants an oxford shirt in M under ₹3,000.' }));
-    const windowed = new ContextWindow(1000);
-
-    const built = await windowed.build(convo, summarizer, new Map());
+    const built = await buildContextWindow(convo, summarizer, new Map(), 1000);
     expect(built.summary).toBe('Customer wants an oxford shirt in M under ₹3,000.');
     expect(convo.summarizedThrough).toBeGreaterThan(0);
     expect(built.messages[0].role).toBe('user');
@@ -287,7 +285,7 @@ describe('context window', () => {
     expect(built.messages.at(-1)!.content).toMatch(/^turn 29/);
     expect(summarizer.requests[0].messages[0].content).toContain('turn 0');
 
-    await windowed.build(convo, summarizer, new Map());
+    await buildContextWindow(convo, summarizer, new Map(), 1000);
     expect(summarizer.requests).toHaveLength(1);
   });
 
@@ -295,7 +293,7 @@ describe('context window', () => {
     const convo = new ConversationModel({ sessionId: 'session-long-2', messages: [] });
     for (let i = 0; i < 20; i++) convo.messages.push({ role: i % 2 ? 'assistant' : 'user', content: 'y'.repeat(800), at: new Date() });
     const broken: LLMProvider = { name: 'broken', model: 'm', generate: async () => Promise.reject(new Error('down')) };
-    const built = await new ContextWindow(1000).build(convo, broken, new Map());
+    const built = await buildContextWindow(convo, broken, new Map(), 1000);
     expect(built.summary).toBeUndefined();
     expect(built.messages.length).toBeLessThan(20);
   });

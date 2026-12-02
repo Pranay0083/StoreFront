@@ -1,8 +1,11 @@
 import type { Env } from '../../../core/config/env';
-import { AnthropicProvider } from './anthropic.provider';
-import { GroqProvider } from './groq.provider';
+import { moduleLogger } from '../../../core/logger';
+import { anthropicProvider } from './anthropic.provider';
+import { groqProvider } from './groq.provider';
 import type { LLMProvider } from './llm.types';
-import { ResilientLLMProvider } from './resilient.provider';
+import { resilientProvider, type ResilientLLMProvider } from './resilient.provider';
+
+const log = moduleLogger('agent.llm');
 
 type LLMProviderConfig = Pick<Env, 'LLM_PROVIDER' | 'ANTHROPIC_API_KEY' | 'ANTHROPIC_MODEL' | 'GROQ_API_KEY' | 'GROQ_MODEL'>;
 
@@ -12,13 +15,13 @@ type LLMProviderConfig = Pick<Env, 'LLM_PROVIDER' | 'ANTHROPIC_API_KEY' | 'ANTHR
  */
 export function createVendorProvider(config: LLMProviderConfig): LLMProvider | null {
   const choice = config.LLM_PROVIDER === 'auto' ? (config.ANTHROPIC_API_KEY ? 'anthropic' : 'groq') : config.LLM_PROVIDER;
-  if (choice === 'anthropic')
-    return config.ANTHROPIC_API_KEY ? new AnthropicProvider(config.ANTHROPIC_API_KEY, config.ANTHROPIC_MODEL) : null;
-  return config.GROQ_API_KEY ? new GroqProvider(config.GROQ_API_KEY, config.GROQ_MODEL) : null;
+  if (choice === 'anthropic') return config.ANTHROPIC_API_KEY ? anthropicProvider(config.ANTHROPIC_API_KEY, config.ANTHROPIC_MODEL) : null;
+  return config.GROQ_API_KEY ? groqProvider(config.GROQ_API_KEY, config.GROQ_MODEL) : null;
 }
 
 /** The configured vendor with retries and a circuit breaker, as the API serves it. */
 export function createLLMProvider(config: LLMProviderConfig): ResilientLLMProvider | null {
   const vendor = createVendorProvider(config);
-  return vendor ? new ResilientLLMProvider(vendor) : null;
+  log.debug({ setting: config.LLM_PROVIDER, provider: vendor?.name ?? null, model: vendor?.model ?? null }, 'LLM: chose the provider');
+  return vendor ? resilientProvider(vendor) : null;
 }
