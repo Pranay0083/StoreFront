@@ -7,7 +7,6 @@ import * as pendingActions from '../modules/agent/actions/pending-action.service
 import { createLLMProvider, setLlmProvider } from '../modules/agent/llm/llm-provider.factory';
 import type { LLMProvider } from '../modules/agent/llm/llm.types';
 import { agentTools } from '../modules/agent/tools';
-import { authGuards } from '../modules/auth/auth.guards';
 import { authRoutes } from '../modules/auth/auth.routes';
 import { cartRoutes } from '../modules/cart/cart.routes';
 import * as cartService from '../modules/cart/cart.service';
@@ -36,9 +35,8 @@ import { consoleProvider, type ShortMessage } from '../modules/notifications/cha
 import { registerNotificationHandlers } from '../modules/notifications/notification.handlers';
 import * as notificationService from '../modules/notifications/notification.service';
 import { createEmailProvider } from '../modules/notifications/providers';
-import { JobsController, jobsAdminRoutes } from '../modules/operations/jobs.routes';
+import { jobsAdminRoutes } from '../modules/operations/jobs.routes';
 import { registerBusinessMetricHandlers, setupBusinessMetrics } from '../modules/operations/business-metrics';
-import { JobsAdminService } from '../modules/operations/jobs.service';
 import { mcpRoutes } from '../modules/mcp/mcp.routes';
 import { ordersRoutes } from '../modules/orders/orders.routes';
 import * as ordersService from '../modules/orders/orders.service';
@@ -76,6 +74,7 @@ import { Background } from './lifecycle';
 import { logger } from './logger';
 import { HealthMonitor, mongoCheck } from './observability/health';
 import { setTransactionRunner, TransactionRunner } from './persistence/transaction';
+import { setDeadLetterStore } from './queue/dead-letter.store';
 import { setJobQueue } from './queue/job-queue';
 
 export interface ContainerOverrides {
@@ -90,6 +89,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const { metrics, queue: jobs } = infra;
   // Migrated modules enqueue through jobQueue() instead of receiving the queue.
   setJobQueue(jobs);
+  // The jobs admin reads dead letters through deadLetterStore() instead of receiving the store.
+  setDeadLetterStore(infra.deadLetters);
   // Migrated modules cache through cacheNamespace(), bound to this provider.
   setCache(infra.cache, metrics.cacheObserver());
 
@@ -204,7 +205,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     pricing,
     promotions: promotionsService,
     offers,
-    jobsAdmin: new JobsAdminService(jobs, infra.deadLetters, outbox),
     emailProvider,
     smsProvider,
     // Transitional: tests deliver and scan through services.notifications and services.abandonedCarts.
@@ -226,16 +226,10 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
 export type Container = ReturnType<typeof buildContainer>;
 
-/** Composition root for the HTTP API: controllers and the route table, with each mount's policy beside it. */
+/** Composition root for the HTTP API: the route table, with each mount's policy beside it. */
 export function buildHttp(container: Container) {
-  const { env, infra, services } = container;
-  // Transitional: routes files not migrated yet still receive the guards as one argument.
-  const guards = authGuards;
+  const { env, infra } = container;
   const idempotency = idempotent(infra.idempotency);
-
-  const controllers = {
-    jobs: new JobsController(services.jobsAdmin),
-  };
 
   const routes: RouteTable = new RouteTable([
     {
@@ -294,7 +288,7 @@ export function buildHttp(container: Container) {
     },
     { path: '/admin/inventory', router: inventoryRoutes() },
     { path: '/admin/promotions', router: adminPromotionsRoutes() },
-    { path: '/admin/jobs', router: jobsAdminRoutes(controllers.jobs, guards) },
+    { path: '/admin/jobs', router: jobsAdminRoutes() },
     { path: '/admin/agent', router: adminAgentRoutes() },
     {
       path: '/admin/imports',
@@ -318,7 +312,6 @@ export function buildHttp(container: Container) {
 
   return {
     routes,
-    controllers,
     csrf: csrfMiddleware(req => routes.csrfExempt(req)),
     rateLimit: rateLimiter(env, req => routes.rateLimitPolicies(req), infra.rateLimitStores),
     auditTrail: auditTrail(),

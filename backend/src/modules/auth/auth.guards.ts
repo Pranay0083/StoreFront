@@ -81,10 +81,3 @@ export function requirePermission(...required: [Permission, ...Permission[]]): R
   };
   return withAccess(guard, { authentication: 'required', permissions: required });
 }
-
-/**
- * Transitional: routes files that are not migrated yet still receive the guards as one argument.
- * Delete this once every routes file imports the guards directly.
- */
-export const authGuards = { requireAuth, optionalAuth, requireStaff, requirePermission };
-export type AuthGuards = typeof authGuards;

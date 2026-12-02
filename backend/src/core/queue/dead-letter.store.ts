@@ -68,3 +68,15 @@ export class MongoDeadLetterStore implements DeadLetterStore {
     return DeadLetterModel.countDocuments();
   }
 }
+
+let shared: DeadLetterStore | undefined;
+
+/** Stores the dead-letter store once at startup so function modules (the jobs admin) can reach it, like jobQueue(). */
+export function setDeadLetterStore(store: DeadLetterStore): void {
+  shared = store;
+}
+
+export function deadLetterStore(): DeadLetterStore {
+  if (!shared) throw new Error('Dead-letter store not set: call setDeadLetterStore() at startup');
+  return shared;
+}
