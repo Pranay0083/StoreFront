@@ -3,8 +3,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { handler } from '../../core/http/handler';
 import { validate } from '../../core/http/validate';
-import type { AuthGuards } from '../auth/auth.guards';
-import type { InventoryController } from './inventory.controller';
+import { requirePermission } from '../auth/auth.guards';
+import * as controller from './inventory.controller';
 
 const MovementsQuerySchema = z.object({
   productId: ObjectIdSchema.optional(),
@@ -17,9 +17,9 @@ const MovementsQuerySchema = z.object({
     .transform(n => Math.min(500, n)),
 });
 
-export function inventoryRoutes(controller: InventoryController, guards: AuthGuards): Router {
+export function inventoryRoutes(): Router {
   const router = Router();
-  router.use(guards.requirePermission('catalog:write'));
+  router.use(requirePermission('catalog:write'));
   router.get('/reconcile', handler(controller.reconcile));
   router.get('/movements', validate({ query: MovementsQuerySchema }), handler(controller.movements));
   return router;

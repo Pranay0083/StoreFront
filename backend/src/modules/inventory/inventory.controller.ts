@@ -1,16 +1,19 @@
 import type { Request, Response } from 'express';
 import type { Req } from '../../core/http/types';
-import type { InventoryService } from './inventory.service';
+import { moduleLogger } from '../../core/logger';
+import * as inventory from './inventory.service';
 
-export class InventoryController {
-  constructor(private readonly inventory: InventoryService) {}
+const log = moduleLogger('inventory.http');
 
-  reconcile = async (_req: Request, res: Response) => {
-    res.json(await this.inventory.reconcile());
-  };
+export const reconcile = async (_req: Request, res: Response) => {
+  log.debug('HTTP GET /admin/inventory/reconcile: request received');
+  const report = await inventory.reconcile();
+  log.debug({ ok: report.ok, variantsChecked: report.variantsChecked }, 'HTTP GET /admin/inventory/reconcile: responding');
+  res.json(report);
+};
 
-  movements = async (req: Req<unknown, { productId?: string; orderId?: string; limit: number }>, res: Response) => {
-    const { limit, ...filter } = req.query;
-    res.json(await this.inventory.movements(filter, limit));
-  };
-}
+export const movements = async (req: Req<unknown, { productId?: string; orderId?: string; limit: number }>, res: Response) => {
+  const { limit, ...filter } = req.query;
+  log.debug({ ...filter, limit }, 'HTTP GET /admin/inventory/movements: request received');
+  res.json(await inventory.movements(filter, limit));
+};

@@ -72,11 +72,10 @@ import { OrderQueries } from '../modules/orders/order-queries';
 import { ReservationExpiry } from '../modules/orders/reservation-jobs';
 import { PaymentsController } from '../modules/payments/payments.controller';
 import { registerInventoryHandlers } from '../modules/inventory/inventory.handlers';
-import { InventoryController } from '../modules/inventory/inventory.controller';
-import { InventoryMovementRepository, StockReservationRepository } from '../modules/inventory/inventory.repository';
+import * as inventoryMovementRepository from '../modules/inventory/inventory-movement.repository';
 import { inventoryRoutes } from '../modules/inventory/inventory.routes';
-import { StockRepository } from '../modules/inventory/stock.repository';
-import { InventoryService } from '../modules/inventory/inventory.service';
+import * as stockRepository from '../modules/inventory/stock.repository';
+import * as inventoryService from '../modules/inventory/inventory.service';
 import { createPaymentGateway } from '../modules/payments/gateways/payment-gateway.factory';
 import { gatewayBreaker, ResilientPaymentGateway } from '../modules/payments/gateways/resilient.gateway';
 import { paymentsRoutes } from '../modules/payments/payments.routes';
@@ -99,7 +98,7 @@ import { PromotionsService } from '../modules/pricing/promotions.service';
 import { QuoteRepository } from '../modules/pricing/quote.model';
 import { setConfig, type Env } from './config/env';
 import { EventBus } from './events/event-bus';
-import { OutboxStore } from './events/outbox.store';
+import { OutboxStore, setOutbox } from './events/outbox.store';
 import { DirectDelivery, QueuedDelivery } from './outbox/delivery';
 import { OutboxRelay } from './outbox/relay';
 import { csrfMiddleware } from './http/csrf';
@@ -124,18 +123,18 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   setConfig(env);
   const { metrics, queue: jobs } = infra;
 
+  // Transitional: migrated repositories (plain function modules) are plugged in here for the
+  // modules and tests that still receive or reach for them through this object.
   const repositories = {
-    // Transitional: modules not migrated yet still receive the user repository as one object.
     users: userRepository,
+    inventoryMovements: inventoryMovementRepository,
+    stock: stockRepository,
     products: new ProductRepository(),
     reviews: new ReviewRepository(),
     carts: new CartRepository(),
     orders: new OrderRepository(),
     webhookEvents: new WebhookEventRepository(),
     conversations: new ConversationRepository(),
-    inventoryMovements: new InventoryMovementRepository(),
-    stock: new StockRepository(),
-    stockReservations: new StockReservationRepository(),
     auditLogs: new AuditLogRepository(),
     promotions: new PromotionRepository(),
     quotes: new QuoteRepository(),
@@ -144,13 +143,16 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
   const tx = new TransactionRunner();
   const outbox = new OutboxStore();
+  // Migrated modules append events through outbox() instead of receiving it.
+  setOutbox(outbox);
   const eventBus = new EventBus();
   // With a shared durable queue, each handler becomes its own job that any worker can run.
   const delivery = infra.sharedQueue ? new QueuedDelivery(outbox, eventBus, jobs, logger) : new DirectDelivery(outbox, eventBus, logger);
   const relay = new OutboxRelay(outbox, delivery, infra.pubsub, logger, { pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS });
   const businessMetrics = new BusinessMetrics(metrics.registry);
 
-  const inventory = new InventoryService(repositories.stock, repositories.inventoryMovements, repositories.stockReservations, outbox);
+  // Transitional: catalog and orders still receive inventory as one object.
+  const inventory = inventoryService;
   const search = createSearch(env, repositories.products);
   const catalog = new CatalogService(repositories.products, inventory, tx, outbox, search.engine);
   const cachedCatalog = new CachingCatalog(catalog, infra.cache, env.CATALOG_CACHE_TTL_SECONDS, metrics.cacheObserver());
@@ -237,7 +239,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     cachedCatalog,
     offers,
     businessMetrics,
-    ({ bus }) => registerInventoryHandlers(bus, { stock: repositories.stock, outbox, logger }),
+    ({ bus }) => registerInventoryHandlers(bus),
     ({ bus }) => registerPricingHandlers(bus, { pricing, tx }),
     refunds,
     payments,
@@ -332,7 +334,6 @@ export function buildHttp(container: Container) {
     agent: new AgentController(services.agent, services.agentActions, services.agentUsage),
     mcp: new McpController(services.agentTools),
     admin: new AdminController(services.admin),
-    inventory: new InventoryController(services.inventory),
     staff: new StaffController(services.audit, services.adminUsers),
     pricing: new PricingController(services.pricing),
     promotions: new PromotionsController(services.promotions),
@@ -396,7 +397,7 @@ export function buildHttp(container: Container) {
         'GET /stream': { summary: 'Server-Sent Events stream of order and stock updates', responseContentType: 'text/event-stream' },
       },
     },
-    { path: '/admin/inventory', router: inventoryRoutes(controllers.inventory, guards) },
+    { path: '/admin/inventory', router: inventoryRoutes() },
     { path: '/admin/promotions', router: adminPromotionsRoutes(controllers.promotions, guards) },
     { path: '/admin/jobs', router: jobsAdminRoutes(controllers.jobs, guards) },
     { path: '/admin/agent', router: adminAgentRoutes(controllers.agent, guards) },

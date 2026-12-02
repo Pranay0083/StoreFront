@@ -16,7 +16,7 @@ import { logger } from '../../core/logger';
 import type { UserDirectory } from '../auth/user.repository';
 import type { CartRepository } from '../cart/cart.repository';
 import type { ConversationRepository } from '../agent/conversation.repository';
-import type { StockRepository } from '../inventory/stock.repository';
+import type { StockReader } from '../inventory/stock.repository';
 import type { OrderQueries } from '../orders/order-queries';
 import type { OrderRecord } from '../orders/order.model';
 import type { OrdersService } from '../orders/orders.service';
@@ -33,7 +33,7 @@ export class AdminService {
     private readonly ordersService: OrdersService,
     private readonly users: Pick<UserDirectory, 'countByRole'>,
     private readonly carts: Pick<CartRepository, 'countNonEmpty'>,
-    private readonly stock: Pick<StockRepository, 'lowStock'>,
+    private readonly stock: StockReader,
     private readonly conversations: Pick<ConversationRepository, 'recentTranscripts'>,
   ) {}
 

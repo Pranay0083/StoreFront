@@ -1,7 +1,7 @@
 import { lineKey, systemActor } from '@storefront/contracts';
 import type { mongo } from 'mongoose';
 import { InventoryMovementModel } from './inventory-movement.model';
-import type { NewMovement } from './inventory.repository';
+import type { NewMovement } from './inventory-movement.repository';
 import { PRODUCTS_COLLECTION } from './stock.repository';
 
 /** The ledger entry that explains stock which existed before the ledger saw it. */

@@ -5,12 +5,15 @@ import { domainEvent } from '../../core/events/domain-events';
 import type { OutboxStore } from '../../core/events/outbox.store';
 import type { Session, TransactionRunner } from '../../core/persistence/transaction';
 import { slugify } from '../../core/text';
-import type { InventoryService } from '../inventory/inventory.service';
+import type * as inventoryModule from '../inventory/inventory.service';
 import type { ProductRecord } from './product.model';
 import { encodeCursor } from './product-cursor';
 import { ProductQueryBuilder } from './product-query.builder';
 import type { ProductSearch } from './product-search';
 import type { ProductRepository } from './product.repository';
+
+// Transitional: this class still receives inventory (now a function module) through its constructor.
+type InventoryService = typeof inventoryModule;
 
 export interface ProductPage {
   items: ProductRecord[];

@@ -133,3 +133,16 @@ export class OutboxStore {
     } as unknown as AnyDomainEvent;
   }
 }
+
+let shared: OutboxStore | undefined;
+
+/** Stores the process's outbox once at startup; `buildContainer` does it. */
+export function setOutbox(store: OutboxStore): void {
+  shared = store;
+}
+
+/** The process's outbox. Migrated modules append their events through it instead of receiving it. */
+export function outbox(): OutboxStore {
+  if (!shared) throw new Error('Outbox not set: call setOutbox() at startup');
+  return shared;
+}
