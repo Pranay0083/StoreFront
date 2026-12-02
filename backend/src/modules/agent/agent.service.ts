@@ -10,7 +10,7 @@ import type {
 import { AppError, BadGatewayError, ServiceUnavailableError } from '../../core/errors';
 import type { AuthUser } from '../../core/http/types';
 import { logger } from '../../core/logger';
-import type { CartService } from '../cart/cart.service';
+import type * as cartModule from '../cart/cart.service';
 import { buildSystemPrompt } from './agent.prompt';
 import type { ContextWindow } from './context/context-window';
 import type { ConversationRepository } from './conversation.repository';
@@ -20,6 +20,9 @@ import { ToolUsePolicy } from './safety/tool-policy';
 import { OutputGuard, wrapToolResult } from './safety/untrusted-content';
 import type { ToolContext, ToolRegistry } from './tools';
 import { addUsage, noUsage } from './usage/usage';
+
+// Transitional: this class still receives the cart (now a function module) through its constructor.
+type CartService = typeof cartModule;
 
 export interface AgentMetrics {
   observeLlmCall(call: {

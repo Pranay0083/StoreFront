@@ -2,9 +2,12 @@ import type { Logger } from 'pino';
 import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
 import type { UserDirectory } from '../auth/user.repository';
-import type { CartRepository } from '../cart/cart.repository';
+import type * as cartRepository from '../cart/cart.repository';
 import type * as productRepository from '../catalog/product.repository';
 import type { NotificationDispatcher } from './notification.service';
+
+// Transitional: this class still receives the cart repository (now a function module) through its constructor.
+type CartRepository = typeof cartRepository;
 
 // Transitional: this class still receives the product repository (now a function module) as a dependency.
 type ProductRepository = typeof productRepository;

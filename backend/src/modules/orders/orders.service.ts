@@ -15,14 +15,15 @@ import { AppError, ForbiddenError, NotFoundError } from '../../core/errors';
 import type { OutboxStore } from '../../core/events/outbox.store';
 import type { AuthUser } from '../../core/http/types';
 import type { Session, TransactionRunner } from '../../core/persistence/transaction';
-import type { CartService } from '../cart/cart.service';
+import type * as cartModule from '../cart/cart.service';
 import type * as inventoryModule from '../inventory/inventory.service';
 import type { PricingEngine } from '../pricing/pricing.service';
 import { generateOrderNumber } from './order-number';
 import { Order, type CapturedPayment, type RefundDetails, type RefundSubmission } from './order.aggregate';
 import type { OrderRepository } from './order.repository';
 
-// Transitional: this class still receives inventory (now a function module) through its constructor.
+// Transitional: this class still receives the cart and inventory (now function modules) through its constructor.
+type CartService = typeof cartModule;
 type InventoryService = typeof inventoryModule;
 
 export type OrderLocator = { orderId: string } | { gatewayOrderId: string } | { gatewayRefundId: string; paymentId?: string };

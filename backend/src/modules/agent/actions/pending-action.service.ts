@@ -2,9 +2,12 @@ import { actionStatusCode, type AgentActionResults, type AgentActionType, type P
 import { AppError, ForbiddenError, NotFoundError } from '../../../core/errors';
 import type { AuthUser } from '../../../core/http/types';
 import { logger } from '../../../core/logger';
-import type { CartService } from '../../cart/cart.service';
+import type * as cartModule from '../../cart/cart.service';
 import type { OrdersService } from '../../orders/orders.service';
 import { PendingActionModel, toView, type ActionPayloads, type PendingActionRecord } from './pending-action.model';
+
+// Transitional: this class still receives the cart (now a function module) through its constructor.
+type CartService = typeof cartModule;
 
 const PURGE_AFTER_MS = 30 * 24 * 3600_000;
 

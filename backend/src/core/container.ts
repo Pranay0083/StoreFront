@@ -20,10 +20,9 @@ import { ConversationRepository } from '../modules/agent/conversation.repository
 import { authGuards } from '../modules/auth/auth.guards';
 import { authRoutes } from '../modules/auth/auth.routes';
 import * as userRepository from '../modules/auth/user.repository';
-import { CartController } from '../modules/cart/cart.controller';
-import { CartRepository } from '../modules/cart/cart.repository';
+import * as cartRepository from '../modules/cart/cart.repository';
 import { cartRoutes } from '../modules/cart/cart.routes';
-import { CartService } from '../modules/cart/cart.service';
+import * as cartService from '../modules/cart/cart.service';
 import { catalogRoutes } from '../modules/catalog/catalog.routes';
 import * as cachedCatalogModule from '../modules/catalog/cached-catalog';
 import { registerCatalogCacheHandlers } from '../modules/catalog/cached-catalog';
@@ -131,7 +130,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     stock: stockRepository,
     products: productRepository,
     reviews: new ReviewRepository(),
-    carts: new CartRepository(),
+    carts: cartRepository,
     orders: new OrderRepository(),
     webhookEvents: new WebhookEventRepository(),
     conversations: new ConversationRepository(),
@@ -164,7 +163,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   // tests reach the cached reads through services.cachedCatalog.
   const catalog = catalogService;
   const cachedCatalog = cachedCatalogModule;
-  const cart = new CartService(repositories.carts, repositories.products);
+  // Transitional: orders, the assistant and its pending actions still receive the cart as one object.
+  const cart = cartService;
   const promotionCache = new PromotionCache(repositories.promotions, infra.pubsub, logger);
   // Transitional: pricing, reviews, recommendations, notifications and admin still receive order queries.
   const orderQueries = orderQueriesModule;
@@ -335,7 +335,6 @@ export function buildHttp(container: Container) {
 
   const controllers = {
     reviews: new ReviewsController(services.reviews),
-    cart: new CartController(services.cart),
     orders: new OrdersController(services.orders),
     payments: new PaymentsController(services.payments, services.paymentGateway),
     agent: new AgentController(services.agent, services.agentActions, services.agentUsage),
@@ -362,7 +361,7 @@ export function buildHttp(container: Container) {
     { path: '/products', router: recommendationsRoutes(controllers.recommendations), rateLimits: { catalogRead: ['GET /**'] } },
     { path: '/products', router: catalogRoutes(), rateLimits: { catalogRead: ['GET /**'] } },
     { path: '/reviews', router: reviewsRoutes(controllers.reviews, guards), rateLimits: { catalogRead: ['GET /product/**'] } },
-    { path: '/cart', router: cartRoutes(controllers.cart, guards) },
+    { path: '/cart', router: cartRoutes() },
     {
       path: '/orders',
       router: ordersRoutes(controllers.orders, guards, idempotency),

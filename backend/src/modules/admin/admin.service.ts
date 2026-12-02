@@ -14,12 +14,15 @@ import {
 import { AppError, NotFoundError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import type { UserDirectory } from '../auth/user.repository';
-import type { CartRepository } from '../cart/cart.repository';
+import type * as cartRepository from '../cart/cart.repository';
 import type { ConversationRepository } from '../agent/conversation.repository';
 import type { StockReader } from '../inventory/stock.repository';
 import type * as orderQueries from '../orders/order-queries';
 import type { OrderRecord } from '../orders/order.model';
 import type { OrdersService } from '../orders/orders.service';
+
+// Transitional: this class still receives the cart repository (now a function module) through its constructor.
+type CartRepository = typeof cartRepository;
 
 // Transitional: this class still receives order queries (now a function module) through its constructor.
 type OrderQueries = typeof orderQueries;
