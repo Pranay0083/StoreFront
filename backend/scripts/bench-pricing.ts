@@ -2,7 +2,7 @@ import { PRODUCT_CATEGORIES, type ActionSpec, type ConditionSpec } from '@storef
 import { performance } from 'node:perf_hooks';
 import type { PricingLine } from '../src/modules/pricing/domain/pricing-line';
 import { CompiledPromotion } from '../src/modules/pricing/domain/promotion';
-import { PromotionEngine } from '../src/modules/pricing/domain/promotion-engine';
+import { priceCart } from '../src/modules/pricing/domain/promotion-engine';
 
 /** Deterministic PRNG so every run benchmarks the same carts and promotions. */
 function mulberry32(seed: number) {
@@ -113,19 +113,18 @@ function cartOf(units: number): PricingLine[] {
 const percentile = (sorted: number[], p: number) => sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)];
 
 function bench(label: string, units: number, carts = 40, repeats = 5) {
-  const engine = new PromotionEngine();
   const now = new Date('2026-10-30T06:30:00Z');
   const samples: number[] = [];
   const strategies = { 'branch-and-bound': 0, 'greedy-fallback': 0 };
   let nodes = 0;
   let beatGreedy = 0;
   const workload = Array.from({ length: carts }, () => cartOf(units));
-  for (const lines of workload.slice(0, 5)) engine.price({ lines, customer: { signedIn: false, isFirstOrder: false }, now }, PROMOTIONS);
+  for (const lines of workload.slice(0, 5)) priceCart({ lines, customer: { signedIn: false, isFirstOrder: false }, now }, PROMOTIONS);
 
   for (const lines of workload) {
     for (let r = 0; r < repeats; r++) {
       const started = performance.now();
-      const b = engine.price({ lines, customer: { signedIn: false, isFirstOrder: false }, now }, PROMOTIONS);
+      const b = priceCart({ lines, customer: { signedIn: false, isFirstOrder: false }, now }, PROMOTIONS);
       samples.push(performance.now() - started);
       if (r === 0) {
         strategies[b.optimizer.strategy] += 1;

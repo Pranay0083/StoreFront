@@ -316,7 +316,7 @@ The full lifecycle diagram and every consistency guarantee, each with the test t
 | Decorator | `catalog/cached-catalog.ts`, `payments/gateways/resilient.gateway.ts`, `agent/llm/resilient.provider.ts`, `pricing/instrumented-pricing.service.ts` | Caching, retry, circuit breaking and metrics without touching core logic |
 | Specification + Composite | `pricing/domain/conditions.ts` (`AllOf`, `AnyOf`, `Not`, `CartContains`, …) | Promotion eligibility rules that nest |
 | Interpreter | `pricing/domain/condition.factory.ts`, `pricing/domain/action.factory.ts` | Turn stored JSON rules into objects |
-| Chain of Responsibility | `pricing/domain/stages.ts` (`MarkdownStage` → `BundleStage` → `CartDiscountStage` → `ShippingStage`) | An ordered pricing pipeline |
+| Pipeline | `pricing/domain/stages.ts` (`markdownStage` → `bundleStage` → `cartDiscountStage` → `shippingStage`, run in order by `runStages`) | An ordered pricing pipeline of plain stage functions |
 | Builder | `catalog/product-query.builder.ts` | One query builder shared by the catalog, the agent and MCP |
 | Observer | `core/events/event-bus.ts` | Modules react to domain events without knowing each other |
 | Transactional outbox | `core/events/outbox.store.ts`, `core/outbox/relay.ts`, `core/outbox/delivery.ts` | Events commit with the state change and are delivered at least once |

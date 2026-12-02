@@ -2,7 +2,7 @@ import { shippingFor } from '@storefront/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { type PricingLine } from './pricing-line';
-import { PromotionEngine, type PriceRequest } from './promotion-engine';
+import { priceCart, type PriceRequest } from './promotion-engine';
 import { breakdownInvariantViolations, line, promo } from './test-fixtures';
 
 const FRIDAY_NOON_IST = new Date('2026-10-30T06:30:00Z');
@@ -16,7 +16,6 @@ const cardHolder = line({ slug: 'card-holder', title: 'Card Holder', category: '
 const sneakers = line({ slug: 'court-sneakers', title: 'Court Sneakers', category: 'Footwear', unitPrice: 549_900 });
 const coat = line({ slug: 'wool-coat', title: 'Wool Coat', category: 'Women', unitPrice: 1_299_900 });
 
-const engine = new PromotionEngine();
 const request = (lines: PricingLine[], extra: Partial<PriceRequest> = {}): PriceRequest => ({
   lines,
   customer: { signedIn: true, isFirstOrder: false },
@@ -63,15 +62,15 @@ const bogo = promo({
   action: { type: 'buyXGetY', selector: { categories: ['Accessories'] }, buyQty: 2, getQty: 1, percentOff: 100 },
 });
 
-describe('PromotionEngine', () => {
+describe('priceCart', () => {
   it('prices a cart with no promotions, charging shipping below the threshold', () => {
-    const b = engine.price(request([shirt]), []);
+    const b = priceCart(request([shirt]), []);
     expect(b).toMatchObject({ listSubtotal: 249_900, discountTotal: 0, shipping: 9_900, total: 259_800, applied: [] });
     expect(b.optimizer.strategy).toBe('branch-and-bound');
   });
 
   it('applies the fixed bundle and allocates its saving across both lines', () => {
-    const b = engine.price(request([shirt, jeans]), [combo]);
+    const b = priceCart(request([shirt, jeans]), [combo]);
     expect(b.bundleDiscount).toBe(109_900);
     expect(b.total).toBe(599_900);
     // 109,900 × (2,49,900 | 4,59,900) / 7,09,800 = 38,692.65 | 71,207.35 → the stray paisa goes to the larger remainder.
@@ -96,7 +95,7 @@ describe('PromotionEngine', () => {
         },
       });
     const big = promo({ id: 'any-2-ab', action: { type: 'mixAndMatch', selector: { slugs: ['a', 'b'] }, quantity: 2, price: 110_000 } });
-    const result = engine.price(request([a, b, c, d]), [big, pair('a+c', 'a', 'c'), pair('b+d', 'b', 'd')]);
+    const result = priceCart(request([a, b, c, d]), [big, pair('a+c', 'a', 'c'), pair('b+d', 'b', 'd')]);
     expect(result.bundleDiscount).toBe(120_000);
     expect(result.optimizer).toMatchObject({ bundleSavings: 120_000, greedySavings: 90_000 });
     expect(result.explanations).toContain(
@@ -105,7 +104,7 @@ describe('PromotionEngine', () => {
   });
 
   it('keeps only the better offer from a stack group and says why', () => {
-    const b = engine.price(request([coat], { codes: ['WELCOME10'] }), [tiered, welcome]);
+    const b = priceCart(request([coat], { codes: ['WELCOME10'] }), [tiered, welcome]);
     expect(b.applied.map(a => a.promotionId)).toEqual(['spend-more']);
     expect(b.cartDiscount).toBe(64_995);
     expect(b.rejectedCodes).toEqual([{ code: 'WELCOME10', reason: 'Another offer gives you a better price on this cart' }]);
@@ -113,14 +112,14 @@ describe('PromotionEngine', () => {
       'Applied "Spend more, save more" instead of "Welcome 10": only one order-discount offer can be used per order, and this one saves ₹149.95 more.',
     );
 
-    const small = engine.price(request([qty(shirt, 2)], { codes: ['WELCOME10'] }), [tiered, welcome]);
+    const small = priceCart(request([qty(shirt, 2)], { codes: ['WELCOME10'] }), [tiered, welcome]);
     expect(small.applied).toMatchObject([{ promotionId: 'welcome10', stage: 'code', code: 'WELCOME10', amount: 49_980 }]);
     expect(small.rejectedCodes).toEqual([]);
   });
 
   it('compares an exclusive offer against the best combination', () => {
     const mega = promo({ id: 'mega', name: 'Mega sale', exclusive: true, action: { type: 'percentOff', percent: 20 } });
-    const b = engine.price(request([shirt, jeans]), [combo, tiered, mega]);
+    const b = priceCart(request([shirt, jeans]), [combo, tiered, mega]);
     expect(b.applied.map(a => a.promotionId)).toEqual(['mega']);
     expect(b.total).toBe(567_840);
     expect(b.explanations).toContain(
@@ -128,7 +127,7 @@ describe('PromotionEngine', () => {
     );
 
     const weak = promo({ id: 'weak', name: 'Weak sale', exclusive: true, action: { type: 'percentOff', percent: 5 } });
-    const c = engine.price(request([shirt, jeans]), [combo, weak]);
+    const c = priceCart(request([shirt, jeans]), [combo, weak]);
     expect(c.applied.map(a => a.promotionId)).toEqual(['weekend-uniform']);
     expect(c.explanations).toContain('"Weak sale" can\'t be combined with other offers; the combination applied saves ₹744.10 more.');
   });
@@ -141,12 +140,12 @@ describe('PromotionEngine', () => {
       action: { type: 'markdown', selector: { categories: ['Footwear'] }, percentOff: 15 },
     });
     const flat = promo({ id: 'flat500', code: 'FLAT500', action: { type: 'flatOff', amount: 50_000 } });
-    const friday = engine.price(request([sneakers], { codes: ['FLAT500'] }), [footwearFriday, flat]);
+    const friday = priceCart(request([sneakers], { codes: ['FLAT500'] }), [footwearFriday, flat]);
     expect(friday.lines[0]).toMatchObject({ markdownPerUnit: 82_485, effectiveUnitPrice: 467_415, lineTotal: 417_415 });
     expect(friday).toMatchObject({ markdownTotal: 82_485, codeDiscount: 50_000, shipping: 0, total: 417_415, totalSavings: 132_485 });
     expect(breakdownInvariantViolations(friday)).toEqual([]);
 
-    const saturday = engine.price(request([sneakers], { codes: ['FLAT500'], now: SATURDAY_NOON_IST }), [footwearFriday, flat]);
+    const saturday = priceCart(request([sneakers], { codes: ['FLAT500'], now: SATURDAY_NOON_IST }), [footwearFriday, flat]);
     expect(saturday.markdownTotal).toBe(0);
     expect(saturday.total).toBe(499_900);
   });
@@ -158,15 +157,15 @@ describe('PromotionEngine', () => {
       conditions: { type: 'customerSegment', segment: 'firstOrder' },
       action: { type: 'freeShipping' },
     });
-    const first = engine.price(request([shirt], { customer: { signedIn: true, isFirstOrder: true } }), [firstShip]);
+    const first = priceCart(request([shirt], { customer: { signedIn: true, isFirstOrder: true } }), [firstShip]);
     expect(first).toMatchObject({ shipping: 9_900, shippingDiscount: 9_900, total: 249_900 });
-    expect(engine.price(request([shirt]), [firstShip]).shippingDiscount).toBe(0);
+    expect(priceCart(request([shirt]), [firstShip]).shippingDiscount).toBe(0);
   });
 
   it('reports why codes were rejected', () => {
     const strict = promo({ ...welcome.def, conditions: { type: 'minSubtotal', amount: 200_000 } });
     const expired = promo({ id: 'old', code: 'OLD', endsAt: new Date('2026-01-01'), action: { type: 'flatOff', amount: 10_000 } });
-    const b = engine.price(request([beanie], { codes: ['WELCOME10', 'NOPE', 'OLD'] }), [strict, expired]);
+    const b = priceCart(request([beanie], { codes: ['WELCOME10', 'NOPE', 'OLD'] }), [strict, expired]);
     expect(b.rejectedCodes).toEqual([
       { code: 'NOPE', reason: 'This code is not valid' },
       { code: 'OLD', reason: 'This offer has expired' },
@@ -176,7 +175,7 @@ describe('PromotionEngine', () => {
   });
 
   it('suggests adding an item only when the extra saving covers its cost', () => {
-    const b = engine.price(request([belt, beanie], { suggestionPool: [cardHolder] }), [bogo]);
+    const b = priceCart(request([belt, beanie], { suggestionPool: [cardHolder] }), [bogo]);
     expect(b.suggestions).toEqual([
       {
         kind: 'add-item',
@@ -193,7 +192,7 @@ describe('PromotionEngine', () => {
   });
 
   it('nudges customers who are close to a tier or free shipping', () => {
-    const tier = engine.price(request([qty(jeans, 2)]), [tiered]);
+    const tier = priceCart(request([qty(jeans, 2)]), [tiered]);
     expect(tier.suggestions).toEqual([
       {
         kind: 'spend-more',
@@ -203,7 +202,7 @@ describe('PromotionEngine', () => {
         extraSavings: 50_000,
       },
     ]);
-    const ship = engine.price(request([qty(beanie, 2)]), []);
+    const ship = priceCart(request([qty(beanie, 2)]), []);
     expect(ship.suggestions).toEqual([
       { kind: 'spend-more', message: 'Add ₹401 more to get free shipping.', addedCost: 40_100, extraSavings: 9_900 },
     ]);
@@ -228,7 +227,7 @@ const PROMOS = [
   promo({ id: 'clearance', action: { type: 'clearance', percentOff: 20, minStock: 8, minAgeDays: 30 } }),
 ];
 
-describe('PromotionEngine properties', () => {
+describe('priceCart properties', () => {
   it('always reconciles to the paisa, never goes negative and never raises the price', () => {
     fc.assert(
       fc.property(
@@ -244,11 +243,11 @@ describe('PromotionEngine properties', () => {
         (picks, promos, codes) => {
           const lines = picks.map((p, i) => ({ ...CATALOG[p.product], size: `S${i}`, qty: p.qty, stock: p.stock }));
           const req = request(lines, { codes });
-          const b = engine.price(req, promos);
+          const b = priceCart(req, promos);
           expect(breakdownInvariantViolations(b)).toEqual([]);
           const list = lines.reduce((s, l) => s + l.unitPrice * l.qty, 0);
           expect(b.total).toBeLessThanOrEqual(list + shippingFor(list));
-          expect(JSON.stringify(engine.price(req, promos))).toBe(JSON.stringify(b));
+          expect(JSON.stringify(priceCart(req, promos))).toBe(JSON.stringify(b));
         },
       ),
       { numRuns: Number(process.env.FC_RUNS ?? 200) },

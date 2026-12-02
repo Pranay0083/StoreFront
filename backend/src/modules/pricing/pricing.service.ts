@@ -16,7 +16,7 @@ import { AppError, BadRequestError, ForbiddenError } from '../../core/errors';
 import type { Session } from '../../core/persistence/transaction';
 import { type CustomerProfile, GUEST, type PricingLine, SEGMENT_PROFILES } from './domain/pricing-line';
 import { CompiledPromotion } from './domain/promotion';
-import { PromotionEngine } from './domain/promotion-engine';
+import { priceCart } from './domain/promotion-engine';
 import type { CatalogProduct, CustomerHistory, PricingCatalog } from './pricing.ports';
 import type { PromotionCache } from './promotion.cache';
 import type { PromotionRedemptionRepository } from './promotion-redemption.model';
@@ -150,8 +150,6 @@ const toLine = (p: CatalogProduct, size: { size: string; stock: number }, qty: n
 });
 
 export class PricingService implements PricingEngine {
-  private readonly engine = new PromotionEngine();
-
   constructor(
     private readonly catalog: PricingCatalog,
     private readonly history: CustomerHistory,
@@ -170,7 +168,7 @@ export class PricingService implements PricingEngine {
     const customer = overrides.segment ? SEGMENT_PROFILES[overrides.segment] : await this.customerProfile(caller.userId);
     const promotions = overrides.includeDrafts ? await this.activeAndDrafts() : (await this.cache.index()).candidatesFor(lines, codes);
     const suggestionPool = await this.suggestionPool(promotions, lines);
-    const breakdown = this.engine.price(
+    const breakdown = priceCart(
       { lines, customer, paymentMethod: cart.paymentMethod, codes, now: overrides.now ?? new Date(), suggestionPool },
       promotions,
     );
