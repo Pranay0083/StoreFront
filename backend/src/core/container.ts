@@ -29,13 +29,8 @@ import { registerCatalogCacheHandlers } from '../modules/catalog/cached-catalog'
 import * as catalogService from '../modules/catalog/catalog.service';
 import { registerExperimentHandlers } from '../modules/experiments/experiments.handlers';
 import { adminExperimentsRoutes, adminFlagsRoutes, experimentsRoutes } from '../modules/experiments/experiments.routes';
-import {
-  adminRecommendationsRoutes,
-  RecommendationsController,
-  recommendationsRoutes,
-} from '../modules/recommendations/recommendations.routes';
-import { RecommendationRepository } from '../modules/recommendations/recommendation.model';
-import { RecommendationsService } from '../modules/recommendations/recommendations.service';
+import { adminRecommendationsRoutes, recommendationsRoutes } from '../modules/recommendations/recommendations.routes';
+import * as recommendationsService from '../modules/recommendations/recommendations.service';
 import { registerRealtimeHandlers } from '../modules/realtime/realtime.handlers';
 import { REALTIME_REPLAY_BUFFER, RealtimeHub, setRealtimeHub } from '../modules/realtime/realtime.hub';
 import { realtimeRoutes } from '../modules/realtime/realtime.routes';
@@ -166,7 +161,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   // Transitional: orders, the assistant and its pending actions still receive the cart as one object.
   const cart = cartService;
   const promotionCache = new PromotionCache(repositories.promotions, infra.pubsub, logger);
-  // Transitional: pricing, recommendations, notifications and admin still receive order queries.
+  // Transitional: pricing, notifications and admin still receive order queries.
   const orderQueries = orderQueriesModule;
   const pricingCatalog = new CatalogPricingSource(repositories.products);
   const pricing = new PricingService(
@@ -205,14 +200,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
   const refunds = new RefundSaga(orders, paymentGateway, logger);
   const payments = new PaymentsService(paymentGateway, orders, repositories.webhookEvents, refunds, jobs, logger);
-  const recommendations = new RecommendationsService(
-    { products: repositories.products, orders: orderQueries, recommendations: new RecommendationRepository() },
-    infra.cache,
-    jobs,
-    logger,
-    { rebuildIntervalMs: env.RECOMMENDATIONS_REBUILD_INTERVAL_MS, lookbackDays: env.RECOMMENDATIONS_LOOKBACK_DAYS },
-    metrics.cacheObserver(),
-  );
   const realtime = new RealtimeHub(infra.pubsub, { bufferSize: REALTIME_REPLAY_BUFFER, heartbeatMs: env.REALTIME_HEARTBEAT_MS });
   setRealtimeHub(realtime);
   const storefront = env.STOREFRONT_REVALIDATE_SECRET
@@ -254,7 +241,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     refunds,
     payments,
     ({ bus }) => registerExperimentHandlers(bus),
-    recommendations,
+    recommendationsService.recommendationsBackground,
     ({ bus }) => registerRealtimeHandlers(bus),
     importsService.registerImportJobs,
     storefront,
@@ -310,7 +297,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     smsProvider,
     notifications,
     abandonedCarts,
-    recommendations,
+    recommendations: recommendationsService,
     realtime,
     imports: importsService,
   };
@@ -344,7 +331,6 @@ export function buildHttp(container: Container) {
     promotions: new PromotionsController(services.promotions),
     offers: new OffersController(services.offers),
     jobs: new JobsController(services.jobsAdmin),
-    recommendations: new RecommendationsController(services.recommendations),
   };
 
   const routes: RouteTable = new RouteTable([
@@ -356,7 +342,7 @@ export function buildHttp(container: Container) {
         session: ['POST /refresh', 'POST /logout', 'POST /logout-all'],
       },
     },
-    { path: '/products', router: recommendationsRoutes(controllers.recommendations), rateLimits: { catalogRead: ['GET /**'] } },
+    { path: '/products', router: recommendationsRoutes(), rateLimits: { catalogRead: ['GET /**'] } },
     { path: '/products', router: catalogRoutes(), rateLimits: { catalogRead: ['GET /**'] } },
     { path: '/reviews', router: reviewsRoutes(), rateLimits: { catalogRead: ['GET /product/**'] } },
     { path: '/cart', router: cartRoutes() },
@@ -418,7 +404,7 @@ export function buildHttp(container: Container) {
         'GET /:id/errors.csv': { summary: 'Download the per-row error report', responseContentType: 'text/csv' },
       },
     },
-    { path: '/admin/recommendations', router: adminRecommendationsRoutes(controllers.recommendations, guards) },
+    { path: '/admin/recommendations', router: adminRecommendationsRoutes() },
     { path: '/admin/flags', router: adminFlagsRoutes() },
     { path: '/admin/experiments', router: adminExperimentsRoutes() },
     { path: '/admin', router: adminRoutes(controllers.admin, controllers.staff, guards) },
