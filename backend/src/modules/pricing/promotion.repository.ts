@@ -83,7 +83,7 @@ export async function codeTaken(code: string, exceptId?: string): Promise<boolea
 /** Creates the promotion and its version-1 snapshot inside the caller's transaction. */
 export async function create(input: PromotionInput, by: string, session: ClientSession): Promise<PromotionRecord> {
   const showOnStorefront = input.showOnStorefront ?? defaultShowOnStorefront(input.activation);
-  log.debug({ name: input.name, status: input.status, by }, 'DB promotions.create: inserting the promotion at version 1');
+  log.debug({ promotionName: input.name, status: input.status, by }, 'DB promotions.create: inserting the promotion at version 1');
   const [doc] = await PromotionModel.create([{ ...toPersisted(input), showOnStorefront, version: 1, createdBy: by, updatedBy: by }], {
     session,
   });

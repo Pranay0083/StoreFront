@@ -5,7 +5,7 @@ import { slugify } from '../../src/core/text';
 import * as tokens from '../../src/modules/auth/token.service';
 import { UserModel as User } from '../../src/modules/auth/user.model';
 import { ProductModel as Product } from '../../src/modules/catalog/product.model';
-import type { PromotionsService } from '../../src/modules/pricing/promotions.service';
+import type * as promotionsService from '../../src/modules/pricing/promotions.service';
 
 export async function createUser(overrides: { email?: string; password?: string; name?: string; role?: Role } = {}) {
   const password = overrides.password ?? 'Password@123';
@@ -36,7 +36,7 @@ export async function createProduct(overrides: Record<string, unknown> = {}) {
 }
 
 /** Creates an active promotion through the service so the active-promotion cache is invalidated. Defaults to a WELCOME10-style code. */
-export async function createPromotion(services: { promotions: PromotionsService }, overrides: Record<string, unknown> = {}) {
+export async function createPromotion(services: { promotions: typeof promotionsService }, overrides: Record<string, unknown> = {}) {
   return services.promotions.create(
     PromotionInputSchema.parse({
       name: 'Welcome 10',

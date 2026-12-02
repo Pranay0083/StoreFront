@@ -75,14 +75,13 @@ import { PaymentsService } from '../modules/payments/payments.service';
 import { WebhookEventRepository } from '../modules/payments/webhook-event.repository';
 import { reviewsRoutes } from '../modules/reviews/reviews.routes';
 import * as reviewsService from '../modules/reviews/reviews.service';
-import { PricingController, PromotionsController } from '../modules/pricing/pricing.controller';
 import * as pricingCatalogModule from '../modules/pricing/pricing-catalog';
 import { registerPricingHandlers } from '../modules/pricing/pricing.handlers';
 import { adminPromotionsRoutes, pricingRoutes } from '../modules/pricing/pricing.routes';
 import { PromotionCache, setPromotionCache } from '../modules/pricing/promotion.cache';
 import * as promotionRepository from '../modules/pricing/promotion.repository';
 import * as pricingService from '../modules/pricing/pricing.service';
-import { PromotionsService } from '../modules/pricing/promotions.service';
+import * as promotionsService from '../modules/pricing/promotions.service';
 import { setCache } from './cache/cache';
 import { setConfig, type Env } from './config/env';
 import { EventBus } from './events/event-bus';
@@ -128,7 +127,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     webhookEvents: new WebhookEventRepository(),
     conversations: new ConversationRepository(),
     auditLogs: new AuditLogRepository(),
-    promotions: promotionRepository,
   };
 
   const tx = new TransactionRunner();
@@ -281,7 +279,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     admin: new AdminService(orderQueries, orders, repositories.users, repositories.carts, repositories.stock, repositories.conversations),
     promotionCache,
     pricing,
-    promotions: new PromotionsService(repositories.promotions, promotionCache, pricing, tx, outbox, logger),
+    promotions: promotionsService,
     offers,
     jobsAdmin: new JobsAdminService(jobs, infra.deadLetters, outbox),
     emailProvider,
@@ -318,8 +316,6 @@ export function buildHttp(container: Container) {
     mcp: new McpController(services.agentTools),
     admin: new AdminController(services.admin),
     staff: new StaffController(services.audit, services.adminUsers),
-    pricing: new PricingController(services.pricing),
-    promotions: new PromotionsController(services.promotions),
     offers: new OffersController(services.offers),
     jobs: new JobsController(services.jobsAdmin),
   };
@@ -363,7 +359,7 @@ export function buildHttp(container: Container) {
       ownCors: true,
       docs: { 'POST /': { summary: 'Model Context Protocol endpoint (JSON-RPC over streamable HTTP)' } },
     },
-    { path: '/pricing', router: pricingRoutes(controllers.pricing, guards) },
+    { path: '/pricing', router: pricingRoutes() },
     { path: '/pricing', router: productBundlesRoutes(controllers.offers) },
     {
       path: '/offers',
@@ -380,7 +376,7 @@ export function buildHttp(container: Container) {
       },
     },
     { path: '/admin/inventory', router: inventoryRoutes() },
-    { path: '/admin/promotions', router: adminPromotionsRoutes(controllers.promotions, guards) },
+    { path: '/admin/promotions', router: adminPromotionsRoutes() },
     { path: '/admin/jobs', router: jobsAdminRoutes(controllers.jobs, guards) },
     { path: '/admin/agent', router: adminAgentRoutes(controllers.agent, guards) },
     {
