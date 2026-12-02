@@ -116,12 +116,3 @@ export async function countByRole(role: Role): Promise<number> {
   log.debug({ role, count }, 'DB users.countDocuments: done');
   return count;
 }
-
-/** The account lookups other modules depend on. */
-export interface UserDirectory {
-  findProfile(id: string): Promise<UserProfile | null>;
-  findProfileByEmail(email: string): Promise<UserProfile | null>;
-  search(filter: { q?: string; role?: Role }, page: number, limit: number): Promise<{ users: UserProfile[]; total: number }>;
-  setRole(id: string, role: Role): Promise<UserProfile | null>;
-  countByRole(role: Role): Promise<number>;
-}

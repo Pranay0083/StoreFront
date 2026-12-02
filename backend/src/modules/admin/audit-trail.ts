@@ -1,8 +1,10 @@
 import { ObjectIdSchema } from '@storefront/contracts';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { auditAnnotationOf } from '../../core/http/audit-annotation';
-import { logger } from '../../core/logger';
-import type { AuditService } from './audit.service';
+import { moduleLogger } from '../../core/logger';
+import * as audit from './audit.service';
+
+const log = moduleLogger('admin.audit');
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const SENSITIVE_KEY = /pass|secret|token|signature|otp|cvv|card/i;
@@ -39,7 +41,7 @@ export function targetsOf(path: string, body: unknown, responseBody: unknown): s
  * let through: who, which permissions, what route and targets, the (redacted) changes and the
  * outcome. Written after the response finishes so auditing never slows down or fails the request.
  */
-export function auditTrail(audit: AuditService): RequestHandler {
+export function auditTrail(): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
     if (SAFE_METHODS.has(req.method)) return next();
 
@@ -53,6 +55,7 @@ export function auditTrail(audit: AuditService): RequestHandler {
     res.on('finish', () => {
       if (!req.user || !req.authz) return;
       const path = req.originalUrl.split('?')[0];
+      log.debug({ actorId: req.user.id, method: req.method, path, status: res.statusCode }, 'Audit: staff write finished, recording it');
       const annotation = auditAnnotationOf(res) ?? {};
       const changes = annotation.changes ?? (redact(req.body ?? {}) as Record<string, unknown>);
       const changedKeys = Object.keys(changes);
@@ -71,7 +74,7 @@ export function auditTrail(audit: AuditService): RequestHandler {
           ip: req.ip,
           userAgent: req.get('user-agent')?.slice(0, 300),
         })
-        .catch(err => logger.error({ err, path }, 'Failed to write audit log entry'));
+        .catch(err => log.error({ err, path }, 'Failed to write audit log entry'));
     });
     next();
   };

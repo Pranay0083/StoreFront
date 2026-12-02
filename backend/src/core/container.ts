@@ -1,22 +1,14 @@
-import { AdminController } from '../modules/admin/admin.controller';
 import { adminRoutes } from '../modules/admin/admin.routes';
-import { AdminUsersService } from '../modules/admin/admin-users.service';
-import { AdminService } from '../modules/admin/admin.service';
-import { AuditLogRepository } from '../modules/admin/audit-log.repository';
 import { auditTrail } from '../modules/admin/audit-trail';
-import { AuditService } from '../modules/admin/audit.service';
-import { StaffController } from '../modules/admin/staff.controller';
+import * as auditService from '../modules/admin/audit.service';
 import { adminAgentRoutes, agentRoutes } from '../modules/agent/agent.routes';
 import * as agentService from '../modules/agent/agent.service';
 import * as pendingActions from '../modules/agent/actions/pending-action.service';
 import { createLLMProvider, setLlmProvider } from '../modules/agent/llm/llm-provider.factory';
 import type { LLMProvider } from '../modules/agent/llm/llm.types';
 import { agentTools } from '../modules/agent/tools';
-import * as conversationRepository from '../modules/agent/conversation.repository';
 import { authGuards } from '../modules/auth/auth.guards';
 import { authRoutes } from '../modules/auth/auth.routes';
-import * as userRepository from '../modules/auth/user.repository';
-import * as cartRepository from '../modules/cart/cart.repository';
 import { cartRoutes } from '../modules/cart/cart.routes';
 import * as cartService from '../modules/cart/cart.service';
 import { catalogRoutes } from '../modules/catalog/catalog.routes';
@@ -50,12 +42,10 @@ import { JobsAdminService } from '../modules/operations/jobs.service';
 import { mcpRoutes } from '../modules/mcp/mcp.routes';
 import { ordersRoutes } from '../modules/orders/orders.routes';
 import * as ordersService from '../modules/orders/orders.service';
-import * as orderQueriesModule from '../modules/orders/order-queries';
 import * as reservationJobs from '../modules/orders/reservation-jobs';
 import { registerInventoryHandlers } from '../modules/inventory/inventory.handlers';
 import * as inventoryMovementRepository from '../modules/inventory/inventory-movement.repository';
 import { inventoryRoutes } from '../modules/inventory/inventory.routes';
-import * as stockRepository from '../modules/inventory/stock.repository';
 import * as inventoryService from '../modules/inventory/inventory.service';
 import { createPaymentGateway, setPaymentGateway } from '../modules/payments/gateways/payment-gateway.factory';
 import { gatewayBreaker, resilientGateway } from '../modules/payments/gateways/resilient.gateway';
@@ -106,13 +96,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   // Transitional: migrated repositories (plain function modules) are plugged in here for the
   // modules and tests that still receive or reach for them through this object.
   const repositories = {
-    users: userRepository,
     inventoryMovements: inventoryMovementRepository,
-    stock: stockRepository,
     products: productRepository,
-    carts: cartRepository,
-    conversations: conversationRepository,
-    auditLogs: new AuditLogRepository(),
   };
 
   const tx = new TransactionRunner();
@@ -140,13 +125,11 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const promotionCache = new PromotionCache(promotionRepository, infra.pubsub);
   // Migrated modules read and invalidate promotions through promotionCache() instead of receiving it.
   setPromotionCache(promotionCache);
-  // Transitional: admin still receives order queries.
-  const orderQueries = orderQueriesModule;
   // Transitional: tests and evals reach pricing through services.pricing.
   const pricing = pricingService;
   // Transitional: tests invalidate offers through services.offers.
   const offers = offersService;
-  // Transitional: admin still receives orders as one object, and evals place orders through services.orders.
+  // Transitional: evals place orders through services.orders.
   const orders = ordersService;
   const configuredLlm = overrides.llm === undefined ? createLLMProvider(env) : null;
   const llm = configuredLlm ?? overrides.llm ?? null;
@@ -198,14 +181,12 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     abandonedCartModule.abandonedCartReminder,
   ]);
 
-  const audit = new AuditService(repositories.auditLogs);
-
   // Transitional: tests and evals chat through services.agent (evals pick each model with withProvider).
   const agent = agentService;
 
   const services = {
-    audit,
-    adminUsers: new AdminUsersService(repositories.users),
+    // Transitional: shutdown and tests wait for pending audit writes through services.audit.flush().
+    audit: auditService,
     catalog,
     cachedCatalog,
     inventory,
@@ -219,7 +200,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     agentTools,
     agentActions,
     agent,
-    admin: new AdminService(orderQueries, orders, repositories.users, repositories.carts, repositories.stock, repositories.conversations),
     promotionCache,
     pricing,
     promotions: promotionsService,
@@ -254,8 +234,6 @@ export function buildHttp(container: Container) {
   const idempotency = idempotent(infra.idempotency);
 
   const controllers = {
-    admin: new AdminController(services.admin),
-    staff: new StaffController(services.audit, services.adminUsers),
     jobs: new JobsController(services.jobsAdmin),
   };
 
@@ -333,7 +311,7 @@ export function buildHttp(container: Container) {
     { path: '/admin/recommendations', router: adminRecommendationsRoutes() },
     { path: '/admin/flags', router: adminFlagsRoutes() },
     { path: '/admin/experiments', router: adminExperimentsRoutes() },
-    { path: '/admin', router: adminRoutes(controllers.admin, controllers.staff, guards) },
+    { path: '/admin', router: adminRoutes() },
     { path: '/openapi.json', router: openApiRoutes(() => apiSpec(routes.mounts)), docs: false },
     { path: '/docs', router: docsUiRoutes(`${API_PREFIX}/openapi.json`), docs: false },
   ]);
@@ -343,7 +321,7 @@ export function buildHttp(container: Container) {
     controllers,
     csrf: csrfMiddleware(req => routes.csrfExempt(req)),
     rateLimit: rateLimiter(env, req => routes.rateLimitPolicies(req), infra.rateLimitStores),
-    auditTrail: auditTrail(services.audit),
+    auditTrail: auditTrail(),
   };
 }
 

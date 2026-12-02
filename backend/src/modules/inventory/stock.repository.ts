@@ -77,8 +77,3 @@ export async function lowStock(threshold: number, limit = 12): Promise<LowStockR
   log.debug({ count: rows.length }, 'DB products.aggregate: done');
   return rows;
 }
-
-/** The stock reads other modules depend on. */
-export interface StockReader {
-  lowStock(threshold: number, limit?: number): Promise<LowStockRow[]>;
-}

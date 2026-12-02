@@ -12,26 +12,20 @@ import {
   type TopProduct,
 } from '@storefront/contracts';
 import { AppError, NotFoundError } from '../../core/errors';
-import { logger } from '../../core/logger';
-import type { UserDirectory } from '../auth/user.repository';
-import type * as cartRepository from '../cart/cart.repository';
-import type * as conversationRepository from '../agent/conversation.repository';
-import type { StockReader } from '../inventory/stock.repository';
-import type * as orderQueries from '../orders/order-queries';
+import { moduleLogger } from '../../core/logger';
+import * as conversations from '../agent/conversation.repository';
+import * as users from '../auth/user.repository';
+import * as carts from '../cart/cart.repository';
+import * as stock from '../inventory/stock.repository';
+import * as orderQueries from '../orders/order-queries';
 import type { OrderRecord } from '../orders/order.model';
-import type * as ordersModule from '../orders/orders.service';
+import * as orders from '../orders/orders.service';
 
-// Transitional: this class still receives the conversation repository (now a function module).
-type ConversationRepository = typeof conversationRepository;
+/*
+ * The back office's read models (dashboard, low stock, order list, transcripts) and its bulk order actions.
+ */
 
-// Transitional: this class still receives the cart repository (now a function module) through its constructor.
-type CartRepository = typeof cartRepository;
-
-// Transitional: this class still receives order queries (now a function module) through its constructor.
-type OrderQueries = typeof orderQueries;
-
-// Transitional: this class still receives orders (now a function module) through its constructor.
-type OrdersService = typeof ordersModule;
+const log = moduleLogger('admin');
 
 const DAY_MS = 86_400_000;
 const ORDERS_PAGE_SIZE = 20;
@@ -39,90 +33,91 @@ const ORDERS_PAGE_SIZE = 20;
 const sum = (counts: Partial<Record<OrderStatus, number>>, statuses: readonly OrderStatus[]) =>
   statuses.reduce((total, s) => total + (counts[s] ?? 0), 0);
 
-export class AdminService {
-  constructor(
-    private readonly orders: OrderQueries,
-    private readonly ordersService: OrdersService,
-    private readonly users: Pick<UserDirectory, 'countByRole'>,
-    private readonly carts: Pick<CartRepository, 'countNonEmpty'>,
-    private readonly stock: StockReader,
-    private readonly conversations: Pick<ConversationRepository, 'recentTranscripts'>,
-  ) {}
+export async function stats(): Promise<DashboardStats> {
+  log.debug('Dashboard: loading revenue, order counts, customers and the oldest order to pack');
+  const [summary, counts, customers, oldestToPack] = await Promise.all([
+    orderQueries.revenueSummary(),
+    orderQueries.countByStatus(),
+    users.countByRole('customer'),
+    orderQueries.oldestWaitingSince('paid'),
+  ]);
+  return {
+    revenue: summary.revenue,
+    paidOrders: summary.orders,
+    avgOrderValue: Math.round(summary.avg),
+    totalOrders: sum(counts, Object.keys(counts) as OrderStatus[]),
+    customers,
+    toPack: counts.paid ?? 0,
+    ...(oldestToPack && { oldestToPackSince: oldestToPack.toISOString() }),
+  };
+}
 
-  async stats(): Promise<DashboardStats> {
-    const [summary, counts, customers, oldestToPack] = await Promise.all([
-      this.orders.revenueSummary(),
-      this.orders.countByStatus(),
-      this.users.countByRole('customer'),
-      this.orders.oldestWaitingSince('paid'),
-    ]);
-    return {
-      revenue: summary.revenue,
-      paidOrders: summary.orders,
-      avgOrderValue: Math.round(summary.avg),
-      totalOrders: sum(counts, Object.keys(counts) as OrderStatus[]),
-      customers,
-      toPack: counts.paid ?? 0,
-      ...(oldestToPack && { oldestToPackSince: oldestToPack.toISOString() }),
-    };
-  }
+export function revenueByDay(days: number): Promise<DayRevenue[]> {
+  log.debug({ days }, 'Dashboard: loading revenue per day');
+  return orderQueries.revenueByDay(new Date(Date.now() - days * DAY_MS));
+}
 
-  revenueByDay(days: number): Promise<DayRevenue[]> {
-    return this.orders.revenueByDay(new Date(Date.now() - days * DAY_MS));
-  }
+export async function funnel(): Promise<FunnelStage[]> {
+  log.debug('Dashboard: loading the funnel (bags, placed, paid, delivered)');
+  const [cartCount, counts] = await Promise.all([carts.countNonEmpty(), orderQueries.countByStatus()]);
+  const placed = sum(counts, Object.keys(counts) as OrderStatus[]);
+  return [
+    { stage: 'carts', count: cartCount + placed },
+    { stage: 'placed', count: placed },
+    { stage: 'paid', count: sum(counts, PAID_STATUSES) },
+    { stage: 'delivered', count: counts.delivered ?? 0 },
+  ];
+}
 
-  async funnel(): Promise<FunnelStage[]> {
-    const [carts, counts] = await Promise.all([this.carts.countNonEmpty(), this.orders.countByStatus()]);
-    const placed = sum(counts, Object.keys(counts) as OrderStatus[]);
-    return [
-      { stage: 'carts', count: carts + placed },
-      { stage: 'placed', count: placed },
-      { stage: 'paid', count: sum(counts, PAID_STATUSES) },
-      { stage: 'delivered', count: counts.delivered ?? 0 },
-    ];
-  }
+export function topProducts(): Promise<TopProduct[]> {
+  log.debug('Dashboard: loading the top products');
+  return orderQueries.topProducts(6);
+}
 
-  topProducts(): Promise<TopProduct[]> {
-    return this.orders.topProducts(6);
-  }
+export function lowStock(threshold = LOW_STOCK_THRESHOLD): Promise<LowStockRow[]> {
+  log.debug({ threshold }, 'Dashboard: loading the variants below the low-stock threshold');
+  return stock.lowStock(threshold);
+}
 
-  lowStock(threshold = LOW_STOCK_THRESHOLD): Promise<LowStockRow[]> {
-    return this.stock.lowStock(threshold);
-  }
+export async function listOrders(status: OrderStatus | undefined, page: number): Promise<AdminOrdersPage<OrderRecord>> {
+  log.debug({ status: status ?? 'all', page }, 'Orders: loading a page');
+  const { orders: rows, total } = await orderQueries.page({ status }, page, ORDERS_PAGE_SIZE);
+  return { orders: rows, total, page, pages: Math.ceil(total / ORDERS_PAGE_SIZE), pageSize: ORDERS_PAGE_SIZE };
+}
 
-  async listOrders(status: OrderStatus | undefined, page: number): Promise<AdminOrdersPage<OrderRecord>> {
-    const { orders, total } = await this.orders.page({ status }, page, ORDERS_PAGE_SIZE);
-    return { orders, total, page, pages: Math.ceil(total / ORDERS_PAGE_SIZE), pageSize: ORDERS_PAGE_SIZE };
-  }
-
-  async bulkTransition(ids: string[], to: OrderStatus, adminId: string): Promise<BulkTransitionResult> {
-    const results: BulkTransitionResult = { updated: 0, rejected: [] };
-    const numbers = await this.orders.orderNumbers(ids);
-    for (const id of ids) {
-      const orderNumber = numbers.get(id);
-      if (!orderNumber) {
-        results.rejected.push({ id, reason: 'Not found' });
-        continue;
-      }
-      try {
-        await this.ordersService.adminTransition(id, to, adminId, 'Bulk action');
-        results.updated++;
-      } catch (e) {
-        if (!(e instanceof AppError)) throw e;
-        results.rejected.push(e instanceof NotFoundError ? { id, reason: 'Not found' } : { id: orderNumber, reason: e.message });
-      }
+/** Moves each order on its own: one that cannot make the transition is reported, the rest still move. */
+export async function bulkTransition(ids: string[], to: OrderStatus, adminId: string): Promise<BulkTransitionResult> {
+  log.debug({ adminId, orders: ids.length, to }, 'Bulk transition: got the request');
+  const results: BulkTransitionResult = { updated: 0, rejected: [] };
+  const numbers = await orderQueries.orderNumbers(ids);
+  for (const id of ids) {
+    const orderNumber = numbers.get(id);
+    if (!orderNumber) {
+      log.debug({ orderId: id }, 'Bulk transition: skipped, the order does not exist');
+      results.rejected.push({ id, reason: 'Not found' });
+      continue;
     }
-    logger.info({ adminId, updated: results.updated, rejected: results.rejected.length }, 'Bulk order transition executed');
-    return results;
+    try {
+      await orders.adminTransition(id, to, adminId, 'Bulk action');
+      results.updated++;
+    } catch (e) {
+      if (!(e instanceof AppError)) throw e;
+      log.debug({ orderId: id, reason: e.message }, 'Bulk transition: rejected for this order');
+      results.rejected.push(e instanceof NotFoundError ? { id, reason: 'Not found' } : { id: orderNumber, reason: e.message });
+    }
   }
+  log.info({ adminId, updated: results.updated, rejected: results.rejected.length }, 'Bulk order transition executed');
+  return results;
+}
 
-  async refundOrder(id: string, input: RefundRequestInput, adminId: string) {
-    const order = await this.ordersService.adminRefund(id, adminId, input);
-    logger.info({ adminId, orderId: id, refund: order.openRefund?.id, lines: input.lines?.length ?? 'all' }, 'Admin refund requested');
-    return order;
-  }
+export async function refundOrder(id: string, input: RefundRequestInput, adminId: string) {
+  log.debug({ adminId, orderId: id, lines: input.lines?.length ?? 'all' }, 'Refund: got the admin request');
+  const order = await orders.adminRefund(id, adminId, input);
+  log.info({ adminId, orderId: id, refund: order.openRefund?.id, lines: input.lines?.length ?? 'all' }, 'Admin refund requested');
+  return order;
+}
 
-  listConversations() {
-    return this.conversations.recentTranscripts(100);
-  }
+export function listConversations() {
+  log.debug('Transcripts: loading the latest assistant conversations');
+  return conversations.recentTranscripts(100);
 }
