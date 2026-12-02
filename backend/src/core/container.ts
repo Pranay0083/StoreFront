@@ -36,7 +36,7 @@ import { REALTIME_REPLAY_BUFFER, RealtimeHub, setRealtimeHub } from '../modules/
 import { realtimeRoutes } from '../modules/realtime/realtime.routes';
 import { importsRoutes } from '../modules/imports/imports.routes';
 import * as importsService from '../modules/imports/imports.service';
-import { StorefrontRevalidator } from '../modules/storefront/storefront-revalidator';
+import { storefrontRevalidator } from '../modules/storefront/storefront-revalidator';
 import { offersRoutes, productBundlesRoutes } from '../modules/offers/offers.routes';
 import * as offersService from '../modules/offers/offers.service';
 import { apiSpec, docsUiRoutes, openApiRoutes } from '../modules/docs/docs.routes';
@@ -188,13 +188,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const payments = new PaymentsService(paymentGateway, orders, repositories.webhookEvents, refunds, jobs, logger);
   const realtime = new RealtimeHub(infra.pubsub, { bufferSize: REALTIME_REPLAY_BUFFER, heartbeatMs: env.REALTIME_HEARTBEAT_MS });
   setRealtimeHub(realtime);
-  const storefront = env.STOREFRONT_REVALIDATE_SECRET
-    ? new StorefrontRevalidator(
-        { url: env.STOREFRONT_REVALIDATE_URL ?? `${env.FRONTEND_URL}/api/revalidate`, secret: env.STOREFRONT_REVALIDATE_SECRET },
-        { products: repositories.products, jobs, promotions: promotionCache },
-        logger,
-      )
-    : undefined;
+  // Optional: only when the storefront's revalidation secret is configured.
+  const storefront = env.STOREFRONT_REVALIDATE_SECRET ? storefrontRevalidator() : undefined;
 
   const emailProvider = createEmailProvider(env);
   const smsProvider = consoleProvider<ShortMessage>('sms');
@@ -229,7 +224,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     recommendationsService.recommendationsBackground,
     ({ bus }) => registerRealtimeHandlers(bus),
     importsService.registerImportJobs,
-    storefront,
+    storefront?.background,
     reservationJobs.reservationExpiry,
     notificationDispatcher,
     ({ bus }) =>

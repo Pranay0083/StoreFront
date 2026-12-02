@@ -9,7 +9,7 @@ The storefront rendered every page on the client, which hurt SEO and LCP. Fully 
 
 ## Decision
 
-Home, listing and product pages are Server Components that fetch through a tagged data cache (`frontend/lib/server-api.ts`: tags such as `products`, `product:<slug>`, `product-id:<id>`), with a 5-minute fallback TTL. When catalog or stock events fire, the API's `StorefrontRevalidator` job calls `POST /api/revalidate` on the web app. The call is coalesced, best-effort, and authenticated with `STOREFRONT_REVALIDATE_SECRET`. The web app revalidates the affected tags. Interactive pieces (cart, checkout, admin) use TanStack Query, invalidated by realtime SSE events.
+Home, listing and product pages are Server Components that fetch through a tagged data cache (`frontend/lib/server-api.ts`: tags such as `products`, `product:<slug>`, `product-id:<id>`), with a 5-minute fallback TTL. When catalog or stock events fire, the API's storefront revalidator job (`storefront-revalidator.ts`) calls `POST /api/revalidate` on the web app. The call is coalesced, best-effort, and authenticated with `STOREFRONT_REVALIDATE_SECRET`. The web app revalidates the affected tags. Interactive pieces (cart, checkout, admin) use TanStack Query, invalidated by realtime SSE events.
 
 ## Consequences
 

@@ -7,9 +7,8 @@ import { UnrecoverableJobError } from '../../core/queue/job-queue';
 import { MemoryJobQueue } from '../../core/queue/memory-job-queue';
 import type { ProductRecord } from '../catalog/product.model';
 import type { LivePromotions } from '../pricing/promotion.cache';
-import { StorefrontRevalidator } from './storefront-revalidator';
+import { storefrontRevalidator } from './storefront-revalidator';
 
-const logger = { debug: vi.fn(), warn: vi.fn() };
 const products = {
   findById: vi.fn(async (id: string) => (id === 'p1' ? ({ slug: 'oxford-shirt' } as ProductRecord) : null)),
 };
@@ -36,13 +35,15 @@ function harness({ status = 200, promotions = scheduleOf() }: { status?: number;
     return new Response('{}', { status });
   });
   const jobs = new MemoryJobQueue(noDeadLetters, pino({ level: 'silent' }), { clock: () => now });
-  const r = new StorefrontRevalidator(
-    { url: 'http://web/api/revalidate', secret: 'x'.repeat(16) },
-    { products, jobs, promotions },
-    logger,
-    http as typeof fetch,
-    () => new Date(now),
-  );
+  const r = storefrontRevalidator({
+    url: 'http://web/api/revalidate',
+    secret: 'x'.repeat(16),
+    jobs,
+    findProduct: products.findById,
+    promotions,
+    http: http as typeof fetch,
+    clock: () => new Date(now),
+  });
   const bus = new EventBus();
   r.register({ bus, jobs });
   const promotionChanged = async () => {
@@ -56,7 +57,7 @@ function harness({ status = 200, promotions = scheduleOf() }: { status?: number;
   return { r, http, jobs, posts, promotionChanged, advanceTo, now: () => now };
 }
 
-describe('StorefrontRevalidator', () => {
+describe('storefront revalidator', () => {
   it('maps product ids to listing, id, slug and offers tags', async () => {
     const { r } = harness();
     expect(await r.tagsFor(['p1', 'gone', 'p1'])).toEqual([
