@@ -20,11 +20,14 @@ import type { Wiring } from '../../core/lifecycle';
 import type { logger as appLogger } from '../../core/logger';
 import { clearanceEligibility, describeTierReward } from '../pricing/domain/actions';
 import { matchesSelector } from '../pricing/domain/selector';
-import type { PricingEngine } from '../pricing/pricing.service';
-import type { CatalogProduct, PieceQuery, PricingCatalog } from '../pricing/pricing.ports';
+import type { CatalogProduct, PieceQuery, PricingCatalog } from '../pricing/pricing-catalog';
+import type * as pricingModule from '../pricing/pricing.service';
 import type { LivePromotion, LivePromotions } from '../pricing/promotion.cache';
 import { bundleCarts, type ExampleCart, inStockPiece, multiUnitCarts, repeatCart, singleCarts, toItems, toPiece } from './offer-examples';
 import { minSpendOf, offerHeadline, offerTerms, paymentMethodOf, percentOffOf, segmentOf } from './offer-words';
+
+// Transitional: this class still receives pricing (now a function module) as a dependency.
+type PricingEngine = typeof pricingModule;
 
 const MAX_PIECES = 48;
 const SLOT_CANDIDATES = 6;

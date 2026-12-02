@@ -18,14 +18,15 @@ import { domainEvent, type DomainEventMap } from '../../core/events/domain-event
 import type { OutboxStore } from '../../core/events/outbox.store';
 import { BadRequestError, ConflictError, NotFoundError } from '../../core/errors';
 import type { Session, TransactionRunner } from '../../core/persistence/transaction';
-import type { PricingEngine } from './pricing.service';
+import type * as pricingModule from './pricing.service';
 import type { PromotionCache } from './promotion.cache';
 import type { PromotionRecord } from './promotion.model';
 import type * as promotionRepository from './promotion.repository';
 import { toDefinition } from './promotion.repository';
 
-// Transitional: this class still receives the promotion repository (now a function module) as a dependency.
+// Transitional: this class still receives the promotion repository and pricing (now function modules) as dependencies.
 type PromotionRepository = typeof promotionRepository;
+type PricingEngine = typeof pricingModule;
 
 function toPromotion(r: PromotionRecord): Promotion {
   const { id, startsAt, endsAt, ...definition } = toDefinition(r);

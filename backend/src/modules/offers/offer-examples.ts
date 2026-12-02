@@ -1,5 +1,5 @@
 import { MAX_LINE_QTY, type OfferProduct, type Paise, type PricingItem, firstSizeInStock } from '@storefront/contracts';
-import type { CatalogProduct } from '../pricing/pricing.ports';
+import type { CatalogProduct } from '../pricing/pricing-catalog';
 
 /**
  * Candidate bags for an offer's worked example. These only choose *which* pieces to show; every

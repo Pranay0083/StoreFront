@@ -2,7 +2,7 @@ import type { UserDirectory } from '../../auth/user.repository';
 import type * as catalogService from '../../catalog/catalog.service';
 import type { OrdersService } from '../../orders/orders.service';
 import type { OffersService } from '../../offers/offers.service';
-import type { PricingService } from '../../pricing/pricing.service';
+import type * as pricingModule from '../../pricing/pricing.service';
 import type * as reviewsModule from '../../reviews/reviews.service';
 import type { PendingActionService } from '../actions/pending-action.service';
 import { AddToCartTool, CancelOrderTool, RequestRefundTool } from './action.tools';
@@ -11,6 +11,9 @@ import { GetMyOrdersTool, GetOrderStatusTool } from './order.tools';
 import { GetBestPriceTool, SuggestBundlesTool } from './pricing.tools';
 import { GetStoreInfoTool } from './store.tools';
 import { ToolRegistry } from './tool-registry';
+
+// Transitional: the assistant's tools are still classes and receive pricing (now a function module).
+type PricingService = typeof pricingModule;
 
 // Transitional: the tools are still classes and receive the catalog and reviews (now function modules) as dependencies.
 type CatalogService = typeof catalogService;

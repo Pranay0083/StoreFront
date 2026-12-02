@@ -313,7 +313,7 @@ The full lifecycle diagram and every consistency guarantee, each with the test t
 | Strategy | `payments/gateways/payment-gateway.ts` (Razorpay, demo), `search/search.provider.ts`, `notifications/providers.ts`, `pricing/domain/actions.ts` | Swappable providers and discount types |
 | Factory | `payments/gateways/payment-gateway.factory.ts`, `agent/llm/llm-provider.factory.ts`, `search/search.engine.ts` | Choose the implementation from config |
 | Adapter | `agent/llm/anthropic.provider.ts`, `agent/llm/groq.provider.ts` | Normalise two vendor tool-calling and streaming APIs |
-| Decorator | `catalog/cached-catalog.ts`, `payments/gateways/resilient.gateway.ts`, `agent/llm/resilient.provider.ts`, `pricing/instrumented-pricing.service.ts` | Caching, retry, circuit breaking and metrics without touching core logic |
+| Decorator | `catalog/cached-catalog.ts`, `payments/gateways/resilient.gateway.ts`, `agent/llm/resilient.provider.ts` | Caching, retry, circuit breaking and metrics without touching core logic |
 | Specification + Composite | `pricing/domain/conditions.ts` (`AllOf`, `AnyOf`, `Not`, `CartContains`, …) | Promotion eligibility rules that nest |
 | Interpreter | `pricing/domain/condition.factory.ts`, `pricing/domain/action.factory.ts` | Turn stored JSON rules into objects |
 | Pipeline | `pricing/domain/stages.ts` (`markdownStage` → `bundleStage` → `cartDiscountStage` → `shippingStage`, run in order by `runStages`) | An ordered pricing pipeline of plain stage functions |
@@ -324,7 +324,7 @@ The full lifecycle diagram and every consistency guarantee, each with the test t
 | Command + registry | `agent/tools/agent-tool.ts`, `agent/tools/tool-registry.ts` | Each AI tool is a validated, permissioned command; MCP is generated from the registry |
 | Circuit breaker + retry | `core/resilience/circuit-breaker.ts`, `core/resilience/retry.ts` | Fail fast when a dependency is down; back off with jitter |
 | Unit of work | `core/persistence/transaction.ts` (`TransactionRunner`) | Transactions with jittered retry on write conflicts |
-| Ports and adapters | `pricing/pricing.ports.ts` | The pricing domain has no Mongo dependency, so it is property-testable |
+| Ports and adapters | `pricing/pricing-catalog.ts` | The pricing domain has no Mongo dependency, so it is property-testable |
 
 Paths are relative to `backend/src/` unless they start with `packages/`.
 

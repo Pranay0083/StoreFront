@@ -76,15 +76,13 @@ import { WebhookEventRepository } from '../modules/payments/webhook-event.reposi
 import { reviewsRoutes } from '../modules/reviews/reviews.routes';
 import * as reviewsService from '../modules/reviews/reviews.service';
 import { PricingController, PromotionsController } from '../modules/pricing/pricing.controller';
-import { CatalogPricingSource } from '../modules/pricing/pricing.ports';
+import * as pricingCatalogModule from '../modules/pricing/pricing-catalog';
 import { registerPricingHandlers } from '../modules/pricing/pricing.handlers';
 import { adminPromotionsRoutes, pricingRoutes } from '../modules/pricing/pricing.routes';
-import * as promotionRedemptionRepository from '../modules/pricing/promotion-redemption.repository';
 import { PromotionCache, setPromotionCache } from '../modules/pricing/promotion.cache';
 import * as promotionRepository from '../modules/pricing/promotion.repository';
-import { PricingService } from '../modules/pricing/pricing.service';
+import * as pricingService from '../modules/pricing/pricing.service';
 import { PromotionsService } from '../modules/pricing/promotions.service';
-import * as quoteRepository from '../modules/pricing/quote.repository';
 import { setCache } from './cache/cache';
 import { setConfig, type Env } from './config/env';
 import { EventBus } from './events/event-bus';
@@ -131,8 +129,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     conversations: new ConversationRepository(),
     auditLogs: new AuditLogRepository(),
     promotions: promotionRepository,
-    quotes: quoteRepository,
-    promotionRedemptions: promotionRedemptionRepository,
   };
 
   const tx = new TransactionRunner();
@@ -146,7 +142,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const delivery = infra.sharedQueue ? new QueuedDelivery(outbox, eventBus, jobs, logger) : new DirectDelivery(outbox, eventBus, logger);
   const relay = new OutboxRelay(outbox, delivery, infra.pubsub, logger, { pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS });
   setupBusinessMetrics(metrics.registry);
-  // Transitional: pricing and the assistant still receive the metrics they report to.
+  // Transitional: the assistant still receives the metrics it reports to.
   const businessMetrics = businessMetricsModule;
 
   // Transitional: catalog and orders still receive inventory as one object.
@@ -163,18 +159,11 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const promotionCache = new PromotionCache(promotionRepository, infra.pubsub);
   // Migrated modules read and invalidate promotions through promotionCache() instead of receiving it.
   setPromotionCache(promotionCache);
-  // Transitional: pricing, notifications and admin still receive order queries.
+  // Transitional: notifications and admin still receive order queries.
   const orderQueries = orderQueriesModule;
-  const pricingCatalog = new CatalogPricingSource(repositories.products);
-  const pricing = new PricingService(
-    pricingCatalog,
-    orderQueries,
-    promotionCache,
-    repositories.promotions,
-    repositories.quotes,
-    repositories.promotionRedemptions,
-    businessMetrics,
-  );
+  // Transitional: offers, orders and the assistant still receive pricing and its catalog view as objects.
+  const pricingCatalog = pricingCatalogModule;
+  const pricing = pricingService;
   const offers = new OffersService(promotionCache, pricingCatalog, pricing, infra.cache, logger, metrics.cacheObserver());
   const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, tx, logger);
   const configuredLlm = overrides.llm === undefined ? createLLMProvider(env) : null;
@@ -239,7 +228,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     offers,
     ({ bus }) => registerBusinessMetricHandlers(bus),
     ({ bus }) => registerInventoryHandlers(bus),
-    ({ bus }) => registerPricingHandlers(bus, { pricing, tx }),
+    ({ bus }) => registerPricingHandlers(bus),
     refunds,
     payments,
     ({ bus }) => registerExperimentHandlers(bus),

@@ -1,9 +1,14 @@
 import type { Paise, ProductSelector } from '@storefront/contracts';
+import { moduleLogger } from '../../core/logger';
 import type { ProductRecord } from '../catalog/product.model';
-import type * as productRepository from '../catalog/product.repository';
+import * as products from '../catalog/product.repository';
 
-// Transitional: this class still receives the product repository (now a function module) as a dependency.
-type ProductRepository = typeof productRepository;
+/*
+ * Pricing's view of the catalog. Prices always come from here, never from the client, and the
+ * pricing domain only ever sees these plain objects, so it has no database dependency.
+ */
+
+const log = moduleLogger('pricing.catalog');
 
 export interface CatalogProduct {
   id: string;
@@ -23,16 +28,11 @@ export interface PieceQuery {
   createdBefore?: Date;
 }
 
-/** What pricing (and the offers read model) needs from the catalog. Prices always come from here, never from the client. */
+/** Transitional: offers is still a class and receives this module as a dependency of this shape. */
 export interface PricingCatalog {
   findByIds(ids: readonly string[]): Promise<CatalogProduct[]>;
   /** Cheapest in-stock products matching any of the selectors; no selectors match every product. */
   findMatching(selectors: readonly ProductSelector[], limit: number, query?: PieceQuery): Promise<CatalogProduct[]>;
-}
-
-/** What pricing needs from orders, for segments such as first-time customers. */
-export interface CustomerHistory {
-  completedOrderCount(userId: string): Promise<number>;
 }
 
 const toCatalogProduct = (p: ProductRecord): CatalogProduct => ({
@@ -46,15 +46,18 @@ const toCatalogProduct = (p: ProductRecord): CatalogProduct => ({
   sizes: p.sizes.map(s => ({ size: s.size, stock: s.stock })),
 });
 
-/** Pricing's view of the catalog. */
-export class CatalogPricingSource implements PricingCatalog {
-  constructor(private readonly products: Pick<ProductRepository, 'findManyByIds' | 'findCheapestInStock'>) {}
+export async function findByIds(ids: readonly string[]): Promise<CatalogProduct[]> {
+  if (!ids.length) return [];
+  log.debug({ products: ids.length }, 'Catalog: loading the cart’s products and their current prices');
+  return (await products.findManyByIds(ids)).map(toCatalogProduct);
+}
 
-  async findByIds(ids: readonly string[]): Promise<CatalogProduct[]> {
-    return ids.length ? (await this.products.findManyByIds(ids)).map(toCatalogProduct) : [];
-  }
-
-  async findMatching(selectors: readonly ProductSelector[], limit: number, query: PieceQuery = {}): Promise<CatalogProduct[]> {
-    return (await this.products.findCheapestInStock(selectors, { limit, ...query })).map(toCatalogProduct);
-  }
+/** Cheapest in-stock products matching any of the selectors; no selectors match every product. */
+export async function findMatching(
+  selectors: readonly ProductSelector[],
+  limit: number,
+  query: PieceQuery = {},
+): Promise<CatalogProduct[]> {
+  log.debug({ selectors: selectors.length, limit, ...query }, 'Catalog: finding the cheapest in-stock pieces these offers can use');
+  return (await products.findCheapestInStock(selectors, { limit, ...query })).map(toCatalogProduct);
 }

@@ -2,7 +2,6 @@ import client, { type Registry } from 'prom-client';
 import type { EventBus } from '../../core/events/event-bus';
 import { moduleLogger } from '../../core/logger';
 import type { AgentMetrics } from '../agent/agent.service';
-import type { PricingMetrics } from '../pricing/pricing.service';
 
 /*
  * Business counters on the process registry, scraped at /metrics. Order and refund counts are fed by
@@ -117,7 +116,7 @@ export const observeLlmCall: AgentMetrics['observeLlmCall'] = call => {
   m.agentLatency.observe({ provider }, call.latencyMs / 1000);
 };
 
-export const observeQuote: PricingMetrics['observeQuote'] = (report, durationMs) => {
+export const observeQuote = (report: { strategy: string; nodesExplored: number }, durationMs: number): void => {
   log.debug({ strategy: report.strategy, nodes: report.nodesExplored, durationMs }, 'Pricing: recording a quote');
   metrics().pricingDuration.observe({ strategy: report.strategy }, durationMs / 1000);
   metrics().pricingNodes.observe(report.nodesExplored);

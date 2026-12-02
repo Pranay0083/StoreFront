@@ -17,10 +17,13 @@ import type { AuthUser } from '../../core/http/types';
 import type { Session, TransactionRunner } from '../../core/persistence/transaction';
 import type * as cartModule from '../cart/cart.service';
 import type * as inventoryModule from '../inventory/inventory.service';
-import type { PricingEngine } from '../pricing/pricing.service';
+import type * as pricingModule from '../pricing/pricing.service';
 import { generateOrderNumber } from './order-number';
 import { Order, type CapturedPayment, type RefundDetails, type RefundSubmission } from './order.aggregate';
 import type { OrderRepository } from './order.repository';
+
+// Transitional: this class still receives pricing (now a function module) as a dependency.
+type PricingEngine = typeof pricingModule;
 
 // Transitional: this class still receives the cart and inventory (now function modules) through its constructor.
 type CartService = typeof cartModule;

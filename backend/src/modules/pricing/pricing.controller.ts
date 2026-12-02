@@ -8,8 +8,11 @@ import type {
 import type { Response } from 'express';
 import { BadRequestError } from '../../core/errors';
 import type { AuthedReq, IdParams, Req } from '../../core/http/types';
-import type { PricingEngine } from './pricing.service';
+import type * as pricingModule from './pricing.service';
 import type { PromotionsService } from './promotions.service';
+
+// Transitional: this class still receives pricing (now a function module) as a dependency.
+type PricingEngine = typeof pricingModule;
 
 export class PricingController {
   constructor(private readonly pricing: Pick<PricingEngine, 'quote'>) {}
