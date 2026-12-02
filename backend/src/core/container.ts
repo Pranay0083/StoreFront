@@ -9,14 +9,14 @@ import { StaffController } from '../modules/admin/staff.controller';
 import { AgentController } from '../modules/agent/agent.controller';
 import { adminAgentRoutes, agentRoutes } from '../modules/agent/agent.routes';
 import { AgentService } from '../modules/agent/agent.service';
-import { PendingActionService } from '../modules/agent/actions/pending-action.service';
+import * as pendingActions from '../modules/agent/actions/pending-action.service';
 import { ContextWindow } from '../modules/agent/context/context-window';
 import { createLLMProvider } from '../modules/agent/llm/llm-provider.factory';
 import type { LLMProvider } from '../modules/agent/llm/llm.types';
 import { ModelPricing } from '../modules/agent/llm/model-pricing';
 import { buildToolRegistry } from '../modules/agent/tools';
-import { AgentUsageService } from '../modules/agent/usage/agent-usage.service';
-import { ConversationRepository } from '../modules/agent/conversation.repository';
+import * as agentUsage from '../modules/agent/usage/agent-usage.service';
+import * as conversationRepository from '../modules/agent/conversation.repository';
 import { authGuards } from '../modules/auth/auth.guards';
 import { authRoutes } from '../modules/auth/auth.routes';
 import * as userRepository from '../modules/auth/user.repository';
@@ -117,7 +117,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     stock: stockRepository,
     products: productRepository,
     carts: cartRepository,
-    conversations: new ConversationRepository(),
+    conversations: conversationRepository,
     auditLogs: new AuditLogRepository(),
   };
 
@@ -161,7 +161,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const llm = configuredLlm ?? overrides.llm ?? null;
   // Transitional: the assistant's tools still receive reviews as one object.
   const reviews = reviewsService;
-  const agentActions = new PendingActionService(cart, orders, env.AGENT_ACTION_TTL_MINUTES * 60_000);
+  // Transitional: the write tools still receive pending actions, and evals confirm through services.agentActions.
+  const agentActions = pendingActions;
   const agentTools = buildToolRegistry({
     catalog,
     reviews,
@@ -240,7 +241,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     reservations: reservationJobs,
     agentTools,
     agentActions,
-    agentUsage: new AgentUsageService(repositories.conversations),
+    agentUsage,
     agent,
     admin: new AdminService(orderQueries, orders, repositories.users, repositories.carts, repositories.stock, repositories.conversations),
     promotionCache,

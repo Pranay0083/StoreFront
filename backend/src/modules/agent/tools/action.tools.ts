@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type * as catalogService from '../../catalog/catalog.service';
 import type * as ordersModule from '../../orders/orders.service';
 import type { ActionPayloads } from '../actions/pending-action.model';
-import type { PendingActionService } from '../actions/pending-action.service';
+import type * as pendingActions from '../actions/pending-action.service';
 import { AgentTool, type AnyObjectSchema, type ToolContext, type ToolResult } from './agent-tool';
 
 // Transitional: the assistant still receives the catalog (now a function module) as a dependency.
@@ -12,6 +12,9 @@ type CatalogService = typeof catalogService;
 // Transitional: the assistant's tools are still classes and receive orders (now a function module).
 type OrdersService = typeof ordersModule;
 type CustomerOrders = Pick<OrdersService, 'findForCustomer'>;
+
+// Transitional: the write tools are still classes and receive pending actions (now a function module).
+type PendingActionService = typeof pendingActions;
 
 const AWAITING = 'Awaiting the customer: a confirmation card is shown in the chat. Do not say it is done; ask them to confirm.';
 

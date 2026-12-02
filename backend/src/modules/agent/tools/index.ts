@@ -4,7 +4,7 @@ import type * as ordersModule from '../../orders/orders.service';
 import type * as offersModule from '../../offers/offers.service';
 import type * as pricingModule from '../../pricing/pricing.service';
 import type * as reviewsModule from '../../reviews/reviews.service';
-import type { PendingActionService } from '../actions/pending-action.service';
+import type * as pendingActions from '../actions/pending-action.service';
 import { AddToCartTool, CancelOrderTool, RequestRefundTool } from './action.tools';
 import { GetProductDetailsTool, ListCategoriesTool, SearchProductsTool } from './catalog.tools';
 import { GetMyOrdersTool, GetOrderStatusTool } from './order.tools';
@@ -22,6 +22,8 @@ type ReviewsService = typeof reviewsModule;
 type OrdersService = typeof ordersModule;
 // Transitional: the assistant's tools are still classes and receive offers (now a function module).
 type OffersService = typeof offersModule;
+// Transitional: the write tools are still classes and receive pending actions (now a function module).
+type PendingActionService = typeof pendingActions;
 
 interface ToolDependencies {
   catalog: CatalogService;

@@ -3,11 +3,15 @@ import type { Response } from 'express';
 import { AppError } from '../../core/errors';
 import type { IdParams, Req } from '../../core/http/types';
 import { logger } from '../../core/logger';
-import type { PendingActionService } from './actions/pending-action.service';
+import type * as pendingActions from './actions/pending-action.service';
 import type { UsageQuery } from './agent.schemas';
 import type { AgentService } from './agent.service';
 import { LLMAbortedError } from './llm/llm.types';
-import type { AgentUsageService } from './usage/agent-usage.service';
+import type * as agentUsage from './usage/agent-usage.service';
+
+// Transitional: this controller is still a class and receives pending actions and usage (now function modules).
+type PendingActionService = typeof pendingActions;
+type AgentUsageService = typeof agentUsage;
 
 export class AgentController {
   constructor(

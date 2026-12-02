@@ -13,7 +13,7 @@ import { logger } from '../../core/logger';
 import type * as cartModule from '../cart/cart.service';
 import { buildSystemPrompt } from './agent.prompt';
 import type { ContextWindow } from './context/context-window';
-import type { ConversationRepository } from './conversation.repository';
+import type * as conversationRepository from './conversation.repository';
 import { LLMAbortedError, type LLMMessage, type LLMProvider, type LLMRequest, type LLMResponse, type LLMUsage } from './llm/llm.types';
 import type { ModelPricing } from './llm/model-pricing';
 import { ToolUsePolicy } from './safety/tool-policy';
@@ -23,6 +23,8 @@ import { addUsage, noUsage } from './usage/usage';
 
 // Transitional: this class still receives the cart (now a function module) through its constructor.
 type CartService = typeof cartModule;
+// Transitional: this class still receives the conversation repository (now a function module).
+type ConversationRepository = typeof conversationRepository;
 
 export interface AgentMetrics {
   observeLlmCall(call: {
