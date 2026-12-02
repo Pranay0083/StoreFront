@@ -28,14 +28,8 @@ import { CatalogController } from '../modules/catalog/catalog.controller';
 import { catalogRoutes } from '../modules/catalog/catalog.routes';
 import { CachingCatalog } from '../modules/catalog/caching-catalog';
 import { CatalogService } from '../modules/catalog/catalog.service';
-import {
-  adminExperimentsRoutes,
-  adminFlagsRoutes,
-  ExperimentsController,
-  experimentsRoutes,
-  registerExperimentHandlers,
-} from '../modules/experiments/experiments.routes';
-import { ExperimentsService } from '../modules/experiments/experiments.service';
+import { registerExperimentHandlers } from '../modules/experiments/experiments.handlers';
+import { adminExperimentsRoutes, adminFlagsRoutes, experimentsRoutes } from '../modules/experiments/experiments.routes';
 import {
   adminRecommendationsRoutes,
   RecommendationsController,
@@ -97,6 +91,7 @@ import { PromotionRepository } from '../modules/pricing/promotion.repository';
 import { PricingService } from '../modules/pricing/pricing.service';
 import { PromotionsService } from '../modules/pricing/promotions.service';
 import { QuoteRepository } from '../modules/pricing/quote.model';
+import { setCache } from './cache/cache';
 import { setConfig, type Env } from './config/env';
 import { EventBus } from './events/event-bus';
 import { OutboxStore, setOutbox } from './events/outbox.store';
@@ -123,6 +118,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   // Migrated (functional) modules read settings through config() instead of receiving env.
   setConfig(env);
   const { metrics, queue: jobs } = infra;
+  // Migrated modules cache through cacheNamespace(), bound to this provider.
+  setCache(infra.cache, metrics.cacheObserver());
 
   // Transitional: migrated repositories (plain function modules) are plugged in here for the
   // modules and tests that still receive or reach for them through this object.
@@ -196,7 +193,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
   const refunds = new RefundSaga(orders, paymentGateway, logger);
   const payments = new PaymentsService(paymentGateway, orders, repositories.webhookEvents, refunds, jobs, logger);
-  const experiments = new ExperimentsService(infra.cache, metrics.cacheObserver());
   const recommendations = new RecommendationsService(
     { products: repositories.products, orders: orderQueries, recommendations: new RecommendationRepository() },
     infra.cache,
@@ -245,7 +241,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     ({ bus }) => registerPricingHandlers(bus, { pricing, tx }),
     refunds,
     payments,
-    ({ bus }) => registerExperimentHandlers(bus, experiments),
+    ({ bus }) => registerExperimentHandlers(bus),
     recommendations,
     ({ bus }) => registerRealtimeHandlers(bus),
     imports,
@@ -303,7 +299,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     smsProvider,
     notifications,
     abandonedCarts,
-    experiments,
     recommendations,
     realtime,
     imports,
@@ -341,7 +336,6 @@ export function buildHttp(container: Container) {
     promotions: new PromotionsController(services.promotions),
     offers: new OffersController(services.offers),
     jobs: new JobsController(services.jobsAdmin),
-    experiments: new ExperimentsController(services.experiments),
     recommendations: new RecommendationsController(services.recommendations),
     imports: new ImportsController(services.imports),
   };
@@ -393,7 +387,7 @@ export function buildHttp(container: Container) {
       rateLimits: { catalogRead: ['GET /'] },
       docs: { 'GET /': { summary: 'Offers live now, with their in-stock pieces and a worked example priced by the pricing engine' } },
     },
-    { path: '/experiments', router: experimentsRoutes(controllers.experiments, guards) },
+    { path: '/experiments', router: experimentsRoutes() },
     {
       path: '/realtime',
       router: realtimeRoutes(),
@@ -418,8 +412,8 @@ export function buildHttp(container: Container) {
       },
     },
     { path: '/admin/recommendations', router: adminRecommendationsRoutes(controllers.recommendations, guards) },
-    { path: '/admin/flags', router: adminFlagsRoutes(controllers.experiments, guards) },
-    { path: '/admin/experiments', router: adminExperimentsRoutes(controllers.experiments, guards) },
+    { path: '/admin/flags', router: adminFlagsRoutes() },
+    { path: '/admin/experiments', router: adminExperimentsRoutes() },
     { path: '/admin', router: adminRoutes(controllers.admin, controllers.staff, guards) },
     { path: '/openapi.json', router: openApiRoutes(() => apiSpec(routes.mounts)), docs: false },
     { path: '/docs', router: docsUiRoutes(`${API_PREFIX}/openapi.json`), docs: false },

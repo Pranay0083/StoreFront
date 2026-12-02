@@ -155,3 +155,25 @@ export class CacheNamespace {
     }
   }
 }
+
+let shared: { provider: CacheProvider; observer?: CacheObserver } | undefined;
+
+/** Stores the process's cache backend (memory or Redis) and its hit/miss observer once at startup, like `config()`. */
+export function setCache(provider: CacheProvider, observer?: CacheObserver): void {
+  shared = { provider, observer };
+}
+
+/**
+ * A cache namespace for a function module. Modules are imported before the container runs, so the
+ * namespace binds to the startup cache on first use, and rebinds if a new one is set (as tests do).
+ */
+export function cacheNamespace(name: string, ttlSeconds: number): () => CacheNamespace {
+  let bound: { to: NonNullable<typeof shared>; namespace: CacheNamespace } | undefined;
+  return () => {
+    if (!shared) throw new Error('Cache not set: call setCache() at startup');
+    if (bound?.to !== shared) {
+      bound = { to: shared, namespace: new CacheNamespace(shared.provider, name, ttlSeconds, shared.observer) };
+    }
+    return bound.namespace;
+  };
+}
