@@ -16,7 +16,7 @@ const quoteSchema = new Schema(
 // TTL clean-up lags by up to a minute, so reads still check expiresAt themselves.
 quoteSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-interface QuoteRecord {
+export interface QuoteRecord {
   _id: string;
   userId: string | null;
   cartHash: string;
@@ -27,13 +27,3 @@ interface QuoteRecord {
 }
 
 export const QuoteModel = mongoose.model('PricingQuote', quoteSchema, 'pricing_quotes');
-
-export class QuoteRepository {
-  async create(quote: Omit<QuoteRecord, 'createdAt'>): Promise<void> {
-    await QuoteModel.create(quote);
-  }
-
-  findById(id: string): Promise<QuoteRecord | null> {
-    return QuoteModel.findById(id).lean<QuoteRecord>();
-  }
-}

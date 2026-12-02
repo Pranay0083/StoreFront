@@ -23,7 +23,7 @@ function fakeSource(records: ReturnType<typeof promo>[]) {
 }
 
 const cacheOver = (source: ReturnType<typeof fakeSource>, pubsub: PubSub = new LocalPubSub(), ttlMs?: number, clock?: () => number) =>
-  new PromotionCache(source, pubsub, silent, ttlMs, clock);
+  new PromotionCache(source, pubsub, ttlMs, clock);
 
 describe('PromotionCache', () => {
   it('indexes promotions by product, slug, category and code, keeping cart-wide ones global', async () => {

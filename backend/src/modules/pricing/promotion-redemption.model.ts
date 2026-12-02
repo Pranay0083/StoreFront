@@ -1,7 +1,6 @@
 import mongoose, { Schema, type Types } from 'mongoose';
-import type { Session } from '../../core/persistence/transaction';
 
-interface RedeemedPromotion {
+export interface RedeemedPromotion {
   promotionId: Types.ObjectId;
   version: number;
   name: string;
@@ -9,7 +8,7 @@ interface RedeemedPromotion {
   amount: number;
 }
 
-interface PromotionRedemptionRecord {
+export interface PromotionRedemptionRecord {
   _id: Types.ObjectId;
   orderId: Types.ObjectId;
   userId: Types.ObjectId;
@@ -49,21 +48,3 @@ export const PromotionRedemptionModel = mongoose.model<PromotionRedemptionRecord
   redemptionSchema,
   'promotion_redemptions',
 );
-
-export class PromotionRedemptionRepository {
-  async record(
-    redemption: { orderId: string; userId: string; promotions: Array<Omit<RedeemedPromotion, 'promotionId'> & { promotionId: string }> },
-    session: Session,
-  ): Promise<void> {
-    await PromotionRedemptionModel.create([redemption], { session });
-  }
-
-  /** Marks the order's redemption released; returns it only if this caller won the release. */
-  release(orderId: string, session: Session): Promise<PromotionRedemptionRecord | null> {
-    return PromotionRedemptionModel.findOneAndUpdate(
-      { orderId, status: 'reserved' },
-      { $set: { status: 'released', releasedAt: new Date() } },
-      { session, new: true },
-    ).lean<PromotionRedemptionRecord>();
-  }
-}

@@ -1,6 +1,5 @@
 import type { PriceBreakdown } from '@storefront/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import pino from 'pino';
 import { MemoryLruCache } from '../../core/cache/cache';
 import { LocalPubSub } from '../../core/pubsub';
 import { PromotionCache } from '../pricing/promotion.cache';
@@ -15,7 +14,7 @@ function service(initial: ReturnType<typeof offer>[]) {
   const clock = { now: T0 };
   const source = { records: initial, findActive: async () => source.records };
   const pricing = { price: vi.fn(async () => ({}) as PriceBreakdown) };
-  const promotions = new PromotionCache(source, new LocalPubSub(), pino({ level: 'silent' }));
+  const promotions = new PromotionCache(source, new LocalPubSub());
   const offers = new OffersService(
     promotions,
     { findByIds: async () => [], findMatching: async () => [] },

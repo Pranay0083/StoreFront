@@ -79,12 +79,12 @@ import { PricingController, PromotionsController } from '../modules/pricing/pric
 import { CatalogPricingSource } from '../modules/pricing/pricing.ports';
 import { registerPricingHandlers } from '../modules/pricing/pricing.handlers';
 import { adminPromotionsRoutes, pricingRoutes } from '../modules/pricing/pricing.routes';
-import { PromotionRedemptionRepository } from '../modules/pricing/promotion-redemption.model';
-import { PromotionCache } from '../modules/pricing/promotion.cache';
-import { PromotionRepository } from '../modules/pricing/promotion.repository';
+import * as promotionRedemptionRepository from '../modules/pricing/promotion-redemption.repository';
+import { PromotionCache, setPromotionCache } from '../modules/pricing/promotion.cache';
+import * as promotionRepository from '../modules/pricing/promotion.repository';
 import { PricingService } from '../modules/pricing/pricing.service';
 import { PromotionsService } from '../modules/pricing/promotions.service';
-import { QuoteRepository } from '../modules/pricing/quote.model';
+import * as quoteRepository from '../modules/pricing/quote.repository';
 import { setCache } from './cache/cache';
 import { setConfig, type Env } from './config/env';
 import { EventBus } from './events/event-bus';
@@ -130,9 +130,9 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     webhookEvents: new WebhookEventRepository(),
     conversations: new ConversationRepository(),
     auditLogs: new AuditLogRepository(),
-    promotions: new PromotionRepository(),
-    quotes: new QuoteRepository(),
-    promotionRedemptions: new PromotionRedemptionRepository(),
+    promotions: promotionRepository,
+    quotes: quoteRepository,
+    promotionRedemptions: promotionRedemptionRepository,
   };
 
   const tx = new TransactionRunner();
@@ -160,7 +160,9 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const cachedCatalog = cachedCatalogModule;
   // Transitional: orders, the assistant and its pending actions still receive the cart as one object.
   const cart = cartService;
-  const promotionCache = new PromotionCache(repositories.promotions, infra.pubsub, logger);
+  const promotionCache = new PromotionCache(promotionRepository, infra.pubsub);
+  // Migrated modules read and invalidate promotions through promotionCache() instead of receiving it.
+  setPromotionCache(promotionCache);
   // Transitional: pricing, notifications and admin still receive order queries.
   const orderQueries = orderQueriesModule;
   const pricingCatalog = new CatalogPricingSource(repositories.products);

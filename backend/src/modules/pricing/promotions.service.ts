@@ -21,7 +21,11 @@ import type { Session, TransactionRunner } from '../../core/persistence/transact
 import type { PricingEngine } from './pricing.service';
 import type { PromotionCache } from './promotion.cache';
 import type { PromotionRecord } from './promotion.model';
-import { type PromotionRepository, toDefinition } from './promotion.repository';
+import type * as promotionRepository from './promotion.repository';
+import { toDefinition } from './promotion.repository';
+
+// Transitional: this class still receives the promotion repository (now a function module) as a dependency.
+type PromotionRepository = typeof promotionRepository;
 
 function toPromotion(r: PromotionRecord): Promotion {
   const { id, startsAt, endsAt, ...definition } = toDefinition(r);

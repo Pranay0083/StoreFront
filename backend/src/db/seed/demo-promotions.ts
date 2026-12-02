@@ -1,7 +1,7 @@
 import { PromotionInputSchema, rupeesToPaise as inr, type PromotionInput } from '@storefront/contracts';
 import { TransactionRunner } from '../../core/persistence/transaction';
 import { PromotionModel } from '../../modules/pricing/promotion.model';
-import { PromotionRepository } from '../../modules/pricing/promotion.repository';
+import * as promotions from '../../modules/pricing/promotion.repository';
 
 const SHIRTS_AND_TOPS = ['oxford-cotton-shirt', 'breton-linen-shirt', 'twill-overshirt', 'ribbed-knit-top'];
 const SMALL_ACCESSORIES = [
@@ -160,7 +160,6 @@ export const DEMO_PROMOTIONS: Array<Partial<PromotionInput> & Pick<PromotionInpu
 
 /** Creates each demo promotion that is missing (by name or code), versioned like an admin-created one. */
 export async function seedDemoPromotions(): Promise<void> {
-  const promotions = new PromotionRepository();
   const tx = new TransactionRunner();
   for (const raw of DEMO_PROMOTIONS) {
     const input = PromotionInputSchema.parse({ status: 'active', ...raw });

@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { PromotionInput } from '@storefront/contracts';
-import { PromotionRepository } from '../src/modules/pricing/promotion.repository';
+import * as repo from '../src/modules/pricing/promotion.repository';
 import { useTestApp } from './helpers/app';
 
 const t = useTestApp();
-const repo = new PromotionRepository();
 const create = (body: PromotionInput) => t.container.tx.run(s => repo.create(body, 'user:admin', s));
 const update = (id: string, patch: Record<string, unknown>, by: string, expectedVersion?: number) =>
   t.container.tx.run(s => repo.update(id, patch, by, s, { expectedVersion }));
@@ -19,7 +18,7 @@ const input = {
   action: { type: 'mixAndMatch' as const, selector: { categories: ['Men'] }, quantity: 3, price: 499_900 },
 };
 
-describe('PromotionRepository', () => {
+describe('promotion repository', () => {
   it('stores an immutable snapshot for every version', async () => {
     const created = await create(input);
     expect(created.version).toBe(1);

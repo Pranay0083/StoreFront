@@ -19,9 +19,15 @@ import { CompiledPromotion } from './domain/promotion';
 import { priceCart } from './domain/promotion-engine';
 import type { CatalogProduct, CustomerHistory, PricingCatalog } from './pricing.ports';
 import type { PromotionCache } from './promotion.cache';
-import type { PromotionRedemptionRepository } from './promotion-redemption.model';
-import { type PromotionRepository, toDefinition } from './promotion.repository';
-import type { QuoteRepository } from './quote.model';
+import type * as promotionRedemptionRepository from './promotion-redemption.repository';
+import type * as promotionRepository from './promotion.repository';
+import { toDefinition } from './promotion.repository';
+import type * as quoteRepository from './quote.repository';
+
+// Transitional: this class still receives its repositories (now function modules) as dependencies.
+type PromotionRepository = typeof promotionRepository;
+type QuoteRepository = typeof quoteRepository;
+type PromotionRedemptionRepository = typeof promotionRedemptionRepository;
 
 export interface PricingMetrics {
   observeQuote(report: { strategy: string; nodesExplored: number }, durationMs: number): void;
