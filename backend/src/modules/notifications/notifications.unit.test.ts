@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { UnrecoverableJobError } from '../../core/queue/job-queue';
-import { ResendEmailProvider, SmtpEmailProvider } from './providers';
+import { resendEmailProvider, smtpEmailProvider } from './providers';
 import { escapeHtml, render } from './templates';
 
 const message = {
@@ -41,7 +41,7 @@ describe('notification templates', () => {
   });
 });
 
-describe('ResendEmailProvider', () => {
+describe('resendEmailProvider', () => {
   const response = (status: number, body: unknown) => ({
     ok: status < 300,
     status,
@@ -51,7 +51,7 @@ describe('ResendEmailProvider', () => {
 
   it('sends with an idempotency key and returns the provider id', async () => {
     const fetchFn = vi.fn().mockResolvedValue(response(200, { id: 'em_123' }));
-    const receipt = await new ResendEmailProvider('re_key', fetchFn).send(message);
+    const receipt = await resendEmailProvider('re_key', fetchFn).send(message);
     expect(receipt).toEqual({ provider: 'resend', providerMessageId: 'em_123' });
     const [, init] = fetchFn.mock.calls[0];
     expect(init.headers).toMatchObject({ Authorization: 'Bearer re_key', 'Idempotency-Key': message.idempotencyKey });
@@ -60,27 +60,27 @@ describe('ResendEmailProvider', () => {
 
   it('treats validation errors as permanent and outages as retryable', async () => {
     await expect(
-      new ResendEmailProvider('k', vi.fn().mockResolvedValue(response(422, { message: 'bad to' }))).send(message),
+      resendEmailProvider('k', vi.fn().mockResolvedValue(response(422, { message: 'bad to' }))).send(message),
     ).rejects.toBeInstanceOf(UnrecoverableJobError);
-    const outage = new ResendEmailProvider('k', vi.fn().mockResolvedValue(response(503, {}))).send(message);
+    const outage = resendEmailProvider('k', vi.fn().mockResolvedValue(response(503, {}))).send(message);
     await expect(outage).rejects.toThrow('Resend request failed (503)');
-    await expect(new ResendEmailProvider('k', vi.fn().mockResolvedValue(response(429, {}))).send(message)).rejects.not.toBeInstanceOf(
+    await expect(resendEmailProvider('k', vi.fn().mockResolvedValue(response(429, {}))).send(message)).rejects.not.toBeInstanceOf(
       UnrecoverableJobError,
     );
   });
 });
 
-describe('SmtpEmailProvider', () => {
+describe('smtpEmailProvider', () => {
   it('maps permanent SMTP rejections to unrecoverable errors', async () => {
     const transport = { sendMail: vi.fn().mockRejectedValue(Object.assign(new Error('mailbox unavailable'), { responseCode: 550 })) };
-    await expect(new SmtpEmailProvider(transport as never).send(message)).rejects.toBeInstanceOf(UnrecoverableJobError);
+    await expect(smtpEmailProvider(transport as never).send(message)).rejects.toBeInstanceOf(UnrecoverableJobError);
     const transient = { sendMail: vi.fn().mockRejectedValue(Object.assign(new Error('try later'), { responseCode: 421 })) };
-    await expect(new SmtpEmailProvider(transient as never).send(message)).rejects.toThrow('try later');
+    await expect(smtpEmailProvider(transient as never).send(message)).rejects.toThrow('try later');
   });
 
   it('returns the message id on success', async () => {
     const transport = { sendMail: vi.fn().mockResolvedValue({ messageId: '<abc@mx>' }) };
-    expect(await new SmtpEmailProvider(transport as never).send(message)).toEqual({ provider: 'smtp', providerMessageId: '<abc@mx>' });
+    expect(await smtpEmailProvider(transport as never).send(message)).toEqual({ provider: 'smtp', providerMessageId: '<abc@mx>' });
     expect(transport.sendMail.mock.calls[0][0]).toMatchObject({ to: 'buyer@test.dev', html: '<p>h</p>' });
   });
 });

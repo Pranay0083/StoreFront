@@ -50,8 +50,8 @@ import { createSearch } from '../modules/search/search.factory';
 import { ProductRepository } from '../modules/catalog/product.repository';
 import { McpController } from '../modules/mcp/mcp.controller';
 import { AbandonedCartReminder } from '../modules/notifications/abandoned-cart';
-import { ConsoleProvider, type ShortMessage } from '../modules/notifications/channels';
-import { NotificationLogRepository } from '../modules/notifications/notification-log';
+import { consoleProvider, type ShortMessage } from '../modules/notifications/channels';
+import * as notificationLog from '../modules/notifications/notification-log';
 import { registerNotificationHandlers } from '../modules/notifications/notification.handlers';
 import { NotificationDispatcher, NotificationService } from '../modules/notifications/notification.service';
 import { createEmailProvider } from '../modules/notifications/providers';
@@ -217,9 +217,10 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     : undefined;
   const reservations = new ReservationExpiry(orders, jobs, logger, { sweepIntervalMs: env.RESERVATION_SWEEP_INTERVAL_MS });
 
-  const emailProvider = createEmailProvider(env, logger);
-  const smsProvider = new ConsoleProvider<ShortMessage>('sms', logger);
-  const notifications = new NotificationService(emailProvider, smsProvider, new NotificationLogRepository(), env.EMAIL_FROM, logger);
+  const emailProvider = createEmailProvider(env);
+  const smsProvider = consoleProvider<ShortMessage>('sms');
+  // Transitional: the notification service is still a class and receives the log module.
+  const notifications = new NotificationService(emailProvider, smsProvider, notificationLog, env.EMAIL_FROM, logger);
   const notificationDispatcher = new NotificationDispatcher(jobs, notifications);
   const abandonedCarts = new AbandonedCartReminder(
     repositories.carts,

@@ -1,4 +1,5 @@
 import mongoose, { Schema } from 'mongoose';
+import { moduleLogger } from '../../core/logger';
 import { isDuplicateKeyError } from '../../core/persistence/mongo-errors';
 import type { Channel } from './channels';
 
@@ -49,34 +50,46 @@ export const NotificationLogModel = mongoose.model<NotificationLogRecord>('Notif
 /** A claim older than this belongs to a worker that died mid-send. */
 const STALE_LOCK_MS = 2 * 60_000;
 
-/** Idempotency ledger: one row per (key, channel). A row that reached `sent` is never sent again. */
-export class NotificationLogRepository {
-  /** Claims the right to send; false when it was already sent or another worker is sending it right now. */
-  async claim(entry: Pick<NotificationLogRecord, '_id' | 'key' | 'template' | 'channel' | 'to'>, now = new Date()): Promise<boolean> {
-    try {
-      await NotificationLogModel.create({ ...entry, status: 'sending', attempts: 1, lockedAt: now, createdAt: now });
-      return true;
-    } catch (e) {
-      if (!isDuplicateKeyError(e)) throw e;
-    }
-    const taken = await NotificationLogModel.findOneAndUpdate(
-      {
-        _id: entry._id,
-        $or: [{ status: 'failed' }, { status: 'sending', lockedAt: { $lt: new Date(now.getTime() - STALE_LOCK_MS) } }],
-      },
-      { $set: { status: 'sending', lockedAt: now }, $inc: { attempts: 1 } },
-    ).lean();
-    return taken !== null;
-  }
+const log = moduleLogger('notifications.log');
 
-  async markSent(id: string, provider: string, providerMessageId?: string): Promise<void> {
-    await NotificationLogModel.updateOne(
-      { _id: id },
-      { $set: { status: 'sent', sentAt: new Date(), provider, ...(providerMessageId && { providerMessageId }) }, $unset: { lastError: 1 } },
-    );
-  }
+/*
+ * Idempotency ledger: one row per (key, channel). A row that reached `sent` is never sent again.
+ */
 
-  async markFailed(id: string, error: string): Promise<void> {
-    await NotificationLogModel.updateOne({ _id: id }, { $set: { status: 'failed', lastError: error.slice(0, 500) } });
+/** Claims the right to send; false when it was already sent or another worker is sending it right now. */
+export async function claim(
+  entry: Pick<NotificationLogRecord, '_id' | 'key' | 'template' | 'channel' | 'to'>,
+  now = new Date(),
+): Promise<boolean> {
+  log.debug({ id: entry._id, template: entry.template }, 'DB notification_log.create: claiming the first send');
+  try {
+    await NotificationLogModel.create({ ...entry, status: 'sending', attempts: 1, lockedAt: now, createdAt: now });
+    log.debug({ id: entry._id }, 'DB notification_log.create: claimed');
+    return true;
+  } catch (e) {
+    if (!isDuplicateKeyError(e)) throw e;
   }
+  log.debug({ id: entry._id }, 'DB notification_log.findOneAndUpdate: already logged, reclaiming only if it failed or its sender died');
+  const taken = await NotificationLogModel.findOneAndUpdate(
+    {
+      _id: entry._id,
+      $or: [{ status: 'failed' }, { status: 'sending', lockedAt: { $lt: new Date(now.getTime() - STALE_LOCK_MS) } }],
+    },
+    { $set: { status: 'sending', lockedAt: now }, $inc: { attempts: 1 } },
+  ).lean();
+  log.debug({ id: entry._id, claimed: taken !== null }, 'DB notification_log.findOneAndUpdate: done');
+  return taken !== null;
+}
+
+export async function markSent(id: string, provider: string, providerMessageId?: string): Promise<void> {
+  log.debug({ id, provider }, 'DB notification_log.updateOne: marking it sent');
+  await NotificationLogModel.updateOne(
+    { _id: id },
+    { $set: { status: 'sent', sentAt: new Date(), provider, ...(providerMessageId && { providerMessageId }) }, $unset: { lastError: 1 } },
+  );
+}
+
+export async function markFailed(id: string, error: string): Promise<void> {
+  log.debug({ id }, 'DB notification_log.updateOne: marking it failed');
+  await NotificationLogModel.updateOne({ _id: id }, { $set: { status: 'failed', lastError: error.slice(0, 500) } });
 }

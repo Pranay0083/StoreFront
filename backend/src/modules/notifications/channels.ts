@@ -1,4 +1,5 @@
-import type { Logger } from 'pino';
+import { moduleLogger } from '../../core/logger';
+import { maskRecipient } from '../../core/text';
 
 export type Channel = 'email' | 'sms';
 
@@ -33,23 +34,29 @@ export type SmsProvider = Provider<ShortMessage>;
 
 const KEEP_SENT = 50;
 
+/** A provider that logs instead of sending and keeps the last messages, for inspection and tests. */
+export interface ConsoleProvider<M> extends Provider<M> {
+  readonly sent: M[];
+}
+
 /**
  * Logs instead of sending and keeps the last messages for inspection. The default e-mail provider
  * in development, and the only SMS provider: no SMS gateway is integrated yet, so SMS are logged.
  */
-export class ConsoleProvider<M extends { to: string }> implements Provider<M> {
-  readonly name = 'console';
-  readonly sent: M[] = [];
-
-  constructor(
-    private readonly channel: Channel,
-    private readonly logger: Logger,
-  ) {}
-
-  async send(message: M): Promise<DeliveryReceipt> {
-    this.sent.push(message);
-    if (this.sent.length > KEEP_SENT) this.sent.shift();
-    this.logger.info({ to: message.to, channel: this.channel }, 'Notification (console provider)');
-    return { provider: this.name };
-  }
+export function consoleProvider<M extends { to: string; subject?: string }>(channel: Channel): ConsoleProvider<M> {
+  const log = moduleLogger(`notifications.console.${channel}`);
+  const sent: M[] = [];
+  return {
+    name: 'console',
+    sent,
+    async send(message) {
+      sent.push(message);
+      if (sent.length > KEEP_SENT) sent.shift();
+      log.info(
+        { to: maskRecipient(message.to), channel, ...(message.subject && { subject: message.subject }) },
+        'Notification (console provider)',
+      );
+      return { provider: 'console' };
+    },
+  };
 }

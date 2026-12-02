@@ -2,8 +2,11 @@ import type { Logger } from 'pino';
 import type { Wiring } from '../../core/lifecycle';
 import { UnrecoverableJobError, type JobQueue } from '../../core/queue/job-queue';
 import type { Channel, DeliveryReceipt, EmailProvider, SmsProvider } from './channels';
-import type { NotificationLogRepository } from './notification-log';
+import type * as notificationLog from './notification-log';
 import { render, type RenderedMessage, type TemplateData, type TemplateName } from './templates';
+
+// Transitional: this class still receives the notification log (now a function module) through its constructor.
+type NotificationLogRepository = typeof notificationLog;
 
 const SEND_NOTIFICATION_JOB = 'notifications.send';
 
