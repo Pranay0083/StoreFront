@@ -3,10 +3,13 @@ import { ForbiddenError, NotFoundError } from '../../core/errors';
 import type { AuthUser } from '../../core/http/types';
 import { logger } from '../../core/logger';
 import type { TransactionRunner } from '../../core/persistence/transaction';
-import type { CatalogService } from '../catalog/catalog.service';
+import type * as catalogService from '../catalog/catalog.service';
 import type { PurchaseVerifier } from './purchase-verifier';
 import type { ReviewRecord } from './review.model';
 import type { ReviewRepository } from './review.repository';
+
+// Transitional: this class still receives the catalog (now a function module) as a dependency.
+type CatalogService = typeof catalogService;
 
 interface ReviewResult {
   rating: number;

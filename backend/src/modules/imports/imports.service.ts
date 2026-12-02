@@ -17,8 +17,11 @@ import { isDuplicateKeyError } from '../../core/persistence/mongo-errors';
 import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
 import { slugify } from '../../core/text';
-import type { CatalogService } from '../catalog/catalog.service';
+import type * as catalogService from '../catalog/catalog.service';
 import { parseRow, REQUIRED_COLUMNS } from './import-row';
+
+// Transitional: this class still receives the catalog (now a function module) as a dependency.
+type CatalogService = typeof catalogService;
 
 const PROCESS_IMPORT_JOB = 'catalog.import';
 const BUCKET = 'imports';

@@ -47,7 +47,7 @@ in-memory otherwise**, so tests and a Redis-less demo run the same application c
   or discarded at `/api/v1/admin/jobs` (`jobs:manage`).
 - **Resilience**: `withRetry` (exponential backoff, full jitter) and `CircuitBreaker`
   (closed / open / half-open) wrap payment-gateway calls; refunds retry only on connection errors.
-- **Catalog**: `CachingCatalog` decorates reads; admin writes and stock-moving events invalidate.
+- **Catalog**: `catalog/cached-catalog.ts` serves reads cache-aside; admin writes and stock-moving events invalidate.
   Listings support keyset cursors (`nextCursor`) alongside page numbers; `/products/suggest`
   serves autocomplete and text queries return facet counts.
 - **Observability**: request ids (`X-Request-Id`) in every log line and job; `/metrics`

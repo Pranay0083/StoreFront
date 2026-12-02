@@ -1,10 +1,13 @@
 import { AGENT_ACTION_LABELS, REFUND_WINDOW_DAYS, formatINR, type AgentActionType } from '@storefront/contracts';
 import { z } from 'zod';
-import type { CatalogService } from '../../catalog/catalog.service';
+import type * as catalogService from '../../catalog/catalog.service';
 import type { OrdersService } from '../../orders/orders.service';
 import type { ActionPayloads } from '../actions/pending-action.model';
 import type { PendingActionService } from '../actions/pending-action.service';
 import { AgentTool, type AnyObjectSchema, type ToolContext, type ToolResult } from './agent-tool';
+
+// Transitional: the assistant still receives the catalog (now a function module) as a dependency.
+type CatalogService = typeof catalogService;
 
 type CustomerOrders = Pick<OrdersService, 'findForCustomer'>;
 

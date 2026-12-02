@@ -167,12 +167,14 @@ export function setCache(provider: CacheProvider, observer?: CacheObserver): voi
  * A cache namespace for a function module. Modules are imported before the container runs, so the
  * namespace binds to the startup cache on first use, and rebinds if a new one is set (as tests do).
  */
-export function cacheNamespace(name: string, ttlSeconds: number): () => CacheNamespace {
+export function cacheNamespace(name: string, ttlSeconds: number | (() => number)): () => CacheNamespace {
   let bound: { to: NonNullable<typeof shared>; namespace: CacheNamespace } | undefined;
   return () => {
     if (!shared) throw new Error('Cache not set: call setCache() at startup');
     if (bound?.to !== shared) {
-      bound = { to: shared, namespace: new CacheNamespace(shared.provider, name, ttlSeconds, shared.observer) };
+      // A function TTL is read on binding, so it can come from config(), which loads after module import.
+      const ttl = typeof ttlSeconds === 'function' ? ttlSeconds() : ttlSeconds;
+      bound = { to: shared, namespace: new CacheNamespace(shared.provider, name, ttl, shared.observer) };
     }
     return bound.namespace;
   };

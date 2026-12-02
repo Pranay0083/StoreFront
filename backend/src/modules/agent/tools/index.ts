@@ -1,5 +1,5 @@
 import type { UserDirectory } from '../../auth/user.repository';
-import type { CatalogService } from '../../catalog/catalog.service';
+import type * as catalogService from '../../catalog/catalog.service';
 import type { OrdersService } from '../../orders/orders.service';
 import type { OffersService } from '../../offers/offers.service';
 import type { PricingService } from '../../pricing/pricing.service';
@@ -11,6 +11,9 @@ import { GetMyOrdersTool, GetOrderStatusTool } from './order.tools';
 import { GetBestPriceTool, SuggestBundlesTool } from './pricing.tools';
 import { GetStoreInfoTool } from './store.tools';
 import { ToolRegistry } from './tool-registry';
+
+// Transitional: the assistant still receives the catalog (now a function module) as a dependency.
+type CatalogService = typeof catalogService;
 
 interface ToolDependencies {
   catalog: CatalogService;

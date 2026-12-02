@@ -313,7 +313,7 @@ The full lifecycle diagram and every consistency guarantee, each with the test t
 | Strategy | `payments/gateways/payment-gateway.ts` (Razorpay, demo), `search/search.provider.ts`, `notifications/providers.ts`, `pricing/domain/actions.ts` | Swappable providers and discount types |
 | Factory | `payments/gateways/payment-gateway.factory.ts`, `agent/llm/llm-provider.factory.ts`, `search/search.engine.ts` | Choose the implementation from config |
 | Adapter | `agent/llm/anthropic.provider.ts`, `agent/llm/groq.provider.ts` | Normalise two vendor tool-calling and streaming APIs |
-| Decorator | `catalog/caching-catalog.ts`, `payments/gateways/resilient.gateway.ts`, `agent/llm/resilient.provider.ts`, `pricing/instrumented-pricing.service.ts` | Caching, retry, circuit breaking and metrics without touching core logic |
+| Decorator | `catalog/cached-catalog.ts`, `payments/gateways/resilient.gateway.ts`, `agent/llm/resilient.provider.ts`, `pricing/instrumented-pricing.service.ts` | Caching, retry, circuit breaking and metrics without touching core logic |
 | Specification + Composite | `pricing/domain/conditions.ts` (`AllOf`, `AnyOf`, `Not`, `CartContains`, …) | Promotion eligibility rules that nest |
 | Interpreter | `pricing/domain/condition.factory.ts`, `pricing/domain/action.factory.ts` | Turn stored JSON rules into objects |
 | Chain of Responsibility | `pricing/domain/stages.ts` (`MarkdownStage` → `BundleStage` → `CartDiscountStage` → `ShippingStage`) | An ordered pricing pipeline |

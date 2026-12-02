@@ -80,3 +80,16 @@ export class TransactionRunner {
     }
   }
 }
+
+let shared: TransactionRunner | undefined;
+
+/** Stores the process's transaction runner once at startup, like `config()` and `outbox()`. */
+export function setTransactionRunner(runner: TransactionRunner): void {
+  shared = runner;
+}
+
+/** Runs `work` in a MongoDB transaction with the startup runner (see `TransactionRunner.run`). */
+export function inTransaction<T>(work: (session: Session) => Promise<T>): Promise<T> {
+  if (!shared) throw new Error('Transaction runner not set: call setTransactionRunner() at startup');
+  return shared.run(work);
+}

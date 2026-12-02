@@ -1,9 +1,12 @@
 import { formatINR, MAX_CART_LINES, MAX_LINE_QTY, MAX_PROMO_CODES, shippingCharged, type PriceBreakdown } from '@storefront/contracts';
 import { z } from 'zod';
-import type { CatalogService } from '../../catalog/catalog.service';
+import type * as catalogService from '../../catalog/catalog.service';
 import type { OffersService } from '../../offers/offers.service';
 import type { PricingService } from '../../pricing/pricing.service';
 import { AgentTool, type ToolContext, type ToolResult } from './agent-tool';
+
+// Transitional: the assistant still receives the catalog (now a function module) as a dependency.
+type CatalogService = typeof catalogService;
 
 function breakdownSummary(b: PriceBreakdown) {
   return {

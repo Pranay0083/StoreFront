@@ -24,10 +24,10 @@ import { CartController } from '../modules/cart/cart.controller';
 import { CartRepository } from '../modules/cart/cart.repository';
 import { cartRoutes } from '../modules/cart/cart.routes';
 import { CartService } from '../modules/cart/cart.service';
-import { CatalogController } from '../modules/catalog/catalog.controller';
 import { catalogRoutes } from '../modules/catalog/catalog.routes';
-import { CachingCatalog } from '../modules/catalog/caching-catalog';
-import { CatalogService } from '../modules/catalog/catalog.service';
+import * as cachedCatalogModule from '../modules/catalog/cached-catalog';
+import { registerCatalogCacheHandlers } from '../modules/catalog/cached-catalog';
+import * as catalogService from '../modules/catalog/catalog.service';
 import { registerExperimentHandlers } from '../modules/experiments/experiments.handlers';
 import { adminExperimentsRoutes, adminFlagsRoutes, experimentsRoutes } from '../modules/experiments/experiments.routes';
 import {
@@ -108,7 +108,7 @@ import { memoryInfrastructure, type Infrastructure } from './infrastructure';
 import { Background } from './lifecycle';
 import { logger } from './logger';
 import { HealthMonitor, mongoCheck } from './observability/health';
-import { TransactionRunner } from './persistence/transaction';
+import { setTransactionRunner, TransactionRunner } from './persistence/transaction';
 
 export interface ContainerOverrides {
   /** The agent's model; defaults to the one configured in env. Tests pass a scripted one. */
@@ -142,6 +142,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   };
 
   const tx = new TransactionRunner();
+  // Migrated modules open transactions through inTransaction() instead of receiving the runner.
+  setTransactionRunner(tx);
   const outbox = new OutboxStore();
   // Migrated modules append events through outbox() instead of receiving it.
   setOutbox(outbox);
@@ -158,8 +160,10 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const search = createSearchEngine(env);
   // Migrated modules search through searchEngine() instead of receiving it.
   setSearchEngine(search);
-  const catalog = new CatalogService(repositories.products, inventory, tx, outbox, search);
-  const cachedCatalog = new CachingCatalog(catalog, infra.cache, env.CATALOG_CACHE_TTL_SECONDS, metrics.cacheObserver());
+  // Transitional: reviews, imports and the assistant still receive the catalog as one object, and
+  // tests reach the cached reads through services.cachedCatalog.
+  const catalog = catalogService;
+  const cachedCatalog = cachedCatalogModule;
   const cart = new CartService(repositories.carts, repositories.products);
   const promotionCache = new PromotionCache(repositories.promotions, infra.pubsub, logger);
   // Transitional: pricing, reviews, recommendations, notifications and admin still receive order queries.
@@ -242,7 +246,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const background = new Background({ bus: eventBus, jobs }, [
     relay,
     wiring => registerSearchIndexer(wiring),
-    cachedCatalog,
+    ({ bus }) => registerCatalogCacheHandlers(bus),
     offers,
     ({ bus }) => registerBusinessMetricHandlers(bus),
     ({ bus }) => registerInventoryHandlers(bus),
@@ -284,7 +288,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     adminUsers: new AdminUsersService(repositories.users),
     catalog,
     cachedCatalog,
-    search,
     inventory,
     reviews,
     cart,
@@ -331,7 +334,6 @@ export function buildHttp(container: Container) {
   const idempotency = idempotent(infra.idempotency);
 
   const controllers = {
-    catalog: new CatalogController(services.cachedCatalog, services.search),
     reviews: new ReviewsController(services.reviews),
     cart: new CartController(services.cart),
     orders: new OrdersController(services.orders),
@@ -358,7 +360,7 @@ export function buildHttp(container: Container) {
       },
     },
     { path: '/products', router: recommendationsRoutes(controllers.recommendations), rateLimits: { catalogRead: ['GET /**'] } },
-    { path: '/products', router: catalogRoutes(controllers.catalog, guards), rateLimits: { catalogRead: ['GET /**'] } },
+    { path: '/products', router: catalogRoutes(), rateLimits: { catalogRead: ['GET /**'] } },
     { path: '/reviews', router: reviewsRoutes(controllers.reviews, guards), rateLimits: { catalogRead: ['GET /product/**'] } },
     { path: '/cart', router: cartRoutes(controllers.cart, guards) },
     {
