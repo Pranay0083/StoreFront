@@ -3,8 +3,11 @@ import { AppError, ForbiddenError, NotFoundError } from '../../../core/errors';
 import type { AuthUser } from '../../../core/http/types';
 import { logger } from '../../../core/logger';
 import type * as cartModule from '../../cart/cart.service';
-import type { OrdersService } from '../../orders/orders.service';
+import type * as ordersModule from '../../orders/orders.service';
 import { PendingActionModel, toView, type ActionPayloads, type PendingActionRecord } from './pending-action.model';
+
+// Transitional: this class still receives orders (now a function module) through its constructor.
+type OrdersService = typeof ordersModule;
 
 // Transitional: this class still receives the cart (now a function module) through its constructor.
 type CartService = typeof cartModule;

@@ -5,10 +5,13 @@ import type { Wiring } from '../../core/lifecycle';
 import { BadRequestError, NotFoundError } from '../../core/errors';
 import type { AuthUser } from '../../core/http/types';
 import type { JobQueue } from '../../core/queue/job-queue';
-import type { OrdersService } from '../orders/orders.service';
+import type * as ordersModule from '../orders/orders.service';
 import type { PaymentGateway } from './gateways/payment-gateway';
 import type { RefundSaga } from './refund.saga';
 import type { WebhookEventRepository } from './webhook-event.repository';
+
+// Transitional: this class still receives orders (now a function module) through its constructor.
+type OrdersService = typeof ordersModule;
 
 const WEBHOOK = paymentActor('webhook');
 

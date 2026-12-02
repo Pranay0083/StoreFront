@@ -2,8 +2,12 @@ import { systemActor } from '@storefront/contracts';
 import type { Logger } from 'pino';
 import type { HandlerContext } from '../../core/events/event-bus';
 import type { Wiring } from '../../core/lifecycle';
-import type { OrderLocator, OrdersService } from '../orders/orders.service';
+import type * as ordersModule from '../orders/orders.service';
+import type { OrderLocator } from '../orders/orders.service';
 import { PermanentGatewayError, type PaymentGateway, type RefundResult } from './gateways/payment-gateway';
+
+// Transitional: this class still receives orders (now a function module) through its constructor.
+type OrdersService = typeof ordersModule;
 
 const ACTOR = systemActor('refund-saga');
 

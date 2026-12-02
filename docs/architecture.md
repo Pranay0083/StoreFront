@@ -94,7 +94,7 @@ movements ([ADR 0004](adr/0004-stock-reservation-at-checkout.md)).
 
 `Order` (`modules/orders/order.aggregate.ts`) records events and history in memory. The repository saves
 it with `version` as a condition and increments it. The client's payment verify and the provider's
-webhook both call `OrdersService.confirmPayment`. Both transactions move the same reservation and save
+webhook both call `confirmPayment` in `orders.service.ts`. Both transactions move the same reservation and save
 the same version, so one conflicts. On retry it sees `paid` and returns `alreadyProcessed`, which means
 exactly one `SALE` and one `OrderPaid` per order, under any interleaving.
 

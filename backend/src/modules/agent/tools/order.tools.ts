@@ -2,9 +2,11 @@ import { formatINR } from '@storefront/contracts';
 import { z } from 'zod';
 import type { UserDirectory } from '../../auth/user.repository';
 import type { Order } from '../../orders/order.aggregate';
-import type { OrdersService } from '../../orders/orders.service';
+import type * as ordersModule from '../../orders/orders.service';
 import { AgentTool, type ToolContext, type ToolResult } from './agent-tool';
 
+// Transitional: the assistant's tools are still classes and receive orders (now a function module).
+type OrdersService = typeof ordersModule;
 type CustomerOrders = Pick<OrdersService, 'findForCustomer' | 'listForUser'>;
 
 const orderSummary = (order: Order) => {

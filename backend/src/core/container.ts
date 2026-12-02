@@ -55,12 +55,10 @@ import * as businessMetricsModule from '../modules/operations/business-metrics';
 import { registerBusinessMetricHandlers, setupBusinessMetrics } from '../modules/operations/business-metrics';
 import { JobsAdminService } from '../modules/operations/jobs.service';
 import { mcpRoutes } from '../modules/mcp/mcp.routes';
-import { OrderRepository } from '../modules/orders/order.repository';
-import { OrdersController } from '../modules/orders/orders.controller';
 import { ordersRoutes } from '../modules/orders/orders.routes';
-import { OrdersService } from '../modules/orders/orders.service';
+import * as ordersService from '../modules/orders/orders.service';
 import * as orderQueriesModule from '../modules/orders/order-queries';
-import { ReservationExpiry } from '../modules/orders/reservation-jobs';
+import * as reservationJobs from '../modules/orders/reservation-jobs';
 import { PaymentsController } from '../modules/payments/payments.controller';
 import { registerInventoryHandlers } from '../modules/inventory/inventory.handlers';
 import * as inventoryMovementRepository from '../modules/inventory/inventory-movement.repository';
@@ -123,7 +121,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     stock: stockRepository,
     products: productRepository,
     carts: cartRepository,
-    orders: new OrderRepository(),
     webhookEvents: new WebhookEventRepository(),
     conversations: new ConversationRepository(),
     auditLogs: new AuditLogRepository(),
@@ -143,7 +140,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   // Transitional: the assistant still receives the metrics it reports to.
   const businessMetrics = businessMetricsModule;
 
-  // Transitional: catalog and orders still receive inventory as one object.
+  // Transitional: tests still reach inventory through services.inventory.
   const inventory = inventoryService;
   const search = createSearchEngine(env);
   // Migrated modules search through searchEngine() instead of receiving it.
@@ -152,18 +149,19 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   // tests reach the cached reads through services.cachedCatalog.
   const catalog = catalogService;
   const cachedCatalog = cachedCatalogModule;
-  // Transitional: orders, the assistant and its pending actions still receive the cart as one object.
+  // Transitional: the assistant and its pending actions still receive the cart as one object.
   const cart = cartService;
   const promotionCache = new PromotionCache(promotionRepository, infra.pubsub);
   // Migrated modules read and invalidate promotions through promotionCache() instead of receiving it.
   setPromotionCache(promotionCache);
   // Transitional: notifications and admin still receive order queries.
   const orderQueries = orderQueriesModule;
-  // Transitional: offers, orders and the assistant still receive pricing and its catalog view as objects.
+  // Transitional: offers and the assistant still receive pricing and its catalog view as objects.
   const pricingCatalog = pricingCatalogModule;
   const pricing = pricingService;
   const offers = new OffersService(promotionCache, pricingCatalog, pricing, infra.cache, logger, metrics.cacheObserver());
-  const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, tx, logger);
+  // Transitional: payments, the refund saga, admin and the assistant still receive orders as one object.
+  const orders = ordersService;
   const configuredLlm = overrides.llm === undefined ? createLLMProvider(env) : null;
   const llm = configuredLlm ?? overrides.llm ?? null;
   // Transitional: the assistant's tools still receive reviews as one object.
@@ -198,7 +196,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
         logger,
       )
     : undefined;
-  const reservations = new ReservationExpiry(orders, jobs, logger, { sweepIntervalMs: env.RESERVATION_SWEEP_INTERVAL_MS });
 
   const emailProvider = createEmailProvider(env);
   const smsProvider = consoleProvider<ShortMessage>('sms');
@@ -234,7 +231,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     ({ bus }) => registerRealtimeHandlers(bus),
     importsService.registerImportJobs,
     storefront,
-    reservations,
+    reservationJobs.reservationExpiry,
     notificationDispatcher,
     ({ bus }) =>
       registerNotificationHandlers(bus, {
@@ -271,7 +268,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     payments,
     paymentGateway,
     relay,
-    reservations,
+    // Transitional: tests run the reservation sweep through services.reservations.
+    reservations: reservationJobs,
     agentTools,
     agentActions,
     agentUsage: new AgentUsageService(repositories.conversations),
@@ -310,7 +308,6 @@ export function buildHttp(container: Container) {
   const idempotency = idempotent(infra.idempotency);
 
   const controllers = {
-    orders: new OrdersController(services.orders),
     payments: new PaymentsController(services.payments, services.paymentGateway),
     agent: new AgentController(services.agent, services.agentActions, services.agentUsage),
     mcp: new McpController(services.agentTools),
@@ -335,7 +332,7 @@ export function buildHttp(container: Container) {
     { path: '/cart', router: cartRoutes() },
     {
       path: '/orders',
-      router: ordersRoutes(controllers.orders, guards, idempotency),
+      router: ordersRoutes(idempotency),
       rateLimits: { checkout: ['POST /', 'POST /:id/cancel', 'POST /:id/refund'] },
     },
     {

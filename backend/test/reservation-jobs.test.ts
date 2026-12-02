@@ -6,7 +6,7 @@ import { MemoryJobQueue } from '../src/core/queue/memory-job-queue';
 import { ProductModel as Product } from '../src/modules/catalog/product.model';
 import { recordOpeningBalances } from '../src/modules/inventory/opening-balances';
 import { OrderModel as Order } from '../src/modules/orders/order.model';
-import { EXPIRE_RESERVATION_JOB, ReservationExpiry } from '../src/modules/orders/reservation-jobs';
+import { EXPIRE_RESERVATION_JOB, expire, registerReservationJobs } from '../src/modules/orders/reservation-jobs';
 import { EventBus } from '../src/core/events/event-bus';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
@@ -30,9 +30,9 @@ async function placeOrder() {
 function scheduler() {
   let now = Date.now();
   const jobs = new MemoryJobQueue(new MongoDeadLetterStore(), pino({ level: 'silent' }), { clock: () => now });
-  const s = new ReservationExpiry(t.container.services.orders, jobs, pino({ level: 'silent' }), { sweepIntervalMs: 60_000 }, () => now);
-  s.register({ bus: new EventBus(), jobs });
-  return { s, jobs, advance: (ms: number) => (now += ms) };
+  const clock = () => now;
+  registerReservationJobs({ bus: new EventBus(), jobs }, clock);
+  return { expire: (orderId: string) => expire(orderId, { jobs, clock }), jobs, advance: (ms: number) => (now += ms) };
 }
 
 describe('reservation expiry jobs', () => {
@@ -46,7 +46,7 @@ describe('reservation expiry jobs', () => {
 
   it('expires the reservation once its window has passed and returns the stock', async () => {
     const { order, product } = await placeOrder();
-    const { s, jobs, advance } = scheduler();
+    const { expire: expireNow, jobs, advance } = scheduler();
 
     await jobs.enqueue(EXPIRE_RESERVATION_JOB, { orderId: order._id });
     await jobs.drain();
@@ -58,7 +58,7 @@ describe('reservation expiry jobs', () => {
     expect((await Order.findById(order._id).lean())!.status).toBe('cancelled');
     expect((await Product.findById(product._id).lean())!.sizes.find(x => x.size === 'M')!.stock).toBe(10);
 
-    await s.expire(order._id);
+    await expireNow(order._id);
     expect(await t.container.services.inventory.reconcile()).toMatchObject({ ok: true });
   });
 
@@ -74,9 +74,9 @@ describe('reservation expiry jobs', () => {
       .expect(201);
     await t.http().post(`${API}/payments/demo-confirm`).set(bearer(buyer.token)).send({ orderId: order._id }).expect(200);
 
-    const { s, advance } = scheduler();
+    const { expire: expireNow, advance } = scheduler();
     advance(TTL_MS * 2);
-    await s.expire(order._id);
+    await expireNow(order._id);
     expect((await Order.findById(order._id).lean())!.status).toBe('paid');
   });
 });

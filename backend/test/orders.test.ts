@@ -3,6 +3,7 @@ import { CartModel as Cart } from '../src/modules/cart/cart.model';
 import { OrderModel as Order } from '../src/modules/orders/order.model';
 import { ADDRESS, createProduct, createPromotion, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
+import * as orderRepository from '../src/modules/orders/order.repository';
 
 const t = useTestApp();
 
@@ -105,7 +106,7 @@ describe('orders', () => {
     const buyer = await createUser();
     const product = await createProduct();
     const placed = (await placeOrder(buyer.token, { items: [{ productId: String(product._id), size: 'M', qty: 1 }] }).expect(201)).body;
-    const repo = t.container.repositories.orders;
+    const repo = orderRepository;
 
     const first = (await repo.load(placed._id))!;
     const stale = (await repo.load(placed._id))!;

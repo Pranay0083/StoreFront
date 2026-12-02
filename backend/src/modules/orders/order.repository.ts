@@ -1,5 +1,6 @@
 import type { FilterQuery } from 'mongoose';
 import { ConflictError } from '../../core/errors';
+import { moduleLogger } from '../../core/logger';
 import type { Session } from '../../core/persistence/transaction';
 import { Order, type OrderProps } from './order.aggregate';
 import { OrderModel, type OrderRecord } from './order.model';
@@ -9,6 +10,8 @@ class OrderConcurrencyError extends ConflictError {
     super(`Order ${orderId} was modified concurrently, please retry`);
   }
 }
+
+const log = moduleLogger('orders.db');
 
 const compact = <T extends object>(obj: T): T => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T;
 
@@ -62,68 +65,80 @@ function toOrderProps(r: OrderRecord): OrderProps {
   });
 }
 
-export class OrderRepository {
-  async insert(order: Order, session?: Session): Promise<void> {
-    const { id, ...rest } = order.snapshot();
-    await OrderModel.create([{ _id: id, ...rest }], { session });
-  }
+export async function insert(order: Order, session?: Session): Promise<void> {
+  const { id, ...rest } = order.snapshot();
+  log.debug({ orderId: id, orderNumber: rest.orderNumber, lines: rest.items.length }, 'DB orders.create: inserting the new order');
+  await OrderModel.create([{ _id: id, ...rest }], { session });
+  log.debug({ orderId: id }, 'DB orders.create: done');
+}
 
-  load(id: string, session?: Session): Promise<Order | null> {
-    return this.loadOne({ _id: id }, session);
-  }
+export function load(id: string, session?: Session): Promise<Order | null> {
+  return loadOne('id', { _id: id }, session);
+}
 
-  loadByGatewayOrderId(gatewayOrderId: string, session?: Session): Promise<Order | null> {
-    return this.loadOne({ 'payment.gatewayOrderId': gatewayOrderId }, session);
-  }
+export function loadByGatewayOrderId(gatewayOrderId: string, session?: Session): Promise<Order | null> {
+  return loadOne('gateway order id', { 'payment.gatewayOrderId': gatewayOrderId }, session);
+}
 
-  loadByGatewayRefundId(gatewayRefundId: string, session?: Session): Promise<Order | null> {
-    return this.loadOne({ 'refunds.gatewayRefundId': gatewayRefundId }, session);
-  }
+export function loadByGatewayRefundId(gatewayRefundId: string, session?: Session): Promise<Order | null> {
+  return loadOne('gateway refund id', { 'refunds.gatewayRefundId': gatewayRefundId }, session);
+}
 
-  loadByPaymentId(paymentId: string, session?: Session): Promise<Order | null> {
-    return this.loadOne({ 'payment.gatewayPaymentId': paymentId }, session);
-  }
+export function loadByPaymentId(paymentId: string, session?: Session): Promise<Order | null> {
+  return loadOne('gateway payment id', { 'payment.gatewayPaymentId': paymentId }, session);
+}
 
-  /** Persists the aggregate only if nobody else changed it since it was loaded (optimistic concurrency). */
-  async save(order: Order, session?: Session): Promise<void> {
-    const p = order.snapshot();
-    const set: Record<string, unknown> = {
-      status: p.status,
-      statusHistory: p.statusHistory,
-      payment: compact({ ...p.payment }),
-      items: p.items,
-      refunds: p.refunds.map(r => compact({ ...r })),
-      refundedAmount: p.refundedAmount,
-    };
-    const unset: Record<string, 1> = {};
-    for (const key of OPTIONAL_STATE_FIELDS) {
-      if (p[key] === undefined) unset[key] = 1;
-      else set[key] = p[key];
-    }
-    const res = await OrderModel.updateOne(
-      { _id: p.id, version: p.version === 0 ? { $in: [0, null] } : p.version },
-      { $set: set, ...(Object.keys(unset).length && { $unset: unset }), $inc: { version: 1 } },
-      { session },
-    );
-    if (res.matchedCount === 0) throw new OrderConcurrencyError(p.id);
-    order.markPersisted();
+/** Persists the aggregate only if nobody else changed it since it was loaded (optimistic concurrency). */
+export async function save(order: Order, session?: Session): Promise<void> {
+  const p = order.snapshot();
+  const set: Record<string, unknown> = {
+    status: p.status,
+    statusHistory: p.statusHistory,
+    payment: compact({ ...p.payment }),
+    items: p.items,
+    refunds: p.refunds.map(r => compact({ ...r })),
+    refundedAmount: p.refundedAmount,
+  };
+  const unset: Record<string, 1> = {};
+  for (const key of OPTIONAL_STATE_FIELDS) {
+    if (p[key] === undefined) unset[key] = 1;
+    else set[key] = p[key];
   }
+  log.debug(
+    { orderId: p.id, status: p.status, version: p.version },
+    'DB orders.updateOne: saving the order if it is still at this version',
+  );
+  const res = await OrderModel.updateOne(
+    { _id: p.id, version: p.version === 0 ? { $in: [0, null] } : p.version },
+    { $set: set, ...(Object.keys(unset).length && { $unset: unset }), $inc: { version: 1 } },
+    { session },
+  );
+  if (res.matchedCount === 0) {
+    log.debug({ orderId: p.id, version: p.version }, 'DB orders.updateOne: rejected, someone else saved the order first');
+    throw new OrderConcurrencyError(p.id);
+  }
+  order.markPersisted();
+  log.debug({ orderId: p.id, version: p.version + 1 }, 'DB orders.updateOne: done');
+}
 
-  private async loadOne(filter: FilterQuery<OrderRecord>, session?: Session): Promise<Order | null> {
-    const record = await OrderModel.findOne(filter)
-      .session(session ?? null)
-      .lean<OrderRecord>();
-    return record ? Order.rehydrate(toOrderProps(record)) : null;
-  }
+async function loadOne(by: string, filter: FilterQuery<OrderRecord>, session?: Session): Promise<Order | null> {
+  log.debug({ by, inTransaction: !!session }, 'DB orders.findOne: loading the order');
+  const record = await OrderModel.findOne(filter)
+    .session(session ?? null)
+    .lean<OrderRecord>();
+  log.debug({ by, orderId: record ? String(record._id) : null, status: record?.status ?? null }, 'DB orders.findOne: done');
+  return record ? Order.rehydrate(toOrderProps(record)) : null;
+}
 
-  /** A customer's own order by its number, as customers type it (any case). */
-  loadByNumber(orderNumber: string, userId: string): Promise<Order | null> {
-    return this.loadOne({ orderNumber: orderNumber.toUpperCase(), userId });
-  }
+/** A customer's own order by its number, as customers type it (any case). */
+export function loadByNumber(orderNumber: string, userId: string): Promise<Order | null> {
+  return loadOne('order number', { orderNumber: orderNumber.toUpperCase(), userId });
+}
 
-  /** A customer's orders, newest first. */
-  async loadForUser(userId: string, limit = 50): Promise<Order[]> {
-    const records = await OrderModel.find({ userId }).sort({ createdAt: -1 }).limit(limit).lean<OrderRecord[]>();
-    return records.map(r => Order.rehydrate(toOrderProps(r)));
-  }
+/** A customer's orders, newest first. */
+export async function loadForUser(userId: string, limit = 50): Promise<Order[]> {
+  log.debug({ userId, limit }, "DB orders.find: loading the customer's orders, newest first");
+  const records = await OrderModel.find({ userId }).sort({ createdAt: -1 }).limit(limit).lean<OrderRecord[]>();
+  log.debug({ userId, found: records.length }, 'DB orders.find: done');
+  return records.map(r => Order.rehydrate(toOrderProps(r)));
 }

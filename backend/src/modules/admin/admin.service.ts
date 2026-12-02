@@ -19,13 +19,16 @@ import type { ConversationRepository } from '../agent/conversation.repository';
 import type { StockReader } from '../inventory/stock.repository';
 import type * as orderQueries from '../orders/order-queries';
 import type { OrderRecord } from '../orders/order.model';
-import type { OrdersService } from '../orders/orders.service';
+import type * as ordersModule from '../orders/orders.service';
 
 // Transitional: this class still receives the cart repository (now a function module) through its constructor.
 type CartRepository = typeof cartRepository;
 
 // Transitional: this class still receives order queries (now a function module) through its constructor.
 type OrderQueries = typeof orderQueries;
+
+// Transitional: this class still receives orders (now a function module) through its constructor.
+type OrdersService = typeof ordersModule;
 
 const DAY_MS = 86_400_000;
 const ORDERS_PAGE_SIZE = 20;
