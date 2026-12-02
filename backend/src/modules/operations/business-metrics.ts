@@ -1,7 +1,6 @@
 import client, { type Registry } from 'prom-client';
 import type { EventBus } from '../../core/events/event-bus';
 import { moduleLogger } from '../../core/logger';
-import type { AgentMetrics } from '../agent/agent.service';
 
 /*
  * Business counters on the process registry, scraped at /metrics. Order and refund counts are fed by
@@ -105,7 +104,18 @@ export function registerBusinessMetricHandlers(bus: EventBus): void {
   });
 }
 
-export const observeLlmCall: AgentMetrics['observeLlmCall'] = call => {
+/** One model call the assistant made, as the LLM metrics record it. */
+export interface LlmCallObservation {
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  latencyMs: number;
+  outcome: 'ok' | 'error' | 'refusal';
+}
+
+export const observeLlmCall = (call: LlmCallObservation): void => {
   const { provider, model } = call;
   log.debug({ provider, model, outcome: call.outcome, latencyMs: call.latencyMs }, 'Assistant: recording a model call');
   const m = metrics();

@@ -6,14 +6,12 @@ import { AuditLogRepository } from '../modules/admin/audit-log.repository';
 import { auditTrail } from '../modules/admin/audit-trail';
 import { AuditService } from '../modules/admin/audit.service';
 import { StaffController } from '../modules/admin/staff.controller';
-import { AgentController } from '../modules/agent/agent.controller';
 import { adminAgentRoutes, agentRoutes } from '../modules/agent/agent.routes';
-import { AgentService } from '../modules/agent/agent.service';
+import * as agentService from '../modules/agent/agent.service';
 import * as pendingActions from '../modules/agent/actions/pending-action.service';
-import { createLLMProvider } from '../modules/agent/llm/llm-provider.factory';
+import { createLLMProvider, setLlmProvider } from '../modules/agent/llm/llm-provider.factory';
 import type { LLMProvider } from '../modules/agent/llm/llm.types';
 import { agentTools } from '../modules/agent/tools';
-import * as agentUsage from '../modules/agent/usage/agent-usage.service';
 import * as conversationRepository from '../modules/agent/conversation.repository';
 import { authGuards } from '../modules/auth/auth.guards';
 import { authRoutes } from '../modules/auth/auth.routes';
@@ -48,7 +46,6 @@ import { registerNotificationHandlers } from '../modules/notifications/notificat
 import * as notificationService from '../modules/notifications/notification.service';
 import { createEmailProvider } from '../modules/notifications/providers';
 import { JobsController, jobsAdminRoutes } from '../modules/operations/jobs.routes';
-import * as businessMetricsModule from '../modules/operations/business-metrics';
 import { registerBusinessMetricHandlers, setupBusinessMetrics } from '../modules/operations/business-metrics';
 import { JobsAdminService } from '../modules/operations/jobs.service';
 import { mcpRoutes } from '../modules/mcp/mcp.routes';
@@ -130,8 +127,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const delivery = infra.sharedQueue ? new QueuedDelivery(outbox, eventBus, jobs, logger) : new DirectDelivery(outbox, eventBus, logger);
   const relay = new OutboxRelay(outbox, delivery, infra.pubsub, logger, { pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS });
   setupBusinessMetrics(metrics.registry);
-  // Transitional: the assistant still receives the metrics it reports to.
-  const businessMetrics = businessMetricsModule;
 
   // Transitional: tests still reach inventory through services.inventory.
   const inventory = inventoryService;
@@ -141,7 +136,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   // Transitional: tests and evals reach the catalog and the cached reads through services.catalog / services.cachedCatalog.
   const catalog = catalogService;
   const cachedCatalog = cachedCatalogModule;
-  // Transitional: the assistant still receives the cart as one object.
+  // Transitional: tests and evals reach the cart through services.cart.
   const cart = cartService;
   const promotionCache = new PromotionCache(promotionRepository, infra.pubsub);
   // Migrated modules read and invalidate promotions through promotionCache() instead of receiving it.
@@ -156,6 +151,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const orders = ordersService;
   const configuredLlm = overrides.llm === undefined ? createLLMProvider(env) : null;
   const llm = configuredLlm ?? overrides.llm ?? null;
+  // The assistant asks llmProvider() for its model instead of receiving it.
+  setLlmProvider(llm);
   // Transitional: tests reach reviews through services.reviews.
   const reviews = reviewsService;
   // Transitional: evals confirm proposals through services.agentActions.
@@ -204,14 +201,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
   const audit = new AuditService(repositories.auditLogs);
 
-  const agent = new AgentService(
-    llm,
-    agentTools,
-    repositories.conversations,
-    cart,
-    { maxToolTurns: env.AGENT_MAX_TOOL_TURNS },
-    businessMetrics,
-  );
+  // Transitional: tests and evals chat through services.agent (evals pick each model with withProvider).
+  const agent = agentService;
 
   const services = {
     audit,
@@ -227,7 +218,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     reservations: reservationJobs,
     agentTools,
     agentActions,
-    agentUsage,
     agent,
     admin: new AdminService(orderQueries, orders, repositories.users, repositories.carts, repositories.stock, repositories.conversations),
     promotionCache,
@@ -264,7 +254,6 @@ export function buildHttp(container: Container) {
   const idempotency = idempotent(infra.idempotency);
 
   const controllers = {
-    agent: new AgentController(services.agent, services.agentActions, services.agentUsage),
     mcp: new McpController(services.agentTools),
     admin: new AdminController(services.admin),
     staff: new StaffController(services.audit, services.adminUsers),
@@ -299,7 +288,7 @@ export function buildHttp(container: Container) {
     },
     {
       path: '/agent',
-      router: agentRoutes(controllers.agent, guards),
+      router: agentRoutes(),
       rateLimits: { agentChat: ['POST /chat', 'POST /chat/stream', 'POST /actions/:id/confirm', 'POST /actions/:id/decline'] },
     },
     {
@@ -329,7 +318,7 @@ export function buildHttp(container: Container) {
     { path: '/admin/inventory', router: inventoryRoutes() },
     { path: '/admin/promotions', router: adminPromotionsRoutes() },
     { path: '/admin/jobs', router: jobsAdminRoutes(controllers.jobs, guards) },
-    { path: '/admin/agent', router: adminAgentRoutes(controllers.agent, guards) },
+    { path: '/admin/agent', router: adminAgentRoutes() },
     {
       path: '/admin/imports',
       router: importsRoutes(),

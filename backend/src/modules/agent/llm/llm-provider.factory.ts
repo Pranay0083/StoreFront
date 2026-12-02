@@ -25,3 +25,16 @@ export function createLLMProvider(config: LLMProviderConfig): ResilientLLMProvid
   log.debug({ setting: config.LLM_PROVIDER, provider: vendor?.name ?? null, model: vendor?.model ?? null }, 'LLM: chose the provider');
   return vendor ? resilientProvider(vendor) : null;
 }
+
+let current: LLMProvider | null | undefined;
+
+/** Stores the assistant's model once at startup (null when no key is configured), like `config()`. */
+export function setLlmProvider(provider: LLMProvider | null): void {
+  current = provider;
+}
+
+/** The assistant's model, or null when none is configured. */
+export function llmProvider(): LLMProvider | null {
+  if (current === undefined) throw new Error('LLM provider not set: call setLlmProvider() at startup');
+  return current;
+}
