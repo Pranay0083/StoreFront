@@ -1,9 +1,9 @@
 import cors from 'cors';
 import { Router } from 'express';
 import { handler } from '../../core/http/handler';
-import type { McpController } from './mcp.controller';
+import * as controller from './mcp.controller';
 
-export function mcpRoutes(controller: McpController): Router {
+export function mcpRoutes(): Router {
   const router = Router();
   const mcpCors = cors({
     origin: '*',

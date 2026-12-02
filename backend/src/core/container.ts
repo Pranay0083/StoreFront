@@ -39,7 +39,6 @@ import { apiSpec, docsUiRoutes, openApiRoutes } from '../modules/docs/docs.route
 import { registerSearchIndexer } from '../modules/search/search-indexer';
 import { createSearchEngine, setSearchEngine } from '../modules/search/search.engine';
 import * as productRepository from '../modules/catalog/product.repository';
-import { McpController } from '../modules/mcp/mcp.controller';
 import * as abandonedCartModule from '../modules/notifications/abandoned-cart';
 import { consoleProvider, type ShortMessage } from '../modules/notifications/channels';
 import { registerNotificationHandlers } from '../modules/notifications/notification.handlers';
@@ -216,6 +215,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     relay,
     // Transitional: tests run the reservation sweep through services.reservations.
     reservations: reservationJobs,
+    // Transitional: tests run tools through services.agentTools; the agent and MCP import the registry.
     agentTools,
     agentActions,
     agent,
@@ -254,7 +254,6 @@ export function buildHttp(container: Container) {
   const idempotency = idempotent(infra.idempotency);
 
   const controllers = {
-    mcp: new McpController(services.agentTools),
     admin: new AdminController(services.admin),
     staff: new StaffController(services.audit, services.adminUsers),
     jobs: new JobsController(services.jobsAdmin),
@@ -293,7 +292,7 @@ export function buildHttp(container: Container) {
     },
     {
       path: '/mcp',
-      router: mcpRoutes(controllers.mcp),
+      router: mcpRoutes(),
       rateLimits: { mcp: ['* /**'] },
       csrfExempt: ['* /**'],
       ownCors: true,
