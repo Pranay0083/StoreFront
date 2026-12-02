@@ -180,9 +180,13 @@ Without `REDIS_URL` the api container runs the worker's jobs itself (`JOBS_IN_PR
 
 ### Backend components
 
-Each module in `backend/src/modules/<name>` is routes → controller class → service class → repository
-class. Every class is constructed in one composition root (`backend/src/core/container.ts`).
-Infrastructure is chosen in `backend/src/core/infrastructure.ts`.
+Each module in `backend/src/modules/<name>` is routes → controller → service → repository, each a plain
+module of exported functions that imports the next one directly. The objects the process shares at
+runtime (config, outbox, job queue, cache, search engine, payment gateway, model, realtime hub…) are
+created once in the composition root (`backend/src/core/container.ts`) and stored in holders that
+modules read (`config()`, `outbox()`, `jobQueue()`…). Infrastructure is chosen in
+`backend/src/core/infrastructure.ts`. Classes remain only where something carries state or identity:
+error types (matched with `instanceof`), the `Order` aggregate, the pricing rule objects and `PricingState`, `PromotionCache`, `RealtimeHub`, `CircuitBreaker`, `ProductQueryBuilder`, and core infrastructure such as the job queues, caches, `OutboxStore` and `TransactionRunner`.
 
 ```mermaid
 flowchart LR
@@ -231,10 +235,10 @@ flowchart LR
   ops --> core
 ```
 
-Modules call each other through constructor-injected services and react to each other through
+Modules call each other by importing the functions they need, and react to each other through
 domain events: the refund saga, cache and search invalidation, notifications, experiment conversions,
 promotion releases, realtime fan-out and storefront revalidation are all event handlers. Only the
-composition root knows concrete classes.
+composition root picks concrete adapters (Redis or memory, Razorpay or demo, Anthropic or Groq).
 
 ## Key flows
 
@@ -245,7 +249,7 @@ sequenceDiagram
   autonumber
   participant B as Browser
   participant API as api
-  participant P as PricingEngine
+  participant P as Pricing engine
   participant DB as MongoDB (transaction)
   participant R as Razorpay
   participant W as worker
@@ -307,8 +311,8 @@ The full lifecycle diagram and every consistency guarantee, each with the test t
 
 | Pattern | Where | Why |
 |---|---|---|
-| Composition root / constructor injection | `backend/src/core/container.ts`, `core/infrastructure.ts` | One place picks concrete classes (Redis or memory, Razorpay or demo) |
-| Repository | `modules/*/*.repository.ts`, e.g. `orders/order.repository.ts` | Services never touch Mongoose; tests swap storage freely |
+| Composition root + holders | `backend/src/core/container.ts`, `core/infrastructure.ts` | One place creates the concrete adapters (Redis or memory, Razorpay or demo) and stores them in holders modules read (`config()`, `outbox()`, `jobQueue()`…) |
+| Repository | `modules/*/*.repository.ts`, e.g. `orders/order.repository.ts` | Services never touch Mongoose; every query is logged before and after at debug level |
 | Aggregate + state machine | `orders/order.aggregate.ts`, `packages/contracts/src/orders.ts` | Order invariants and the audited transition table in one place |
 | Strategy | `payments/gateways/payment-gateway.ts` (Razorpay, demo), `search/search.provider.ts`, `notifications/providers.ts`, `pricing/domain/actions.ts` | Swappable providers and discount types |
 | Factory | `payments/gateways/payment-gateway.factory.ts`, `agent/llm/llm-provider.factory.ts`, `search/search.engine.ts` | Choose the implementation from config |

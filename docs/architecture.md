@@ -22,16 +22,22 @@ single process is a complete deployment.
 
 The backend is a **modular monolith** ([ADR 0001](adr/0001-modular-monolith.md)). Each module in
 `backend/src/modules/<name>/` exposes:
-- routes (HTTP only)
-- a controller class (request/response mapping)
-- a service class (business rules)
-- repository classes (the only code that touches its Mongoose models)
+- routes (HTTP only: path, validation, guard → controller)
+- a controller (request/response mapping)
+- a service (business rules)
+- repositories (the only code that touches its Mongoose models)
 
-Classes receive their collaborators through constructors, and `backend/src/core/container.ts` is the
-only place that instantiates them. That gives the code three rules:
+Each is a plain module of exported functions that imports what it needs directly; nothing is
+injected through constructors. What the modules share at runtime (configuration, the outbox, the job
+queue, the cache, the search engine, the payment gateway, the model, the realtime hub…) is created
+once in `backend/src/core/container.ts` and stored in a holder that modules read (`config()`,
+`outbox()`, `jobQueue()`…), the way `mongoose.connect()` once makes every model usable. Classes remain
+only where something carries state or identity: error types (matched with `instanceof`), the `Order` aggregate, the pricing rule objects and `PricingState`, `PromotionCache`, `RealtimeHub`, `CircuitBreaker`, `ProductQueryBuilder`, and core infrastructure such as the job queues, caches, `OutboxStore` and `TransactionRunner`.
+
+That gives the code three rules:
 
 1. **A module owns its collections.** Other modules change that data only through the owning module's
-   service. For example, CSV imports upsert products through `CatalogService`, so stock changes still
+   service. For example, CSV imports upsert products through `catalog.service.ts`, so stock changes still
    land in the inventory ledger.
 2. **Synchronous calls go "down" the dependency graph** (orders → pricing → catalog data). Reactions go
    **through domain events**, so a module never calls the modules that react to it.

@@ -9,6 +9,8 @@ The assistant was hard-wired to Groq, with tool definitions duplicated between t
 
 ## Decision
 
+> **Update (Dec 2026):** tools are now plain objects built with `defineTool()` / `confirmableTool()`, the registry is created by `createToolRegistry()`, and the provider is chosen by `createLLMProvider()`. The design below is unchanged.
+
 - **Tools as Commands.** Each tool is a class with a zod schema, an access level, channels and `requiresConfirmation`, held in one `ToolRegistry` that generates both the chat tool specs and the MCP server.
 - **Provider abstraction.** An `LLMProvider` interface with Groq and Anthropic adapters, chosen by `LLMProviderFactory` and decorated with retry and a circuit breaker.
 - **Confirmed writes.** Write tools (`add_to_cart`, `cancel_order`, `request_refund`) only create a pending action bound to the signed-in customer; an authenticated, CSRF-protected confirm call executes it through the normal services.

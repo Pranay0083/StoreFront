@@ -11,6 +11,8 @@ StoreFront has around twenty business capabilities (catalog, pricing, orders, pa
 
 Ship one deployable backend (plus a worker process from the same codebase) split into modules under `backend/src/modules/<name>`. Each module is routes, controller, service and repository classes. A module owns its collections, collaborators are injected through constructors in a single composition root (`core/container.ts`), and modules react to each other through domain events rather than calling back up the dependency graph.
 
+> **Update (Dec 2026):** the module layering is unchanged, but modules are now plain function modules that import each other directly instead of receiving collaborators through constructors. Startup objects are shared through holders set once in `core/container.ts`; see [Architecture → Module boundaries](../architecture.md#module-boundaries).
+
 ## Consequences
 
 - **Positive:** cross-module invariants use MongoDB transactions instead of distributed sagas; there is one build, one deploy and one trace; refactoring across boundaries is a compiler-checked change.
