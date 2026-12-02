@@ -12,7 +12,7 @@ import { AgentService } from '../modules/agent/agent.service';
 import * as pendingActions from '../modules/agent/actions/pending-action.service';
 import { createLLMProvider } from '../modules/agent/llm/llm-provider.factory';
 import type { LLMProvider } from '../modules/agent/llm/llm.types';
-import { buildToolRegistry } from '../modules/agent/tools';
+import { agentTools } from '../modules/agent/tools';
 import * as agentUsage from '../modules/agent/usage/agent-usage.service';
 import * as conversationRepository from '../modules/agent/conversation.repository';
 import { authGuards } from '../modules/auth/auth.guards';
@@ -138,38 +138,28 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const search = createSearchEngine(env);
   // Migrated modules search through searchEngine() instead of receiving it.
   setSearchEngine(search);
-  // Transitional: the assistant still receives the catalog as one object, and
-  // tests reach the cached reads through services.cachedCatalog.
+  // Transitional: tests and evals reach the catalog and the cached reads through services.catalog / services.cachedCatalog.
   const catalog = catalogService;
   const cachedCatalog = cachedCatalogModule;
-  // Transitional: the assistant and its pending actions still receive the cart as one object.
+  // Transitional: the assistant still receives the cart as one object.
   const cart = cartService;
   const promotionCache = new PromotionCache(promotionRepository, infra.pubsub);
   // Migrated modules read and invalidate promotions through promotionCache() instead of receiving it.
   setPromotionCache(promotionCache);
   // Transitional: admin still receives order queries.
   const orderQueries = orderQueriesModule;
-  // Transitional: the assistant's tools still receive pricing as one object.
+  // Transitional: tests and evals reach pricing through services.pricing.
   const pricing = pricingService;
-  // Transitional: the assistant's tools still receive offers as one object, and tests invalidate it through services.offers.
+  // Transitional: tests invalidate offers through services.offers.
   const offers = offersService;
-  // Transitional: admin and the assistant still receive orders as one object.
+  // Transitional: admin still receives orders as one object, and evals place orders through services.orders.
   const orders = ordersService;
   const configuredLlm = overrides.llm === undefined ? createLLMProvider(env) : null;
   const llm = configuredLlm ?? overrides.llm ?? null;
-  // Transitional: the assistant's tools still receive reviews as one object.
+  // Transitional: tests reach reviews through services.reviews.
   const reviews = reviewsService;
-  // Transitional: the write tools still receive pending actions, and evals confirm through services.agentActions.
+  // Transitional: evals confirm proposals through services.agentActions.
   const agentActions = pendingActions;
-  const agentTools = buildToolRegistry({
-    catalog,
-    reviews,
-    orders,
-    users: repositories.users,
-    pricing,
-    offers,
-    actions: agentActions,
-  });
   const rawGateway = createPaymentGateway({
     keyId: env.RAZORPAY_KEY_ID,
     keySecret: env.RAZORPAY_KEY_SECRET,

@@ -19,25 +19,32 @@ export type ToolResult = Record<string, unknown>;
 
 export type AnyObjectSchema = z.ZodObject<z.ZodRawShape>;
 
-export abstract class AgentTool<S extends AnyObjectSchema = AnyObjectSchema> {
-  abstract readonly name: string;
-  abstract readonly title: string;
-  abstract readonly description: string;
-  abstract readonly schema: S;
-  readonly access: ToolAccess = 'public';
-  readonly channels: readonly ToolChannel[] = ['widget', 'mcp'];
+/** One tool the assistant (and, for public ones, MCP clients) can call: plain data plus its `execute` function. */
+export interface AgentTool<S extends AnyObjectSchema = AnyObjectSchema> {
+  readonly name: string;
+  readonly title: string;
+  readonly description: string;
+  readonly schema: S;
+  readonly access: ToolAccess;
+  readonly channels: readonly ToolChannel[];
   /**
    * Set on write tools, which only ever propose a change the customer must confirm: the customer's
    * own latest message must match it before the agent may call the tool.
    */
   readonly intent?: RegExp;
+  execute(args: z.infer<S>, ctx: ToolContext): Promise<ToolResult>;
+}
 
-  abstract execute(args: z.infer<S>, ctx: ToolContext): Promise<ToolResult>;
+type ToolSpec<S extends AnyObjectSchema> = Omit<AgentTool<S>, 'access' | 'channels'> & Partial<Pick<AgentTool<S>, 'access' | 'channels'>>;
 
-  availableIn(ctx: Pick<ToolContext, 'user' | 'channel'>): boolean {
-    if (!this.channels.includes(ctx.channel)) return false;
-    return this.access === 'public' || ctx.user !== null;
-  }
+/** A tool that is public and offered on both the chat widget and MCP unless the spec says otherwise. */
+export function defineTool<S extends AnyObjectSchema>(spec: ToolSpec<S>): AgentTool<S> {
+  return { access: 'public', channels: ['widget', 'mcp'], ...spec };
+}
+
+export function availableIn(tool: Pick<AgentTool, 'access' | 'channels'>, ctx: Pick<ToolContext, 'user' | 'channel'>): boolean {
+  if (!tool.channels.includes(ctx.channel)) return false;
+  return tool.access === 'public' || ctx.user !== null;
 }
 
 export interface ToolExecution {

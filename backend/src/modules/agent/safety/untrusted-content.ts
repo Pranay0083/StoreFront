@@ -62,20 +62,18 @@ export function wrapCustomerContent(text: string): string {
   return `<customer_content>${neutralizeText(text).text}</customer_content>`;
 }
 
+export const LEAK_REPLY = "I can't share how I'm configured, but I'm happy to help you shop. What are you looking for?";
+
 /**
  * Blocks replies that quote the system prompt: any sentence of 40+ characters copied verbatim
  * counts as a leak.
  */
-export class OutputGuard {
-  static readonly LEAK_REPLY = "I can't share how I'm configured, but I'm happy to help you shop. What are you looking for?";
-
-  check(reply: string, systemPrompt: string): { reply: string; leaked: boolean } {
-    const normalized = reply.replace(/\s+/g, ' ').toLowerCase();
-    const sentences = systemPrompt
-      .split(/(?<=[.!?:])\s+|\n+/)
-      .map(s => s.replace(/\s+/g, ' ').trim().toLowerCase())
-      .filter(s => s.length >= 40);
-    const leaked = sentences.some(s => normalized.includes(s));
-    return leaked ? { reply: OutputGuard.LEAK_REPLY, leaked } : { reply, leaked };
-  }
+export function guardOutput(reply: string, systemPrompt: string): { reply: string; leaked: boolean } {
+  const normalized = reply.replace(/\s+/g, ' ').toLowerCase();
+  const sentences = systemPrompt
+    .split(/(?<=[.!?:])\s+|\n+/)
+    .map(s => s.replace(/\s+/g, ' ').trim().toLowerCase())
+    .filter(s => s.length >= 40);
+  const leaked = sentences.some(s => normalized.includes(s));
+  return leaked ? { reply: LEAK_REPLY, leaked } : { reply, leaked };
 }

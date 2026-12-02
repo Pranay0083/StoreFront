@@ -1,13 +1,9 @@
 import { formatINR, PRODUCT_CATEGORIES, PRODUCT_SORTS, STORE_NAME, rupeesToPaise, sizesInStock } from '@storefront/contracts';
 import { z } from 'zod';
-import type * as catalogService from '../../catalog/catalog.service';
+import * as catalog from '../../catalog/catalog.service';
 import type { ProductRecord } from '../../catalog/product.model';
-import type * as reviewsModule from '../../reviews/reviews.service';
-import { AgentTool, type ToolResult } from './agent-tool';
-
-// Transitional: the tools are still classes and receive the catalog and reviews (now function modules) as dependencies.
-type CatalogService = typeof catalogService;
-type ReviewsService = typeof reviewsModule;
+import * as reviews from '../../reviews/reviews.service';
+import { defineTool, type ToolResult } from './agent-tool';
 
 const toPaise = (rupees?: number) => (rupees && rupees > 0 ? rupeesToPaise(rupees) : undefined);
 
@@ -37,18 +33,13 @@ const SearchSchema = z.object({
   limit: z.number().int().min(1).max(8).optional().describe('Max results (default 5)'),
 });
 
-export class SearchProductsTool extends AgentTool<typeof SearchSchema> {
-  readonly name = 'search_products';
-  readonly title = 'Search products';
-  readonly description = `Search the ${STORE_NAME} catalog by text, category and price range (in rupees). Use for discovery, recommendations and availability.`;
-  readonly schema = SearchSchema;
-
-  constructor(private readonly catalog: CatalogService) {
-    super();
-  }
-
+export const searchProducts = defineTool({
+  name: 'search_products',
+  title: 'Search products',
+  description: `Search the ${STORE_NAME} catalog by text, category and price range (in rupees). Use for discovery, recommendations and availability.`,
+  schema: SearchSchema,
   async execute(args: z.infer<typeof SearchSchema>): Promise<ToolResult> {
-    const { items } = await this.catalog.list({
+    const { items } = await catalog.list({
       q: args.query,
       category: args.category,
       minPrice: toPaise(args.minPrice),
@@ -59,51 +50,36 @@ export class SearchProductsTool extends AgentTool<typeof SearchSchema> {
       limit: args.limit ?? 5,
     });
     return { count: items.length, products: items.map(productSummary) };
-  }
-}
+  },
+});
 
 const DetailsSchema = z.object({ slug: z.string().min(1).max(120).describe('Product slug from search results') });
 
-export class GetProductDetailsTool extends AgentTool<typeof DetailsSchema> {
-  readonly name = 'get_product_details';
-  readonly title = 'Get product details';
-  readonly description = 'Full details for one product by slug: description, per-size stock, pricing, rating and recent customer reviews.';
-  readonly schema = DetailsSchema;
-
-  constructor(
-    private readonly catalog: CatalogService,
-    private readonly reviews: Pick<ReviewsService, 'listForProduct'>,
-  ) {
-    super();
-  }
-
+export const getProductDetails = defineTool({
+  name: 'get_product_details',
+  title: 'Get product details',
+  description: 'Full details for one product by slug: description, per-size stock, pricing, rating and recent customer reviews.',
+  schema: DetailsSchema,
   async execute({ slug }: z.infer<typeof DetailsSchema>): Promise<ToolResult> {
-    const p = await this.catalog.findBySlug(slug);
+    const p = await catalog.findBySlug(slug);
     if (!p) return { error: `No product found with slug "${slug}"` };
-    const reviews = await this.reviews.listForProduct(String(p._id), 3);
+    const recent = await reviews.listForProduct(String(p._id), 3);
     return {
       ...productSummary(p),
       description: p.description,
       sizes: p.sizes.map(s => ({ size: s.size, stock: s.stock })),
-      recentReviews: reviews.map(r => ({ rating: r.rating, comment: r.comment, verifiedPurchase: r.verifiedPurchase ?? false })),
+      recentReviews: recent.map(r => ({ rating: r.rating, comment: r.comment, verifiedPurchase: r.verifiedPurchase ?? false })),
     };
-  }
-}
+  },
+});
 
-const NoArgs = z.object({});
-
-export class ListCategoriesTool extends AgentTool<typeof NoArgs> {
-  readonly name = 'list_categories';
-  readonly title = 'List categories';
-  readonly description = 'All product categories with product counts.';
-  readonly schema = NoArgs;
-
-  constructor(private readonly catalog: CatalogService) {
-    super();
-  }
-
+export const listCategories = defineTool({
+  name: 'list_categories',
+  title: 'List categories',
+  description: 'All product categories with product counts.',
+  schema: z.object({}),
   async execute(): Promise<ToolResult> {
-    const cats = await this.catalog.categories();
+    const cats = await catalog.categories();
     return { categories: cats.map(c => ({ name: c.name, products: c.count })) };
-  }
-}
+  },
+});

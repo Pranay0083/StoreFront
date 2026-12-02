@@ -16,8 +16,8 @@ import { buildContextWindow } from './context/context-window';
 import type * as conversationRepository from './conversation.repository';
 import { LLMAbortedError, type LLMMessage, type LLMProvider, type LLMRequest, type LLMResponse, type LLMUsage } from './llm/llm.types';
 import { costUsd } from './llm/model-pricing';
-import { ToolUsePolicy } from './safety/tool-policy';
-import { OutputGuard, wrapToolResult } from './safety/untrusted-content';
+import { toolUsePolicy } from './safety/tool-policy';
+import { guardOutput, wrapToolResult } from './safety/untrusted-content';
 import type { ToolContext, ToolRegistry } from './tools';
 import { addUsage, noUsage } from './usage/usage';
 
@@ -62,8 +62,6 @@ const REFUSAL_REPLY = "I can't help with that one, but I'm happy to help you fin
 
 /** Runs the tool-calling loop for one customer message, streaming progress through `onEvent`. */
 export class AgentService {
-  private readonly guard = new OutputGuard();
-
   constructor(
     private readonly provider: LLMProvider | null,
     private readonly tools: ToolRegistry,
@@ -126,7 +124,7 @@ export class AgentService {
     const system = buildSystemPrompt(user, { path: input.context?.path, cart: bag, summary: window.summary, canAct: user !== null });
     const messages: LLMMessage[] = [...window.messages];
     const tools = this.tools.definitions(ctx);
-    const policy = new ToolUsePolicy(input.message, { maxCalls: this.config.maxToolTurns + 2, maxProposals: 1 });
+    const policy = toolUsePolicy(input.message, { maxCalls: this.config.maxToolTurns + 2, maxProposals: 1 });
     const proposed: PendingActionView[] = [];
     let reply = '';
 
@@ -184,7 +182,7 @@ export class AgentService {
       throw err;
     }
 
-    reply = this.guard.check(reply || FALLBACK_REPLY, system).reply;
+    reply = guardOutput(reply || FALLBACK_REPLY, system).reply;
     const action = proposed.at(-1);
     const messageUsage: AgentMessageUsage = { provider: provider.name, model: provider.model, ...usage, latencyMs: Date.now() - started };
     convo.messages.push({

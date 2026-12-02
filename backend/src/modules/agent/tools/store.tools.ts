@@ -1,6 +1,6 @@
 import { CURRENCY, POLICIES, STORE_NAME, policyDigest, policyPath, policySectionText } from '@storefront/contracts';
 import { z } from 'zod';
-import { AgentTool, type ToolResult } from './agent-tool';
+import { defineTool, type ToolResult } from './agent-tool';
 
 /**
  * Every policy string is read from the store policies in `@storefront/contracts`, the same text the
@@ -22,14 +22,12 @@ export const STORE_INFO = {
   policyPages: POLICIES.map(d => ({ title: d.title, path: policyPath(d.slug), summary: d.summary })),
 };
 
-export class GetStoreInfoTool extends AgentTool<z.ZodObject<Record<string, never>>> {
-  readonly name = 'get_store_info';
-  readonly title = 'Get store info';
-  readonly description =
-    'Store policies: shipping fees and timelines, payments, returns/refunds/cancellation, offers and promo codes, size guide.';
-  readonly schema = z.object({});
-
+export const getStoreInfo = defineTool({
+  name: 'get_store_info',
+  title: 'Get store info',
+  description: 'Store policies: shipping fees and timelines, payments, returns/refunds/cancellation, offers and promo codes, size guide.',
+  schema: z.object({}),
   async execute(): Promise<ToolResult> {
     return STORE_INFO;
-  }
-}
+  },
+});

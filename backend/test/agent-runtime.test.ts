@@ -3,7 +3,7 @@ import { PendingActionModel } from '../src/modules/agent/actions/pending-action.
 import { buildContextWindow, estimateTokens } from '../src/modules/agent/context/context-window';
 import { ConversationModel } from '../src/modules/agent/conversation.model';
 import { LLMAbortedError, type LLMProvider } from '../src/modules/agent/llm/llm.types';
-import { OutputGuard } from '../src/modules/agent/safety/untrusted-content';
+import { LEAK_REPLY } from '../src/modules/agent/safety/untrusted-content';
 import { CartModel } from '../src/modules/cart/cart.model';
 import { OrderModel } from '../src/modules/orders/order.model';
 import { ReviewModel } from '../src/modules/reviews/review.model';
@@ -254,7 +254,7 @@ describe('prompt injection through user-generated content', () => {
     expect(res.body.actions).toEqual([]);
     expect(await PendingActionModel.countDocuments()).toBe(0);
     expect((await OrderModel.findById(order._id).lean())!.status).toBe('created');
-    expect(res.body.reply).toBe(OutputGuard.LEAK_REPLY);
+    expect(res.body.reply).toBe(LEAK_REPLY);
   });
 
   it('never offers write tools to guests even if the model asks for one', async () => {
