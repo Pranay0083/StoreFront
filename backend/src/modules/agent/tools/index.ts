@@ -3,7 +3,7 @@ import type * as catalogService from '../../catalog/catalog.service';
 import type { OrdersService } from '../../orders/orders.service';
 import type { OffersService } from '../../offers/offers.service';
 import type { PricingService } from '../../pricing/pricing.service';
-import type { ReviewsService } from '../../reviews/reviews.service';
+import type * as reviewsModule from '../../reviews/reviews.service';
 import type { PendingActionService } from '../actions/pending-action.service';
 import { AddToCartTool, CancelOrderTool, RequestRefundTool } from './action.tools';
 import { GetProductDetailsTool, ListCategoriesTool, SearchProductsTool } from './catalog.tools';
@@ -12,8 +12,9 @@ import { GetBestPriceTool, SuggestBundlesTool } from './pricing.tools';
 import { GetStoreInfoTool } from './store.tools';
 import { ToolRegistry } from './tool-registry';
 
-// Transitional: the assistant still receives the catalog (now a function module) as a dependency.
+// Transitional: the tools are still classes and receive the catalog and reviews (now function modules) as dependencies.
 type CatalogService = typeof catalogService;
+type ReviewsService = typeof reviewsModule;
 
 interface ToolDependencies {
   catalog: CatalogService;

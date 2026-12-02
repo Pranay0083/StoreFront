@@ -78,10 +78,8 @@ import { paymentsRoutes } from '../modules/payments/payments.routes';
 import { RefundSaga } from '../modules/payments/refund.saga';
 import { PaymentsService } from '../modules/payments/payments.service';
 import { WebhookEventRepository } from '../modules/payments/webhook-event.repository';
-import { ReviewRepository } from '../modules/reviews/review.repository';
-import { ReviewsController } from '../modules/reviews/reviews.controller';
 import { reviewsRoutes } from '../modules/reviews/reviews.routes';
-import { ReviewsService } from '../modules/reviews/reviews.service';
+import * as reviewsService from '../modules/reviews/reviews.service';
 import { PricingController, PromotionsController } from '../modules/pricing/pricing.controller';
 import { CatalogPricingSource } from '../modules/pricing/pricing.ports';
 import { registerPricingHandlers } from '../modules/pricing/pricing.handlers';
@@ -129,7 +127,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     inventoryMovements: inventoryMovementRepository,
     stock: stockRepository,
     products: productRepository,
-    reviews: new ReviewRepository(),
     carts: cartRepository,
     orders: new OrderRepository(),
     webhookEvents: new WebhookEventRepository(),
@@ -159,14 +156,14 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const search = createSearchEngine(env);
   // Migrated modules search through searchEngine() instead of receiving it.
   setSearchEngine(search);
-  // Transitional: reviews, imports and the assistant still receive the catalog as one object, and
+  // Transitional: imports and the assistant still receive the catalog as one object, and
   // tests reach the cached reads through services.cachedCatalog.
   const catalog = catalogService;
   const cachedCatalog = cachedCatalogModule;
   // Transitional: orders, the assistant and its pending actions still receive the cart as one object.
   const cart = cartService;
   const promotionCache = new PromotionCache(repositories.promotions, infra.pubsub, logger);
-  // Transitional: pricing, reviews, recommendations, notifications and admin still receive order queries.
+  // Transitional: pricing, recommendations, notifications and admin still receive order queries.
   const orderQueries = orderQueriesModule;
   const pricingCatalog = new CatalogPricingSource(repositories.products);
   const pricing = new PricingService(
@@ -182,7 +179,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const orders = new OrdersService(repositories.orders, pricing, cart, inventory, outbox, tx, logger);
   const configuredLlm = overrides.llm === undefined ? createLLMProvider(env) : null;
   const llm = configuredLlm ?? overrides.llm ?? null;
-  const reviews = new ReviewsService(repositories.reviews, catalog, orderQueries, tx);
+  // Transitional: the assistant's tools still receive reviews as one object.
+  const reviews = reviewsService;
   const agentActions = new PendingActionService(cart, orders, env.AGENT_ACTION_TTL_MINUTES * 60_000);
   const agentTools = buildToolRegistry({
     catalog,
@@ -334,7 +332,6 @@ export function buildHttp(container: Container) {
   const idempotency = idempotent(infra.idempotency);
 
   const controllers = {
-    reviews: new ReviewsController(services.reviews),
     orders: new OrdersController(services.orders),
     payments: new PaymentsController(services.payments, services.paymentGateway),
     agent: new AgentController(services.agent, services.agentActions, services.agentUsage),
@@ -360,7 +357,7 @@ export function buildHttp(container: Container) {
     },
     { path: '/products', router: recommendationsRoutes(controllers.recommendations), rateLimits: { catalogRead: ['GET /**'] } },
     { path: '/products', router: catalogRoutes(), rateLimits: { catalogRead: ['GET /**'] } },
-    { path: '/reviews', router: reviewsRoutes(controllers.reviews, guards), rateLimits: { catalogRead: ['GET /product/**'] } },
+    { path: '/reviews', router: reviewsRoutes(), rateLimits: { catalogRead: ['GET /product/**'] } },
     { path: '/cart', router: cartRoutes() },
     {
       path: '/orders',

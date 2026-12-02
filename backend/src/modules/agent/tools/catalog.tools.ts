@@ -2,11 +2,12 @@ import { formatINR, PRODUCT_CATEGORIES, PRODUCT_SORTS, STORE_NAME, rupeesToPaise
 import { z } from 'zod';
 import type * as catalogService from '../../catalog/catalog.service';
 import type { ProductRecord } from '../../catalog/product.model';
-import type { ReviewsService } from '../../reviews/reviews.service';
+import type * as reviewsModule from '../../reviews/reviews.service';
 import { AgentTool, type ToolResult } from './agent-tool';
 
-// Transitional: the assistant still receives the catalog (now a function module) as a dependency.
+// Transitional: the tools are still classes and receive the catalog and reviews (now function modules) as dependencies.
 type CatalogService = typeof catalogService;
+type ReviewsService = typeof reviewsModule;
 
 const toPaise = (rupees?: number) => (rupees && rupees > 0 ? rupeesToPaise(rupees) : undefined);
 
