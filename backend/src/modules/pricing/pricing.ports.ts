@@ -1,6 +1,9 @@
 import type { Paise, ProductSelector } from '@storefront/contracts';
 import type { ProductRecord } from '../catalog/product.model';
-import type { ProductRepository } from '../catalog/product.repository';
+import type * as productRepository from '../catalog/product.repository';
+
+// Transitional: this class still receives the product repository (now a function module) as a dependency.
+type ProductRepository = typeof productRepository;
 
 export interface CatalogProduct {
   id: string;

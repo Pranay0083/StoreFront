@@ -1,6 +1,9 @@
 import { lineKey, MAX_CART_LINES, MAX_LINE_QTY, toCartLine, type CartItem, type CartLine, stockOf } from '@storefront/contracts';
-import type { ProductRepository } from '../catalog/product.repository';
+import type * as productRepository from '../catalog/product.repository';
 import type { CartRepository } from './cart.repository';
+
+// Transitional: this class still receives the product repository (now a function module) as a dependency.
+type ProductRepository = typeof productRepository;
 
 export class CartService {
   constructor(

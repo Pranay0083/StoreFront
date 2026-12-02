@@ -10,10 +10,12 @@ import type { ProductRecord } from './product.model';
 import { encodeCursor } from './product-cursor';
 import { ProductQueryBuilder } from './product-query.builder';
 import type { ProductSearch } from './product-search';
-import type { ProductRepository } from './product.repository';
+import type * as productRepository from './product.repository';
 
 // Transitional: this class still receives inventory (now a function module) through its constructor.
 type InventoryService = typeof inventoryModule;
+// Transitional: the product repository is a function module now; this class still receives it.
+type ProductRepository = typeof productRepository;
 
 export interface ProductPage {
   items: ProductRecord[];
@@ -101,7 +103,7 @@ export class CatalogService {
 
   async delete(id: string, actor: string): Promise<void> {
     const deleted = await this.tx.run(async session => {
-      if (!(await this.products.delete(id, session))) return false;
+      if (!(await this.products.deleteById(id, session))) return false;
       await this.changed(id, 'deleted', session);
       return true;
     });

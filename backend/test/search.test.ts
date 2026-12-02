@@ -7,10 +7,9 @@ import { EventBus } from '../src/core/events/event-bus';
 import { MongoDeadLetterStore } from '../src/core/queue/dead-letter.store';
 import { MemoryJobQueue } from '../src/core/queue/memory-job-queue';
 import { ProductModel } from '../src/modules/catalog/product.model';
-import { ProductRepository } from '../src/modules/catalog/product.repository';
-import { MeilisearchProvider } from '../src/modules/search/meilisearch.search';
-import { MongoTextSearch } from '../src/modules/search/mongo-text.search';
-import { SearchIndexer } from '../src/modules/search/search-indexer';
+import { meilisearchSearch } from '../src/modules/search/meilisearch.search';
+import { mongoTextSearch } from '../src/modules/search/mongo-text.search';
+import { registerSearchIndexer } from '../src/modules/search/search-indexer';
 import type { SearchProvider } from '../src/modules/search/search.provider';
 import { createProduct } from './helpers/factories';
 import { API, useTestApp } from './helpers/app';
@@ -83,7 +82,7 @@ function providerContract(name: string, make: () => SearchProvider, enabled = tr
   });
 }
 
-providerContract('mongo', () => new MongoTextSearch(new ProductRepository()));
+providerContract('mongo', () => mongoTextSearch);
 
 const meiliIndexes: string[] = [];
 providerContract(
@@ -91,7 +90,7 @@ providerContract(
   () => {
     const uid = `test_products_${randomUUID().slice(0, 8)}`;
     meiliIndexes.push(uid);
-    return new MeilisearchProvider({ host: MEILI_URL!, apiKey: MEILI_KEY, indexUid: uid }, new ProductRepository(), true);
+    return meilisearchSearch({ host: MEILI_URL!, apiKey: MEILI_KEY, indexUid: uid }, true);
   },
   Boolean(MEILI_URL),
 );
@@ -100,7 +99,7 @@ describe.skipIf(!MEILI_URL)('meilisearch specifics', () => {
   it('tolerates typos and keeps the index in sync through catalog events', async () => {
     const uid = `test_products_${randomUUID().slice(0, 8)}`;
     meiliIndexes.push(uid);
-    const provider = new MeilisearchProvider({ host: MEILI_URL!, apiKey: MEILI_KEY, indexUid: uid }, new ProductRepository(), true);
+    const provider = meilisearchSearch({ host: MEILI_URL!, apiKey: MEILI_KEY, indexUid: uid }, true);
     await provider.configure();
     await provider.index(await seedCatalog());
 
@@ -108,7 +107,7 @@ describe.skipIf(!MEILI_URL)('meilisearch specifics', () => {
 
     const bus = new EventBus();
     const jobs = new MemoryJobQueue(new MongoDeadLetterStore(), pino({ level: 'silent' }));
-    new SearchIndexer(provider, new ProductRepository()).register({ bus, jobs });
+    registerSearchIndexer({ bus, jobs }, provider);
     const added = await createProduct({ title: 'Linen Bucket Hat', category: 'Accessories' });
     const [handler] = bus.handlersFor('ProductChanged');
     await handler.run(domainEvent('ProductChanged', String(added._id), { productId: String(added._id), change: 'created' }), {

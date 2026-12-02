@@ -7,7 +7,7 @@ import { slugify } from '../../core/text';
 import { hashPassword } from '../../modules/auth/auth.service';
 import { UserModel } from '../../modules/auth/user.model';
 import { ProductModel } from '../../modules/catalog/product.model';
-import { ProductRepository } from '../../modules/catalog/product.repository';
+import * as productRepository from '../../modules/catalog/product.repository';
 import { recordOpeningBalances } from '../../modules/inventory/opening-balances';
 import { generateOrderNumber } from '../../modules/orders/order-number';
 import { OrderModel } from '../../modules/orders/order.model';
@@ -176,7 +176,6 @@ export async function seedDemoData(env: Pick<Env, 'ADMIN_EMAIL' | 'ADMIN_PASSWOR
   }
   await OrderModel.insertMany(orders);
 
-  const productRepository = new ProductRepository();
   const comments = [
     'Exceptional quality — the fabric feels far above this price point.',
     'Fits true to size and the finishing is immaculate.',

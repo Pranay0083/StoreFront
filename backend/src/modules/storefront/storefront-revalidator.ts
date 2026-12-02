@@ -2,9 +2,12 @@ import { MAX_REVALIDATE_TAGS, REVALIDATE_SECRET_HEADER, STOREFRONT_TAGS } from '
 import type { Wiring } from '../../core/lifecycle';
 import type { logger as appLogger } from '../../core/logger';
 import { UnrecoverableJobError, type JobQueue } from '../../core/queue/job-queue';
-import type { ProductRepository } from '../catalog/product.repository';
+import type * as productRepository from '../catalog/product.repository';
 import { SCHEDULE_HORIZON_MS } from '../pricing/domain/schedule';
 import type { LivePromotions } from '../pricing/promotion.cache';
+
+// Transitional: this class still receives the product repository (now a function module) as a dependency.
+type ProductRepository = typeof productRepository;
 
 const REVALIDATE_STOREFRONT_JOB = 'storefront.revalidate';
 const OFFER_BOUNDARY_JOB = 'storefront.offer-boundary';

@@ -1,11 +1,13 @@
 import { sizesInStock } from '@storefront/contracts';
-import type { FacetCount, ProductSort, ProductSuggestion } from '@storefront/contracts';
-import { Meilisearch, type Index } from 'meilisearch';
+import type { FacetCount, ProductSort } from '@storefront/contracts';
+import { Meilisearch } from 'meilisearch';
+import { moduleLogger } from '../../core/logger';
 import { SORT_FIELDS } from '../catalog/product-cursor';
 import type { ProductRecord } from '../catalog/product.model';
-import type { ProductSearchResults, ProductTextQuery } from '../catalog/product-search';
-import type { ProductRepository } from '../catalog/product.repository';
+import * as products from '../catalog/product.repository';
 import type { SearchProvider } from './search.provider';
+
+const log = moduleLogger('search.meilisearch');
 
 interface ProductDocument {
   id: string;
@@ -49,84 +51,87 @@ const facetCounts = (distribution: Record<string, number> | undefined): FacetCou
     .map(([value, count]) => ({ value, count }))
     .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
 
-/** Meilisearch provider: typo-tolerant relevance, prefix search for autocomplete, native facet counts. */
-export class MeilisearchProvider implements SearchProvider {
-  readonly name = 'meilisearch' as const;
-  readonly requiresIndexing = true;
-  private readonly client: Meilisearch;
-  private readonly index_: Index<ProductDocument>;
+/**
+ * Meilisearch provider: typo-tolerant relevance, prefix search for autocomplete, native facet counts.
+ * `waitForTasks` makes writes wait until Meilisearch has applied them (the reindex CLI and tests).
+ */
+export function meilisearchSearch(config: { host: string; apiKey?: string; indexUid: string }, waitForTasks = false): SearchProvider {
+  const client = new Meilisearch({ host: config.host, ...(config.apiKey && { apiKey: config.apiKey }) });
+  const meiliIndex = client.index<ProductDocument>(config.indexUid);
 
-  private readonly indexUid: string;
-
-  constructor(
-    config: { host: string; apiKey?: string; indexUid: string },
-    private readonly products: Pick<ProductRepository, 'findManyByIds'>,
-    private readonly waitForTasks = false,
-  ) {
-    this.client = new Meilisearch({ host: config.host, ...(config.apiKey && { apiKey: config.apiKey }) });
-    this.indexUid = config.indexUid;
-    this.index_ = this.client.index<ProductDocument>(config.indexUid);
-  }
-
-  async configure(): Promise<void> {
-    await this.client.createIndex(this.indexUid, { primaryKey: 'id' }).waitTask();
-    await this.index_
-      .updateSettings({
-        searchableAttributes: ['title', 'category', 'description'],
-        filterableAttributes: ['category', 'sizesInStock', 'price', 'featured'],
-        sortableAttributes: ['price', 'createdAtTs', 'rating'],
-        rankingRules: ['sort', 'words', 'typo', 'proximity', 'attribute', 'exactness'],
-        displayedAttributes: ['id', 'slug', 'title', 'category', 'price'],
-        typoTolerance: { enabled: true, minWordSizeForTypos: { oneTypo: 4, twoTypos: 8 } },
-      })
-      .waitTask();
-  }
-
-  /** Meilisearch ranks and counts; the products themselves are loaded from Mongo in its order. */
-  async search(query: ProductTextQuery): Promise<ProductSearchResults> {
-    const filter: string[] = [];
-    if (query.category) filter.push(`category = ${quote(query.category)}`);
-    if (query.size) filter.push(`sizesInStock = ${quote(query.size)}`);
-    if (query.minPrice) filter.push(`price >= ${query.minPrice}`);
-    if (query.maxPrice) filter.push(`price <= ${query.maxPrice}`);
-    if (query.featured) filter.push('featured = true');
-    const res = await this.index_.search(query.q, {
-      filter,
-      limit: query.limit,
-      offset: (query.page - 1) * query.limit,
-      facets: ['category', 'sizesInStock'],
-      attributesToRetrieve: ['id'],
-      ...(query.sort && { sort: [sortRule(query.sort)] }),
-    });
-    const found = new Map((await this.products.findManyByIds(res.hits.map(h => h.id))).map(p => [String(p._id), p]));
-    return {
-      items: res.hits.map(h => found.get(h.id)).filter((p): p is ProductRecord => Boolean(p)),
-      total: res.estimatedTotalHits ?? res.hits.length,
-      facets: { categories: facetCounts(res.facetDistribution?.category), sizes: facetCounts(res.facetDistribution?.sizesInStock) },
-    };
-  }
-
-  async suggest(prefix: string, limit: number): Promise<ProductSuggestion[]> {
-    if (!prefix.trim()) return [];
-    const res = await this.index_.search(prefix, { limit, attributesToRetrieve: ['slug', 'title', 'category', 'price'] });
-    return res.hits.map(h => ({ slug: h.slug, title: h.title, category: h.category, price: h.price }));
-  }
-
-  async index(products: ProductRecord[]): Promise<void> {
-    if (!products.length) return;
-    const task = this.index_.addDocuments(products.map(toDocument), { primaryKey: 'id' });
-    if (this.waitForTasks) await task.waitTask();
+  const settle = async (task: ReturnType<typeof meiliIndex.addDocuments>) => {
+    if (waitForTasks) await task.waitTask();
     else await task;
-  }
+  };
 
-  async remove(productIds: string[]): Promise<void> {
-    if (!productIds.length) return;
-    const task = this.index_.deleteDocuments(productIds);
-    if (this.waitForTasks) await task.waitTask();
-    else await task;
-  }
+  return {
+    name: 'meilisearch',
+    requiresIndexing: true,
 
-  ping(): Promise<boolean> {
-    return this.client.isHealthy();
-  }
+    async configure() {
+      log.debug({ index: config.indexUid }, 'Meilisearch: creating the index and applying its settings');
+      await client.createIndex(config.indexUid, { primaryKey: 'id' }).waitTask();
+      await meiliIndex
+        .updateSettings({
+          searchableAttributes: ['title', 'category', 'description'],
+          filterableAttributes: ['category', 'sizesInStock', 'price', 'featured'],
+          sortableAttributes: ['price', 'createdAtTs', 'rating'],
+          rankingRules: ['sort', 'words', 'typo', 'proximity', 'attribute', 'exactness'],
+          displayedAttributes: ['id', 'slug', 'title', 'category', 'price'],
+          typoTolerance: { enabled: true, minWordSizeForTypos: { oneTypo: 4, twoTypos: 8 } },
+        })
+        .waitTask();
+      log.debug({ index: config.indexUid }, 'Meilisearch: index configured');
+    },
+
+    /** Meilisearch ranks and counts; the products themselves are loaded from Mongo in its order. */
+    async search(query) {
+      const filter: string[] = [];
+      if (query.category) filter.push(`category = ${quote(query.category)}`);
+      if (query.size) filter.push(`sizesInStock = ${quote(query.size)}`);
+      if (query.minPrice) filter.push(`price >= ${query.minPrice}`);
+      if (query.maxPrice) filter.push(`price <= ${query.maxPrice}`);
+      if (query.featured) filter.push('featured = true');
+      log.debug({ q: query.q, filter, page: query.page, sort: query.sort ?? null }, 'Meilisearch: searching');
+      const res = await meiliIndex.search(query.q, {
+        filter,
+        limit: query.limit,
+        offset: (query.page - 1) * query.limit,
+        facets: ['category', 'sizesInStock'],
+        attributesToRetrieve: ['id'],
+        ...(query.sort && { sort: [sortRule(query.sort)] }),
+      });
+      log.debug(
+        { q: query.q, hits: res.hits.length, estimatedTotal: res.estimatedTotalHits },
+        'Meilisearch: got the hits, loading the products from Mongo',
+      );
+      const found = new Map((await products.findManyByIds(res.hits.map(h => h.id))).map(p => [String(p._id), p]));
+      return {
+        items: res.hits.map(h => found.get(h.id)).filter((p): p is ProductRecord => Boolean(p)),
+        total: res.estimatedTotalHits ?? res.hits.length,
+        facets: { categories: facetCounts(res.facetDistribution?.category), sizes: facetCounts(res.facetDistribution?.sizesInStock) },
+      };
+    },
+
+    async suggest(prefix, limit) {
+      if (!prefix.trim()) return [];
+      log.debug({ prefix, limit }, 'Meilisearch: prefix search for suggestions');
+      const res = await meiliIndex.search(prefix, { limit, attributesToRetrieve: ['slug', 'title', 'category', 'price'] });
+      return res.hits.map(h => ({ slug: h.slug, title: h.title, category: h.category, price: h.price }));
+    },
+
+    async index(batch) {
+      if (!batch.length) return;
+      log.debug({ index: config.indexUid, products: batch.length, waitForTasks }, 'Meilisearch: upserting documents');
+      await settle(meiliIndex.addDocuments(batch.map(toDocument), { primaryKey: 'id' }));
+    },
+
+    async remove(productIds) {
+      if (!productIds.length) return;
+      log.debug({ index: config.indexUid, products: productIds.length, waitForTasks }, 'Meilisearch: deleting documents');
+      await settle(meiliIndex.deleteDocuments(productIds));
+    },
+
+    ping: () => client.isHealthy(),
+  };
 }

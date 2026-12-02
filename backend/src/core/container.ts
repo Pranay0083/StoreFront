@@ -46,8 +46,9 @@ import { StorefrontRevalidator } from '../modules/storefront/storefront-revalida
 import { OffersController, offersRoutes, productBundlesRoutes } from '../modules/offers/offers.routes';
 import { OffersService } from '../modules/offers/offers.service';
 import { apiSpec, docsUiRoutes, openApiRoutes } from '../modules/docs/docs.routes';
-import { createSearch } from '../modules/search/search.factory';
-import { ProductRepository } from '../modules/catalog/product.repository';
+import { registerSearchIndexer } from '../modules/search/search-indexer';
+import { createSearchEngine, setSearchEngine } from '../modules/search/search.engine';
+import * as productRepository from '../modules/catalog/product.repository';
 import { McpController } from '../modules/mcp/mcp.controller';
 import { AbandonedCartReminder } from '../modules/notifications/abandoned-cart';
 import { consoleProvider, type ShortMessage } from '../modules/notifications/channels';
@@ -128,7 +129,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     users: userRepository,
     inventoryMovements: inventoryMovementRepository,
     stock: stockRepository,
-    products: new ProductRepository(),
+    products: productRepository,
     reviews: new ReviewRepository(),
     carts: new CartRepository(),
     orders: new OrderRepository(),
@@ -154,8 +155,10 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
   // Transitional: catalog and orders still receive inventory as one object.
   const inventory = inventoryService;
-  const search = createSearch(env, repositories.products);
-  const catalog = new CatalogService(repositories.products, inventory, tx, outbox, search.engine);
+  const search = createSearchEngine(env);
+  // Migrated modules search through searchEngine() instead of receiving it.
+  setSearchEngine(search);
+  const catalog = new CatalogService(repositories.products, inventory, tx, outbox, search);
   const cachedCatalog = new CachingCatalog(catalog, infra.cache, env.CATALOG_CACHE_TTL_SECONDS, metrics.cacheObserver());
   const cart = new CartService(repositories.carts, repositories.products);
   const promotionCache = new PromotionCache(repositories.promotions, infra.pubsub, logger);
@@ -238,7 +241,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
 
   const background = new Background({ bus: eventBus, jobs }, [
     relay,
-    search.indexer,
+    wiring => registerSearchIndexer(wiring),
     cachedCatalog,
     offers,
     ({ bus }) => registerBusinessMetricHandlers(bus),
@@ -281,7 +284,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     adminUsers: new AdminUsersService(repositories.users),
     catalog,
     cachedCatalog,
-    search: search.engine,
+    search,
     inventory,
     reviews,
     cart,
@@ -312,7 +315,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const health = new HealthMonitor([
     mongoCheck,
     { name: 'queue', critical: true, check: () => jobs.ping() },
-    ...(search.engine.requiresIndexing ? [{ name: 'search', critical: false, check: () => search.engine.ping() }] : []),
+    ...(search.requiresIndexing ? [{ name: 'search', critical: false, check: () => search.ping() }] : []),
   ]);
 
   return { env, infra, jobs, metrics, health, tx, eventBus, background, repositories, services };

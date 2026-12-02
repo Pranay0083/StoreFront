@@ -3,8 +3,11 @@ import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
 import type { UserDirectory } from '../auth/user.repository';
 import type { CartRepository } from '../cart/cart.repository';
-import type { ProductRepository } from '../catalog/product.repository';
+import type * as productRepository from '../catalog/product.repository';
 import type { NotificationDispatcher } from './notification.service';
+
+// Transitional: this class still receives the product repository (now a function module) as a dependency.
+type ProductRepository = typeof productRepository;
 
 const SCAN_ABANDONED_CARTS_JOB = 'notifications.scan-abandoned-carts';
 /** Carts older than this are stale; reminding about them reads as spam. */
