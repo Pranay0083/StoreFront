@@ -10,6 +10,8 @@ import { PromotionRedemptionModel as Redemption } from '../src/modules/pricing/p
 import { PromotionModel as Promotion } from '../src/modules/pricing/promotion.model';
 import { ADDRESS, createProduct, createPromotion, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
+import * as inventoryService from '../src/modules/inventory/inventory.service';
+import * as reservationJobs from '../src/modules/orders/reservation-jobs';
 
 const t = useTestApp();
 
@@ -21,7 +23,7 @@ const outboxNames = async (aggregateId: string) =>
       .sort({ occurredAt: 1 })
       .lean()
   ).map(e => e.name);
-const drain = () => t.container.services.relay.drain();
+const drain = () => t.container.relay.drain();
 const usedCount = async (code: string) => (await Promotion.findOne({ code }).lean())!.usedCount;
 
 async function product(overrides: Record<string, unknown> = {}) {
@@ -54,7 +56,7 @@ describe('checkout reservations', () => {
   it('rolls back the stock it took when a later step of checkout fails', async () => {
     const buyer = await createUser();
     const p = await product({ price: 200_000 });
-    await createPromotion(t.container.services, { code: 'ONCE', usageLimit: 1, conditions: undefined });
+    await createPromotion({ code: 'ONCE', usageLimit: 1, conditions: undefined });
     await t
       .http()
       .post(`${API}/pricing/quote`)
@@ -84,7 +86,7 @@ describe('checkout reservations', () => {
 
     expect(await stockOf(p._id, 'M')).toBe(0);
     expect(await Order.countDocuments()).toBe(1);
-    expect(await t.container.services.inventory.reconcile()).toMatchObject({ ok: true });
+    expect(await inventoryService.reconcile()).toMatchObject({ ok: true });
   });
 
   it('refuses a sold-out variant before opening a transaction', async () => {
@@ -102,7 +104,7 @@ describe('checkout reservations', () => {
 
   it('never over-redeems a limited promotion under 20 concurrent checkouts', async () => {
     const p = await product({ price: 200_000, sizes: [{ size: 'M', stock: 100 }] });
-    const promo = await createPromotion(t.container.services, { code: 'FIRST5', usageLimit: 5, conditions: undefined });
+    const promo = await createPromotion({ code: 'FIRST5', usageLimit: 5, conditions: undefined });
     const buyers = await Promise.all(Array.from({ length: 20 }, () => createUser()));
 
     const results = await Promise.all(buyers.map(b => checkout(b.token, p._id, { codes: ['FIRST5'] })));
@@ -114,7 +116,7 @@ describe('checkout reservations', () => {
     expect(await usedCount('FIRST5')).toBe(5);
     expect(await Redemption.countDocuments({ 'promotions.promotionId': promo._id, status: 'reserved' })).toBe(5);
     expect(await stockOf(p._id, 'M')).toBe(95);
-    expect(await t.container.services.inventory.reconcile()).toMatchObject({ ok: true });
+    expect(await inventoryService.reconcile()).toMatchObject({ ok: true });
   });
 });
 
@@ -122,12 +124,12 @@ describe('reservation expiry', () => {
   it('cancels unpaid orders after the payment window, returns stock and the promotion use', async () => {
     const buyer = await createUser();
     const p = await product({ price: 200_000 });
-    await createPromotion(t.container.services);
+    await createPromotion();
     const order = (await checkout(buyer.token, p._id, { codes: ['WELCOME10'] }, 2).expect(201)).body;
     expect(await stockOf(p._id, 'M')).toBe(8);
     expect(await usedCount('WELCOME10')).toBe(1);
 
-    const sweeper = t.container.services.reservations;
+    const sweeper = reservationJobs;
     expect(await sweeper.sweep(new Date())).toBe(0);
     expect(await sweeper.sweep(new Date(Date.now() + 16 * 60_000))).toBe(1);
     expect(await sweeper.sweep(new Date(Date.now() + 16 * 60_000))).toBe(0);
@@ -140,7 +142,7 @@ describe('reservation expiry', () => {
     await drain();
     expect(await usedCount('WELCOME10')).toBe(0);
     expect(await outboxNames(order._id)).toEqual(['OrderPlaced', 'OrderCancelled']);
-    expect(await t.container.services.inventory.reconcile()).toMatchObject({ ok: true });
+    expect(await inventoryService.reconcile()).toMatchObject({ ok: true });
   });
 
   it('refuses to start a payment once the window has passed', async () => {
@@ -174,7 +176,7 @@ describe('order events', () => {
   it('releases stock and the promotion use when a customer cancels before paying', async () => {
     const buyer = await createUser();
     const p = await product({ price: 200_000 });
-    await createPromotion(t.container.services);
+    await createPromotion();
     const order = (await checkout(buyer.token, p._id, { codes: ['WELCOME10'] }, 4).expect(201)).body;
     expect(await usedCount('WELCOME10')).toBe(1);
 

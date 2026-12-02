@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
 import { waitFor } from './helpers/wait';
+import { realtimeHub } from '../src/modules/realtime/realtime.hub';
 
 const t = useTestApp();
 let server: Server;
@@ -15,7 +16,7 @@ beforeAll(() => {
 });
 
 afterAll(async () => {
-  t.container.services.realtime.close();
+  realtimeHub().close();
   await new Promise(r => server.close(r));
 });
 

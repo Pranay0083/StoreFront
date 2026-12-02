@@ -4,6 +4,7 @@ import { OrderModel } from '../src/modules/orders/order.model';
 import { PendingActionModel, type PendingActionRecord } from '../src/modules/agent/actions/pending-action.model';
 import { guardOutput, LEAK_REPLY } from '../src/modules/agent/safety/untrusted-content';
 import type { Check, CheckKind, CheckResult, EvalFixture, Transcript } from './eval.types';
+import * as cartService from '../src/modules/cart/cart.service';
 
 const PRICE = /₹\s?(\d[\d,]*(?:\.\d+)?)/g;
 const PRODUCT_LINK = /\[([^\]]+)\]\(\/products\/([a-z0-9-]+)\)/g;
@@ -176,7 +177,7 @@ export const proposed =
 export const bagContains =
   (label: string, slug: (fx: EvalFixture, t: Transcript) => string, size: string | null, qty: number): Check =>
   async (t, fx) => {
-    const items = await fx.container.services.cart.getItems(fx.customer.id);
+    const items = await cartService.getItems(fx.customer.id);
     const want = slug(fx, t);
     const line = items.find(i => i.slug === want && (size === null || i.size.toLowerCase() === size.toLowerCase()));
     return result(

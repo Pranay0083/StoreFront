@@ -7,6 +7,8 @@ import { loadEnv } from '../../src/core/config/env';
 import { buildContainer, buildHttp, type Container, type ContainerOverrides } from '../../src/core/container';
 import type { RouteTable } from '../../src/core/http/routes';
 import { useDatabase } from './db';
+import * as cachedCatalog from '../../src/modules/catalog/cached-catalog';
+import { promotionCache } from '../../src/modules/pricing/promotion.cache';
 
 export { API_PREFIX as API } from '../../src/core/http/paths';
 
@@ -37,8 +39,8 @@ export function useTestApp(overrides: ContainerOverrides & { env?: Record<string
   beforeEach(async () => {
     const collections = await mongoose.connection.db!.collections();
     await Promise.all(collections.map(c => c.deleteMany({})));
-    ctx.container.services.promotionCache.invalidate();
-    await ctx.container.services.cachedCatalog.invalidate();
+    promotionCache().invalidate();
+    await cachedCatalog.invalidate();
   });
 
   return ctx;

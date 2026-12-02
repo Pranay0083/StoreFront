@@ -45,7 +45,8 @@ export function setNotificationChannels(channels: NotificationChannels): void {
   current = channels;
 }
 
-function notificationChannels(): NotificationChannels {
+/** The channels set at startup; tests read the console providers' `sent` messages through it. */
+export function notificationChannels(): NotificationChannels {
   if (!current) throw new Error('Notification channels not set: call setNotificationChannels() at startup');
   return current;
 }

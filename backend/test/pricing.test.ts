@@ -5,6 +5,7 @@ import { PromotionRedemptionModel } from '../src/modules/pricing/promotion-redem
 import { QuoteModel } from '../src/modules/pricing/quote.model';
 import { API, bearer, useTestApp } from './helpers/app';
 import { createProduct, createUser } from './helpers/factories';
+import * as pricingService from '../src/modules/pricing/pricing.service';
 
 const t = useTestApp();
 
@@ -82,7 +83,7 @@ describe('POST /pricing/quote', () => {
     expect(quote.contentHash).toMatch(/^[a-f0-9]{64}$/);
     expect(new Date(quote.expiresAt).getTime()).toBeGreaterThan(Date.now() + 9 * 60_000);
 
-    const pricing = t.container.services.pricing;
+    const pricing = pricingService;
     const cart = { items: [item(jeans), item(shirt)], codes: ['WELCOME10'] };
     const verified = await pricing.verifyQuote(quote.quoteId, cart, {});
     expect(verified.total).toBe(549_900);
@@ -90,7 +91,7 @@ describe('POST /pricing/quote', () => {
 
   it('rejects verification when the cart, customer, prices or expiry no longer match', async () => {
     const { shirt } = await catalog();
-    const pricing = t.container.services.pricing;
+    const pricing = pricingService;
     const cart = { items: [item(shirt)] };
     const { quoteId } = await pricing.quote(cart, {});
 
@@ -176,7 +177,7 @@ describe('PricingEngine.redeem / release', () => {
     const token = await admin();
     const unlimited = await createPromotion(token, { name: 'Unlimited', action: { type: 'percentOff', percent: 5 } });
     const limited = await createPromotion(token, { name: 'Last one', usageLimit: 1, action: { type: 'freeShipping' } });
-    const { pricing } = t.container.services;
+    const pricing = pricingService;
     const both = [applied(unlimited, 'Unlimited'), applied(limited, 'Last one')];
 
     const first = owner();
@@ -194,7 +195,7 @@ describe('PricingEngine.redeem / release', () => {
   it('releases an order’s uses exactly once', async () => {
     const token = await admin();
     const limited = await createPromotion(token, { name: 'Two only', usageLimit: 2, action: { type: 'freeShipping' } });
-    const { pricing } = t.container.services;
+    const pricing = pricingService;
     const order = owner();
     await t.container.tx.run(session => pricing.redeem(order, [applied(limited, 'Two only')], session));
 

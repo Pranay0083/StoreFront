@@ -8,10 +8,11 @@ import { recordOpeningBalances } from '../src/modules/inventory/opening-balances
 import { StockReservationModel as Reservation } from '../src/modules/inventory/stock-reservation.model';
 import { createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
+import * as inventoryService from '../src/modules/inventory/inventory.service';
+import * as movementLedger from '../src/modules/inventory/inventory-movement.repository';
 
 const t = useTestApp();
 
-const inventory = () => t.container.services.inventory;
 const tx = () => t.container.tx;
 const stockOf = async (productId: unknown, size: string) =>
   (await Product.findById(productId).lean())!.sizes.find(s => s.size === size)!.stock;
@@ -33,7 +34,7 @@ describe('inventory reservations', () => {
     ];
 
     const err = await tx()
-      .run(s => inventory().reserve(orderId, items, inFuture(), 'test', s))
+      .run(s => inventoryService.reserve(orderId, items, inFuture(), 'test', s))
       .catch(e => e);
     expect(err).toBeInstanceOf(InsufficientStockError);
     expect(err.message).toBe(`Only 2 left of ${product.title} (L)`);
@@ -47,17 +48,17 @@ describe('inventory reservations', () => {
     const orderId = String(new Types.ObjectId());
     const items = [{ productId: String(product._id), size: 'M', qty: 4, title: product.title }];
 
-    await tx().run(s => inventory().reserve(orderId, items, inFuture(), 'user:1', s));
+    await tx().run(s => inventoryService.reserve(orderId, items, inFuture(), 'user:1', s));
     expect(await stockOf(product._id, 'M')).toBe(6);
 
-    expect(await tx().run(s => inventory().commit(orderId, 'system:pay', s))).toBe(true);
-    expect(await tx().run(s => inventory().commit(orderId, 'system:pay', s))).toBe(false);
-    expect(await tx().run(s => inventory().release(orderId, 'system', 'too late', s))).toBe(false);
+    expect(await tx().run(s => inventoryService.commit(orderId, 'system:pay', s))).toBe(true);
+    expect(await tx().run(s => inventoryService.commit(orderId, 'system:pay', s))).toBe(false);
+    expect(await tx().run(s => inventoryService.release(orderId, 'system', 'too late', s))).toBe(false);
     expect(await stockOf(product._id, 'M')).toBe(6);
 
     const line = (qty: number) => [{ productId: String(product._id), size: 'M', qty }];
     expect(
-      await tx().run(s => inventory().restockRefund(orderId, line(1), { shipped: true, actor: 'system:refund', note: 'Refunded' }, s)),
+      await tx().run(s => inventoryService.restockRefund(orderId, line(1), { shipped: true, actor: 'system:refund', note: 'Refunded' }, s)),
     ).toBe(true);
     expect(await stockOf(product._id, 'M')).toBe(7);
     expect(await Reservation.findOne({ orderId }).lean()).toMatchObject({
@@ -65,39 +66,39 @@ describe('inventory reservations', () => {
       items: [{ qty: 4, returnedQty: 1 }],
     });
     await expect(
-      tx().run(s => inventory().restockRefund(orderId, line(4), { shipped: true, actor: 'system:refund', note: 'Too many' }, s)),
+      tx().run(s => inventoryService.restockRefund(orderId, line(4), { shipped: true, actor: 'system:refund', note: 'Too many' }, s)),
     ).rejects.toThrow(/Cannot return 4/);
     expect(
-      await tx().run(s => inventory().restockRefund(orderId, line(3), { shipped: true, actor: 'system:refund', note: 'Refunded' }, s)),
+      await tx().run(s => inventoryService.restockRefund(orderId, line(3), { shipped: true, actor: 'system:refund', note: 'Refunded' }, s)),
     ).toBe(true);
     expect(
-      await tx().run(s => inventory().restockRefund(orderId, line(1), { shipped: true, actor: 'system:refund', note: 'Again' }, s)),
+      await tx().run(s => inventoryService.restockRefund(orderId, line(1), { shipped: true, actor: 'system:refund', note: 'Again' }, s)),
     ).toBe(false);
     expect(await stockOf(product._id, 'M')).toBe(10);
     expect(await Reservation.findOne({ orderId }).lean()).toMatchObject({ status: 'returned' });
 
-    const types = (await t.container.repositories.inventoryMovements.list({ orderId })).map(m => [m.type, m.delta]).reverse();
+    const types = (await movementLedger.list({ orderId })).map(m => [m.type, m.delta]).reverse();
     expect(types).toEqual([
       ['RESERVE', -4],
       ['SALE', 0],
       ['RETURN', 1],
       ['RETURN', 3],
     ]);
-    expect(await inventory().reconcile()).toMatchObject({ ok: true, mismatches: [] });
+    expect(await inventoryService.reconcile()).toMatchObject({ ok: true, mismatches: [] });
   });
 
   it('releases an unpaid reservation exactly once', async () => {
     const product = await productWithBaseline();
     const orderId = String(new Types.ObjectId());
     await tx().run(s =>
-      inventory().reserve(orderId, [{ productId: String(product._id), size: 'L', qty: 2, title: product.title }], inFuture(), 'u', s),
+      inventoryService.reserve(orderId, [{ productId: String(product._id), size: 'L', qty: 2, title: product.title }], inFuture(), 'u', s),
     );
     expect(await stockOf(product._id, 'L')).toBe(0);
 
-    const results = await Promise.all([1, 2, 3].map(() => tx().run(s => inventory().release(orderId, 'system:expiry', 'Expired', s))));
+    const results = await Promise.all([1, 2, 3].map(() => tx().run(s => inventoryService.release(orderId, 'system:expiry', 'Expired', s))));
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(await stockOf(product._id, 'L')).toBe(2);
-    expect(await inventory().reconcile()).toMatchObject({ ok: true });
+    expect(await inventoryService.reconcile()).toMatchObject({ ok: true });
   });
 
   it('lists only active reservations that have expired', async () => {
@@ -105,9 +106,9 @@ describe('inventory reservations', () => {
     const expired = String(new Types.ObjectId());
     const live = String(new Types.ObjectId());
     const line = [{ productId: String(product._id), size: 'M', qty: 1, title: product.title }];
-    await tx().run(s => inventory().reserve(expired, line, new Date(Date.now() - 1_000), 'u', s));
-    await tx().run(s => inventory().reserve(live, line, inFuture(), 'u', s));
-    expect(await inventory().expiredReservations(new Date())).toEqual([expired]);
+    await tx().run(s => inventoryService.reserve(expired, line, new Date(Date.now() - 1_000), 'u', s));
+    await tx().run(s => inventoryService.reserve(live, line, inFuture(), 'u', s));
+    expect(await inventoryService.expiredReservations(new Date())).toEqual([expired]);
   });
 });
 
@@ -140,7 +141,7 @@ describe('inventory ledger', () => {
       })
       .expect(200);
 
-    const movements = (await t.container.repositories.inventoryMovements.list({ productId: id })).reverse();
+    const movements = (await movementLedger.list({ productId: id })).reverse();
     expect(movements.map(m => [m.type, m.size, m.delta, m.note])).toEqual([
       ['ADJUST', 'M', 5, 'Opening balance'],
       ['ADJUST', 'M', -2, 'Manual stock edit'],
@@ -155,17 +156,17 @@ describe('inventory ledger', () => {
   it('detects stock changed outside the ledger', async () => {
     const product = await productWithBaseline();
     await Product.updateOne({ _id: product._id, 'sizes.size': 'M' }, { $inc: { 'sizes.$.stock': -3 } });
-    const report = await inventory().reconcile();
+    const report = await inventoryService.reconcile();
     expect(report.ok).toBe(false);
     expect(report.mismatches).toEqual([{ productId: String(product._id), title: product.title, size: 'M', stock: 7, ledger: 10 }]);
   });
 
   it('backfills opening balances idempotently', async () => {
     await createProduct();
-    expect((await inventory().reconcile()).ok).toBe(false);
+    expect((await inventoryService.reconcile()).ok).toBe(false);
     expect(await recordOpeningBalances(mongoose.connection.db!)).toBe(2);
     expect(await recordOpeningBalances(mongoose.connection.db!)).toBe(0);
-    expect((await inventory().reconcile()).ok).toBe(true);
+    expect((await inventoryService.reconcile()).ok).toBe(true);
   });
 
   it('restricts ledger endpoints to admins', async () => {

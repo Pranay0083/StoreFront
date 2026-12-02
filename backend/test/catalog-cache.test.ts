@@ -4,6 +4,7 @@ import { ProductModel } from '../src/modules/catalog/product.model';
 import { recordOpeningBalances } from '../src/modules/inventory/opening-balances';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
+import * as catalogService from '../src/modules/catalog/catalog.service';
 
 const t = useTestApp();
 
@@ -52,7 +53,7 @@ describe('catalog read cache', () => {
     const product = await createProduct({ title: 'Imported Tee', price: 100_000 });
     expect((await t.http().get(`${API}/products/${product.slug}`)).body.price).toBe(100_000);
 
-    await t.container.services.catalog.update(String(product._id), { price: 90_000 }, 'admin:test');
+    await catalogService.update(String(product._id), { price: 90_000 }, 'admin:test');
     await t.settle();
     expect((await t.http().get(`${API}/products/${product.slug}`)).body.price).toBe(90_000);
   });

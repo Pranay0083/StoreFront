@@ -10,8 +10,9 @@ import { recordOpeningBalances } from '../src/modules/inventory/opening-balances
 import { OrderModel } from '../src/modules/orders/order.model';
 import { ReviewModel } from '../src/modules/reviews/review.model';
 import { useTestApp } from './helpers/app';
+import * as inventoryService from '../src/modules/inventory/inventory.service';
 
-const t = useTestApp();
+useTestApp();
 const ENV = { ADMIN_EMAIL: 'admin@test.dev', ADMIN_PASSWORD: undefined };
 
 /** The launch catalogue that stores seeded before the expansion already hold. */
@@ -122,7 +123,7 @@ describe('additive demo seeding', { timeout: 60_000 }, () => {
   it('seeds every product on a fresh database with a reconciled ledger', async () => {
     expect(await seedDemoData(ENV)).toEqual({ catalogSeeded: true, productsAdded: DEMO_PRODUCTS.length });
     expect(await ProductModel.countDocuments()).toBe(DEMO_PRODUCTS.length);
-    expect(await t.container.services.inventory.reconcile()).toMatchObject({ ok: true, mismatches: [] });
+    expect(await inventoryService.reconcile()).toMatchObject({ ok: true, mismatches: [] });
   });
 
   it('tops up a launch-era store with the missing products and leaves its own products untouched', async () => {
@@ -144,7 +145,7 @@ describe('additive demo seeding', { timeout: 60_000 }, () => {
     expect(await movements().countDocuments({ productId: { $in: before.map(p => new mongoose.Types.ObjectId(p._id)) } })).toBe(
       ledgerBefore,
     );
-    expect(await t.container.services.inventory.reconcile()).toMatchObject({ ok: true, mismatches: [] });
+    expect(await inventoryService.reconcile()).toMatchObject({ ok: true, mismatches: [] });
   });
 
   it('adds nothing when run again', async () => {
@@ -164,7 +165,7 @@ describe('additive demo seeding', { timeout: 60_000 }, () => {
 
     await seedDemoData(ENV);
 
-    const report = await t.container.services.inventory.reconcile();
+    const report = await inventoryService.reconcile();
     expect(report.ok).toBe(false);
     expect(report.mismatches).toEqual([expect.objectContaining({ size: 'UK 8', stock: 14, ledger: 11 })]);
   });

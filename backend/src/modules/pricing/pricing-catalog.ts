@@ -28,13 +28,6 @@ export interface PieceQuery {
   createdBefore?: Date;
 }
 
-/** Transitional: offers is still a class and receives this module as a dependency of this shape. */
-export interface PricingCatalog {
-  findByIds(ids: readonly string[]): Promise<CatalogProduct[]>;
-  /** Cheapest in-stock products matching any of the selectors; no selectors match every product. */
-  findMatching(selectors: readonly ProductSelector[], limit: number, query?: PieceQuery): Promise<CatalogProduct[]>;
-}
-
 const toCatalogProduct = (p: ProductRecord): CatalogProduct => ({
   id: String(p._id),
   slug: p.slug,

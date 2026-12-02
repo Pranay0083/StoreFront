@@ -9,6 +9,8 @@ import { recordOpeningBalances } from '../src/modules/inventory/opening-balances
 import { OrderModel as Order } from '../src/modules/orders/order.model';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
+import * as inventoryService from '../src/modules/inventory/inventory.service';
+import * as reservationJobs from '../src/modules/orders/reservation-jobs';
 
 process.env.RAZORPAY_KEY_ID = 'rzp_test_race';
 process.env.RAZORPAY_KEY_SECRET = 'race-key-secret';
@@ -69,7 +71,7 @@ describe('payment confirmation races (Razorpay mode)', () => {
     expect(await Movement.countDocuments({ orderId: order._id, type: 'SALE' })).toBe(1);
     expect(await OutboxModel.countDocuments({ aggregateId: order._id, name: 'OrderPaid' })).toBe(1);
     expect((await Product.findById(product._id).lean())!.sizes[0].stock).toBe(8);
-    expect(await t.container.services.inventory.reconcile()).toMatchObject({ ok: true });
+    expect(await inventoryService.reconcile()).toMatchObject({ ok: true });
   });
 
   it("rejects a valid signature that belongs to a different order's payment", async () => {
@@ -91,7 +93,7 @@ describe('payment confirmation races (Razorpay mode)', () => {
 
   it('refunds a capture that arrives after the reservation expired', async () => {
     const { order, product } = await placeRazorpayOrder('order_rzp_late', 3);
-    expect(await t.container.services.reservations.sweep(new Date(Date.now() + 60 * 60_000))).toBe(1);
+    expect(await reservationJobs.sweep(new Date(Date.now() + 60 * 60_000))).toBe(1);
     expect((await Product.findById(product._id).lean())!.sizes[0].stock).toBe(10);
 
     const payload = JSON.stringify({

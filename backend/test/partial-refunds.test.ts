@@ -9,9 +9,12 @@ import { PromotionModel as Promotion } from '../src/modules/pricing/promotion.mo
 import { AuditLogModel } from '../src/modules/admin/audit-log.model';
 import { ADDRESS, createProduct, createPromotion, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
+import * as inventoryService from '../src/modules/inventory/inventory.service';
+import * as ordersService from '../src/modules/orders/orders.service';
+import * as auditService from '../src/modules/admin/audit.service';
 
 const t = useTestApp();
-const drain = () => t.container.services.relay.drain();
+const drain = () => t.container.relay.drain();
 const stockOf = async (productId: unknown, size = 'M') =>
   (await Product.findById(productId).lean())!.sizes.find(s => s.size === size)!.stock;
 
@@ -28,7 +31,7 @@ async function deliveredBundleOrder(qty: { shirt: number; jeans: number }) {
   const shirt = await createProduct({ title: 'Oxford Shirt', price: 249_900 });
   const jeans = await createProduct({ title: 'Denim Jeans', price: 459_900 });
   await recordOpeningBalances(mongoose.connection.db!);
-  const promo = await createPromotion(t.container.services, {
+  const promo = await createPromotion({
     name: 'Weekend Uniform',
     activation: 'auto',
     code: undefined,
@@ -59,8 +62,7 @@ async function deliveredBundleOrder(qty: { shirt: number; jeans: number }) {
       .expect(201)
   ).body;
   await t.http().post(`${API}/payments/demo-confirm`).set(bearer(buyer.token)).send({ orderId: order._id }).expect(200);
-  for (const step of ['packed', 'shipped', 'delivered'] as const)
-    await t.container.services.orders.adminTransition(order._id, step, 'admin-1');
+  for (const step of ['packed', 'shipped', 'delivered'] as const) await ordersService.adminTransition(order._id, step, 'admin-1');
   await drain();
   const line = (p: { _id: unknown }) => order.items.find((i: OrderLineBody) => i.productId === String(p._id)) as OrderLineBody;
   return { buyer, shirt, jeans, promo, order, line };
@@ -103,7 +105,7 @@ describe('per-line refunds', () => {
     expect(await stockOf(shirt._id)).toBe(10);
     expect(await Movement.countDocuments({ orderId: order._id, type: 'RETURN' })).toBe(2);
     expect((await Promotion.findById(promo._id).lean())!.usedCount).toBe(0);
-    expect(await t.container.services.inventory.reconcile()).toMatchObject({ ok: true });
+    expect(await inventoryService.reconcile()).toMatchObject({ ok: true });
   });
 
   it('refunds a multi-unit line in steps that add up to exactly what was paid', async () => {
@@ -132,7 +134,7 @@ describe('per-line refunds', () => {
       lines: [{ productId: String(shirt._id), size: 'M', qty: 1 }],
     }).expect(409);
     expect(over.body.error).toMatch(/Only 0 of that item/);
-    expect(await t.container.services.inventory.reconcile()).toMatchObject({ ok: true });
+    expect(await inventoryService.reconcile()).toMatchObject({ ok: true });
   });
 
   it('only allows item-level refunds once the order is delivered', async () => {
@@ -177,7 +179,7 @@ describe('per-line refunds', () => {
     });
     await drain();
     expect((await Order.findById(order._id).lean())!.status).toBe('partially_refunded');
-    await t.container.services.audit.flush();
+    await auditService.flush();
     expect(await AuditLogModel.findOne({ path: { $regex: '/refund$' } }).lean()).toMatchObject({ targets: [order._id] });
   });
 });

@@ -1,63 +1,49 @@
 import { adminRoutes } from '../modules/admin/admin.routes';
 import { auditTrail } from '../modules/admin/audit-trail';
-import * as auditService from '../modules/admin/audit.service';
 import { adminAgentRoutes, agentRoutes } from '../modules/agent/agent.routes';
-import * as agentService from '../modules/agent/agent.service';
-import * as pendingActions from '../modules/agent/actions/pending-action.service';
 import { createLLMProvider, setLlmProvider } from '../modules/agent/llm/llm-provider.factory';
 import type { LLMProvider } from '../modules/agent/llm/llm.types';
-import { agentTools } from '../modules/agent/tools';
 import { authRoutes } from '../modules/auth/auth.routes';
 import { cartRoutes } from '../modules/cart/cart.routes';
-import * as cartService from '../modules/cart/cart.service';
 import { catalogRoutes } from '../modules/catalog/catalog.routes';
-import * as cachedCatalogModule from '../modules/catalog/cached-catalog';
 import { registerCatalogCacheHandlers } from '../modules/catalog/cached-catalog';
-import * as catalogService from '../modules/catalog/catalog.service';
 import { registerExperimentHandlers } from '../modules/experiments/experiments.handlers';
 import { adminExperimentsRoutes, adminFlagsRoutes, experimentsRoutes } from '../modules/experiments/experiments.routes';
 import { adminRecommendationsRoutes, recommendationsRoutes } from '../modules/recommendations/recommendations.routes';
-import * as recommendationsService from '../modules/recommendations/recommendations.service';
+import { recommendationsBackground } from '../modules/recommendations/recommendations.service';
 import { registerRealtimeHandlers } from '../modules/realtime/realtime.handlers';
 import { REALTIME_REPLAY_BUFFER, RealtimeHub, setRealtimeHub } from '../modules/realtime/realtime.hub';
 import { realtimeRoutes } from '../modules/realtime/realtime.routes';
 import { importsRoutes } from '../modules/imports/imports.routes';
-import * as importsService from '../modules/imports/imports.service';
+import { registerImportJobs } from '../modules/imports/imports.service';
 import { storefrontRevalidator } from '../modules/storefront/storefront-revalidator';
 import { offersRoutes, productBundlesRoutes } from '../modules/offers/offers.routes';
-import * as offersService from '../modules/offers/offers.service';
+import { registerOffersHandlers } from '../modules/offers/offers.service';
 import { apiSpec, docsUiRoutes, openApiRoutes } from '../modules/docs/docs.routes';
 import { registerSearchIndexer } from '../modules/search/search-indexer';
 import { createSearchEngine, setSearchEngine } from '../modules/search/search.engine';
-import * as productRepository from '../modules/catalog/product.repository';
-import * as abandonedCartModule from '../modules/notifications/abandoned-cart';
+import { abandonedCartReminder } from '../modules/notifications/abandoned-cart';
 import { consoleProvider, type ShortMessage } from '../modules/notifications/channels';
 import { registerNotificationHandlers } from '../modules/notifications/notification.handlers';
-import * as notificationService from '../modules/notifications/notification.service';
+import { registerNotificationJobs, setNotificationChannels } from '../modules/notifications/notification.service';
 import { createEmailProvider } from '../modules/notifications/providers';
 import { jobsAdminRoutes } from '../modules/operations/jobs.routes';
 import { registerBusinessMetricHandlers, setupBusinessMetrics } from '../modules/operations/business-metrics';
 import { mcpRoutes } from '../modules/mcp/mcp.routes';
 import { ordersRoutes } from '../modules/orders/orders.routes';
-import * as ordersService from '../modules/orders/orders.service';
-import * as reservationJobs from '../modules/orders/reservation-jobs';
+import { reservationExpiry } from '../modules/orders/reservation-jobs';
 import { registerInventoryHandlers } from '../modules/inventory/inventory.handlers';
-import * as inventoryMovementRepository from '../modules/inventory/inventory-movement.repository';
 import { inventoryRoutes } from '../modules/inventory/inventory.routes';
-import * as inventoryService from '../modules/inventory/inventory.service';
 import { createPaymentGateway, setPaymentGateway } from '../modules/payments/gateways/payment-gateway.factory';
 import { gatewayBreaker, resilientGateway } from '../modules/payments/gateways/resilient.gateway';
 import { paymentsRoutes } from '../modules/payments/payments.routes';
 import { registerRefundSaga } from '../modules/payments/refund.saga';
 import { registerPaymentJobs } from '../modules/payments/payments.service';
 import { reviewsRoutes } from '../modules/reviews/reviews.routes';
-import * as reviewsService from '../modules/reviews/reviews.service';
 import { registerPricingHandlers } from '../modules/pricing/pricing.handlers';
 import { adminPromotionsRoutes, pricingRoutes } from '../modules/pricing/pricing.routes';
 import { PromotionCache, setPromotionCache } from '../modules/pricing/promotion.cache';
 import * as promotionRepository from '../modules/pricing/promotion.repository';
-import * as pricingService from '../modules/pricing/pricing.service';
-import * as promotionsService from '../modules/pricing/promotions.service';
 import { setCache } from './cache/cache';
 import { setConfig, type Env } from './config/env';
 import { EventBus } from './events/event-bus';
@@ -82,138 +68,77 @@ export interface ContainerOverrides {
   llm?: LLMProvider | null;
 }
 
-/** Composition root for the domain: services, the background work they need, and readiness. */
+/**
+ * The composition root: the one place the process's long-lived objects are created.
+ *
+ * Modules are plain functions that import each other directly. What they share at runtime (the
+ * config, the outbox, the cache, the queue, the search engine, the payment gateway, the model…)
+ * is created here once and stored in a holder (`setX(...)`), which modules read with `x()`, the
+ * same way `mongoose.connect()` once makes every model usable. Tests build a fresh container per
+ * file, which sets the holders for that file.
+ */
 export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastructure(), overrides: ContainerOverrides = {}) {
-  // Migrated (functional) modules read settings through config() instead of receiving env.
-  setConfig(env);
   const { metrics, queue: jobs } = infra;
-  // Migrated modules enqueue through jobQueue() instead of receiving the queue.
+
+  // Shared infrastructure.
+  setConfig(env);
   setJobQueue(jobs);
-  // The jobs admin reads dead letters through deadLetterStore() instead of receiving the store.
   setDeadLetterStore(infra.deadLetters);
-  // Migrated modules cache through cacheNamespace(), bound to this provider.
   setCache(infra.cache, metrics.cacheObserver());
-
-  // Transitional: migrated repositories (plain function modules) are plugged in here for the
-  // modules and tests that still receive or reach for them through this object.
-  const repositories = {
-    inventoryMovements: inventoryMovementRepository,
-    products: productRepository,
-  };
-
   const tx = new TransactionRunner();
-  // Migrated modules open transactions through inTransaction() instead of receiving the runner.
   setTransactionRunner(tx);
   const outbox = new OutboxStore();
-  // Migrated modules append events through outbox() instead of receiving it.
   setOutbox(outbox);
+  setupBusinessMetrics(metrics.registry);
+
+  // Domain events: stored in the outbox with the change that caused them, then relayed to handlers.
   const eventBus = new EventBus();
   // With a shared durable queue, each handler becomes its own job that any worker can run.
   const delivery = infra.sharedQueue ? new QueuedDelivery(outbox, eventBus, jobs, logger) : new DirectDelivery(outbox, eventBus, logger);
   const relay = new OutboxRelay(outbox, delivery, infra.pubsub, logger, { pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS });
-  setupBusinessMetrics(metrics.registry);
 
-  // Transitional: tests still reach inventory through services.inventory.
-  const inventory = inventoryService;
+  // Adapters and stateful objects the modules share.
   const search = createSearchEngine(env);
-  // Migrated modules search through searchEngine() instead of receiving it.
   setSearchEngine(search);
-  // Transitional: tests and evals reach the catalog and the cached reads through services.catalog / services.cachedCatalog.
-  const catalog = catalogService;
-  const cachedCatalog = cachedCatalogModule;
-  // Transitional: tests and evals reach the cart through services.cart.
-  const cart = cartService;
-  const promotionCache = new PromotionCache(promotionRepository, infra.pubsub);
-  // Migrated modules read and invalidate promotions through promotionCache() instead of receiving it.
-  setPromotionCache(promotionCache);
-  // Transitional: tests and evals reach pricing through services.pricing.
-  const pricing = pricingService;
-  // Transitional: tests invalidate offers through services.offers.
-  const offers = offersService;
-  // Transitional: evals place orders through services.orders.
-  const orders = ordersService;
+  setPromotionCache(new PromotionCache(promotionRepository, infra.pubsub));
   const configuredLlm = overrides.llm === undefined ? createLLMProvider(env) : null;
-  const llm = configuredLlm ?? overrides.llm ?? null;
-  // The assistant asks llmProvider() for its model instead of receiving it.
-  setLlmProvider(llm);
-  // Transitional: tests reach reviews through services.reviews.
-  const reviews = reviewsService;
-  // Transitional: evals confirm proposals through services.agentActions.
-  const agentActions = pendingActions;
+  setLlmProvider(configuredLlm ?? overrides.llm ?? null);
   const rawGateway = createPaymentGateway({
     keyId: env.RAZORPAY_KEY_ID,
     keySecret: env.RAZORPAY_KEY_SECRET,
     webhookSecret: env.RAZORPAY_WEBHOOK_SECRET,
   });
   const paymentGateway = resilientGateway(rawGateway, gatewayBreaker(`payment-gateway:${rawGateway.name}`));
-  // Payments and the refund saga use paymentGateway() instead of receiving it.
   setPaymentGateway(paymentGateway);
-  metrics.trackQueue(jobs).trackOutbox(outbox).trackCircuit(paymentGateway.breaker);
-  if (configuredLlm) metrics.trackCircuit(configuredLlm.breaker);
-
-  const realtime = new RealtimeHub(infra.pubsub, { bufferSize: REALTIME_REPLAY_BUFFER, heartbeatMs: env.REALTIME_HEARTBEAT_MS });
-  setRealtimeHub(realtime);
+  setRealtimeHub(new RealtimeHub(infra.pubsub, { bufferSize: REALTIME_REPLAY_BUFFER, heartbeatMs: env.REALTIME_HEARTBEAT_MS }));
+  setNotificationChannels({ email: createEmailProvider(env), sms: consoleProvider<ShortMessage>('sms'), from: env.EMAIL_FROM });
   // Optional: only when the storefront's revalidation secret is configured.
   const storefront = env.STOREFRONT_REVALIDATE_SECRET ? storefrontRevalidator() : undefined;
 
-  const emailProvider = createEmailProvider(env);
-  const smsProvider = consoleProvider<ShortMessage>('sms');
-  // Notifications deliver through these channels instead of receiving them.
-  notificationService.setNotificationChannels({ email: emailProvider, sms: smsProvider, from: env.EMAIL_FROM });
+  metrics.trackQueue(jobs).trackOutbox(outbox).trackCircuit(paymentGateway.breaker);
+  if (configuredLlm) metrics.trackCircuit(configuredLlm.breaker);
 
+  // Event handlers, jobs and schedules; they start only in a process that consumes background work.
   const background = new Background({ bus: eventBus, jobs }, [
     relay,
     wiring => registerSearchIndexer(wiring),
     ({ bus }) => registerCatalogCacheHandlers(bus),
-    ({ bus }) => offersService.registerOffersHandlers(bus),
+    ({ bus }) => registerOffersHandlers(bus),
     ({ bus }) => registerBusinessMetricHandlers(bus),
     ({ bus }) => registerInventoryHandlers(bus),
     ({ bus }) => registerPricingHandlers(bus),
     ({ bus }) => registerRefundSaga(bus),
     wiring => registerPaymentJobs(wiring),
     ({ bus }) => registerExperimentHandlers(bus),
-    recommendationsService.recommendationsBackground,
+    recommendationsBackground,
     ({ bus }) => registerRealtimeHandlers(bus),
-    importsService.registerImportJobs,
+    registerImportJobs,
     storefront?.background,
-    reservationJobs.reservationExpiry,
-    wiring => notificationService.registerNotificationJobs(wiring),
+    reservationExpiry,
+    wiring => registerNotificationJobs(wiring),
     ({ bus }) => registerNotificationHandlers(bus),
-    abandonedCartModule.abandonedCartReminder,
+    abandonedCartReminder,
   ]);
-
-  // Transitional: tests and evals chat through services.agent (evals pick each model with withProvider).
-  const agent = agentService;
-
-  const services = {
-    // Transitional: shutdown and tests wait for pending audit writes through services.audit.flush().
-    audit: auditService,
-    catalog,
-    cachedCatalog,
-    inventory,
-    reviews,
-    cart,
-    orders,
-    relay,
-    // Transitional: tests run the reservation sweep through services.reservations.
-    reservations: reservationJobs,
-    // Transitional: tests run tools through services.agentTools; the agent and MCP import the registry.
-    agentTools,
-    agentActions,
-    agent,
-    promotionCache,
-    pricing,
-    promotions: promotionsService,
-    offers,
-    emailProvider,
-    smsProvider,
-    // Transitional: tests deliver and scan through services.notifications and services.abandonedCarts.
-    notifications: notificationService,
-    abandonedCarts: abandonedCartModule,
-    recommendations: recommendationsService,
-    realtime,
-    imports: importsService,
-  };
 
   const health = new HealthMonitor([
     mongoCheck,
@@ -221,7 +146,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     ...(search.requiresIndexing ? [{ name: 'search', critical: false, check: () => search.ping() }] : []),
   ]);
 
-  return { env, infra, jobs, metrics, health, tx, eventBus, background, repositories, services };
+  return { env, infra, jobs, metrics, health, tx, eventBus, relay, background };
 }
 
 export type Container = ReturnType<typeof buildContainer>;

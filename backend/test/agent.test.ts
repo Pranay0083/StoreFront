@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ToolContext } from '../src/modules/agent/tools';
+import { agentTools, type ToolContext } from '../src/modules/agent/tools';
 import { OrderModel } from '../src/modules/orders/order.model';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
@@ -12,7 +12,7 @@ describe('tool registry', () => {
   it('searches the catalog with a title fallback when full-text search misses', async () => {
     await createProduct({ title: 'Silk Slip Dress', category: 'Women', rating: 4.9 });
     await createProduct({ title: 'Oxford Shirt', category: 'Men', rating: 4.1 });
-    const tools = t.container.services.agentTools;
+    const tools = agentTools;
 
     const byCategory = await tools.execute('search_products', { category: 'Women' }, guest);
     expect(byCategory.result).toMatchObject({
@@ -26,7 +26,7 @@ describe('tool registry', () => {
   });
 
   it('validates arguments, rejects unknown tools and hides customer tools from guests', async () => {
-    const tools = t.container.services.agentTools;
+    const tools = agentTools;
     expect(await tools.execute('nope', {}, guest)).toEqual({ ok: false, result: { error: 'Unknown tool nope' } });
     expect((await tools.execute('search_products', { limit: 99 }, guest)).result).toMatchObject({ error: 'Invalid arguments' });
     expect((await tools.execute('search_products', '{oops', guest)).result).toEqual({ error: 'Tool arguments were not valid JSON' });
@@ -56,7 +56,7 @@ describe('tool registry', () => {
         .send({ address: ADDRESS, items: [{ productId: String(product._id), size: 'M', qty: 1 }] })
         .expect(201)
     ).body;
-    const tools = t.container.services.agentTools;
+    const tools = agentTools;
     const me = { ...guest, user: { id: buyer.id, email: buyer.user.email, name: 'K', role: 'customer' as const, permissions: [] } };
 
     expect((await tools.execute('get_order_status', {}, me)).result).toMatchObject({
@@ -86,8 +86,7 @@ describe('tool registry', () => {
       channel: 'widget',
       cart: [],
     };
-    const refund = () =>
-      t.container.services.agentTools.execute('request_refund', { orderNumber: order.orderNumber, reason: 'too small' }, me);
+    const refund = () => agentTools.execute('request_refund', { orderNumber: order.orderNumber, reason: 'too small' }, me);
 
     expect((await refund()).result.error).toMatch(/after delivery/);
     await OrderModel.updateOne({ _id: order._id }, { $set: { status: 'delivered', deliveredAt: new Date(Date.now() - 30 * 86_400_000) } });
@@ -99,7 +98,7 @@ describe('tool registry', () => {
   it('reports prices in rupees and prices a bag through the promotion engine', async () => {
     const shirt = await createProduct({ title: 'Linen Shirt', price: 249_900, compareAtPrice: 329_900 });
     await createProduct({ title: 'Wool Coat', price: 1_299_900 });
-    const tools = t.container.services.agentTools;
+    const tools = agentTools;
     expect((await tools.execute('search_products', { maxPrice: 5000 }, guest)).result).toMatchObject({
       count: 1,
       products: [{ title: 'Linen Shirt', price: '₹2,499', compareAtPrice: '₹3,299' }],

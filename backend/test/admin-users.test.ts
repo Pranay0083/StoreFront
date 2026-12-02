@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AuditLogModel } from '../src/modules/admin/audit-log.model';
 import { createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
+import * as auditService from '../src/modules/admin/audit.service';
 
 const t = useTestApp();
 
@@ -39,7 +40,7 @@ describe('admin user management', () => {
     expect(res.body.user).toMatchObject({ id: member.id, role: 'fulfillment' });
     await t.http().get(`${API}/admin/orders`).set(bearer(member.token)).expect(200);
 
-    await t.container.services.audit.flush();
+    await auditService.flush();
     const entry = await AuditLogModel.findOne().lean();
     expect(entry).toMatchObject({
       permissions: ['users:manage'],

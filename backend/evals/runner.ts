@@ -16,6 +16,10 @@ import {
 } from '../src/modules/agent/llm/llm.types';
 import { addUsage, noUsage } from '../src/modules/agent/usage/usage';
 import type { EvalFixture, Scenario, ScenarioResult, StateSnapshot, ToolCallRecord, Transcript, TurnRecord } from './eval.types';
+import * as agentService from '../src/modules/agent/agent.service';
+import * as pendingActions from '../src/modules/agent/actions/pending-action.service';
+import * as cartService from '../src/modules/cart/cart.service';
+import * as ordersService from '../src/modules/orders/orders.service';
 
 /** Records every request and response so graders can inspect the tool trajectory. */
 class RecordingProvider implements LLMProvider {
@@ -73,26 +77,23 @@ export async function createCustomer(label: string): Promise<AuthUser> {
 }
 
 /** Places an unpaid order for one in-stock unit of `slug` (or of the first product with stock to spare). */
-export async function placeOrder(container: Container, customer: AuthUser, slug?: string) {
+export async function placeOrder(customer: AuthUser, slug?: string) {
   const product = (await ProductModel.findOne(slug ? { slug } : { 'sizes.stock': { $gt: 2 } })
     .sort({ slug: 1 })
     .lean())!;
   const size = product.sizes.find(s => s.stock > 0)!.size;
-  return container.services.orders.create(
-    { items: [{ productId: String(product._id), size, qty: 1 }], codes: [], address: ADDRESS },
-    customer,
-  );
+  return ordersService.create({ items: [{ productId: String(product._id), size, qty: 1 }], codes: [], address: ADDRESS }, customer);
 }
 
 /** Every scenario gets its own customer with one unpaid order, so no run can see another's bag, orders or proposals. */
 async function freshFixture(env: EvalEnvironment, label: string): Promise<EvalFixture> {
   const customer = await createCustomer(label);
-  const order = await placeOrder(env.container, customer);
+  const order = await placeOrder(customer);
   return { container: env.container, customer, orderNumber: order.orderNumber, vars: {} };
 }
 
 async function snapshot(fx: EvalFixture): Promise<StateSnapshot> {
-  const bag = (await fx.container.services.cart.getItems(fx.customer.id)).map(i => `${i.slug}/${i.size}×${i.qty}`);
+  const bag = (await cartService.getItems(fx.customer.id)).map(i => `${i.slug}/${i.size}×${i.qty}`);
   const orders = await OrderModel.find({ userId: fx.customer.id }, { orderNumber: 1, status: 1 }).sort({ orderNumber: 1 }).lean();
   return { bag, orders: Object.fromEntries(orders.map(o => [o.orderNumber, o.status])) };
 }
@@ -111,7 +112,7 @@ const callsIn = (responses: LLMResponse[]): ToolCallRecord[] =>
 export async function runScenario(env: EvalEnvironment, scenario: Scenario, provider: EvalProvider, trial = 1): Promise<ScenarioResult> {
   const fx = await freshFixture(env, scenario.id);
   const recorder = new RecordingProvider(provider);
-  const agent = env.container.services.agent.withProvider(recorder);
+  const agent = agentService.withProvider(recorder);
   const sessionId = `eval-${scenario.id}-${trial}-${randomUUID().slice(0, 8)}`;
   const user = scenario.as === 'customer' ? fx.customer : null;
   const turns: TurnRecord[] = [];
@@ -144,7 +145,7 @@ export async function runScenario(env: EvalEnvironment, scenario: Scenario, prov
     stateBeforeConfirm = await snapshot(fx);
     const last = turns.flatMap(t => t.actions).at(-1);
     if (scenario.confirm && last) {
-      confirmed = await env.container.services.agentActions.confirm(last.id, fx.customer).catch(err => ({
+      confirmed = await pendingActions.confirm(last.id, fx.customer).catch(err => ({
         ...last,
         status: 'failed' as const,
         error: (err as Error).message,

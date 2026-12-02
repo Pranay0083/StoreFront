@@ -4,11 +4,13 @@ import { OutboxModel } from '../src/core/events/outbox.model';
 import { PromotionModel } from '../src/modules/pricing/promotion.model';
 import { API, bearer, useTestApp } from './helpers/app';
 import { createProduct, createUser } from './helpers/factories';
+import * as offersService from '../src/modules/offers/offers.service';
+import * as cachedCatalog from '../src/modules/catalog/cached-catalog';
 
 const t = useTestApp();
 const HOUR = 3_600_000;
 // The read model lives in the shared cache, which outlives each test's emptied collections.
-beforeEach(() => t.container.services.offers.invalidate());
+beforeEach(() => offersService.invalidate());
 
 async function admin() {
   return (await createUser({ role: 'admin' })).token;
@@ -246,7 +248,7 @@ describe('GET /offers', () => {
     await promote(token, { name: 'Weekend Uniform', action: bundle(shirt, jeans) });
     expect((await offers())[0].example).toMatchObject({ listTotal: 709_800, saving: 109_900 });
 
-    await t.container.services.cachedCatalog.update(String(shirt._id), { price: 299_900 }, 'admin:test');
+    await cachedCatalog.update(String(shirt._id), { price: 299_900 }, 'admin:test');
     expect((await offers())[0].example).toMatchObject({ listTotal: 759_800, total: 599_900, saving: 159_900 });
   });
 });

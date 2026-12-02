@@ -15,7 +15,7 @@ async function catalog() {
   const shirt = await createProduct({ title: 'Oxford Shirt', price: 249_900 });
   const jeans = await createProduct({ title: 'Denim Jeans', price: 459_900 });
   await recordOpeningBalances(mongoose.connection.db!);
-  await createPromotion(t.container.services, {
+  await createPromotion({
     name: 'Weekend Uniform',
     activation: 'auto',
     code: undefined,

@@ -7,6 +7,7 @@ import { seedDemoData } from '../src/db/seed/demo-seeder';
 import { ProductModel } from '../src/modules/catalog/product.model';
 import { breakdownInvariantViolations } from '../src/modules/pricing/domain/test-fixtures';
 import { API, useTestApp } from './helpers/app';
+import { promotionCache } from '../src/modules/pricing/promotion.cache';
 
 const t = useTestApp();
 
@@ -14,7 +15,7 @@ beforeEach(async () => {
   const db = mongoose.connection.db!;
   await pricingIndexes.up(db);
   await seedDemoData({ ADMIN_EMAIL: 'admin@test.dev', ADMIN_PASSWORD: undefined });
-  t.container.services.promotionCache.invalidate();
+  promotionCache().invalidate();
 });
 
 afterEach(() => {

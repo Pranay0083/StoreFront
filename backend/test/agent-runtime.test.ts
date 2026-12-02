@@ -11,6 +11,7 @@ import { currentToolResults, lastUserMessage, ScriptedLLMProvider, type Script }
 import { cookieFrom } from './helpers/cookies';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
+import * as agentService from '../src/modules/agent/agent.service';
 
 /** The app's model; each test decides what it does. */
 let current: LLMProvider | undefined;
@@ -130,7 +131,7 @@ describe('agent runtime', () => {
     };
     current = hanging;
     const abort = new AbortController();
-    const pending = t.container.services.agent.chat({ sessionId: 'session-abort-1', message: 'hello' }, null, { signal: abort.signal });
+    const pending = agentService.chat({ sessionId: 'session-abort-1', message: 'hello' }, null, { signal: abort.signal });
     await started;
     abort.abort();
     await expect(pending).rejects.toBeInstanceOf(LLMAbortedError);

@@ -11,7 +11,7 @@ const t = useTestApp();
 async function setupOrder(withPromoCode = false) {
   const buyer = await createUser();
   const product = await createProduct({ price: 200_000 });
-  if (withPromoCode) await createPromotion(t.container.services);
+  if (withPromoCode) await createPromotion();
   const order = (
     await t
       .http()

@@ -35,7 +35,7 @@ describe('orders', () => {
   it('applies promo codes and free shipping above the threshold', async () => {
     const buyer = await createUser();
     const product = await createProduct({ price: 400_000 });
-    const promo = await createPromotion(t.container.services);
+    const promo = await createPromotion();
     const res = await placeOrder(buyer.token, {
       items: [{ productId: String(product._id), size: 'M', qty: 1 }],
       codes: ['welcome10'],
@@ -53,7 +53,7 @@ describe('orders', () => {
   it('rejects an order whose promo code does not apply', async () => {
     const buyer = await createUser();
     const product = await createProduct({ price: 50_000 });
-    await createPromotion(t.container.services);
+    await createPromotion();
     const res = await placeOrder(buyer.token, {
       items: [{ productId: String(product._id), size: 'M', qty: 1 }],
       codes: ['WELCOME10', 'NOPE'],

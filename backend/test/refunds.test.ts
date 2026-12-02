@@ -15,12 +15,14 @@ import type { WebhookInput } from '../src/modules/payments/payments.service';
 import * as refundSaga from '../src/modules/payments/refund.saga';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
+import * as inventoryService from '../src/modules/inventory/inventory.service';
+import * as ordersService from '../src/modules/orders/orders.service';
 
 const t = useTestApp();
 const DAY = 86_400_000;
 
 const stockOf = async (productId: unknown) => (await Product.findById(productId).lean())!.sizes.find(s => s.size === 'M')!.stock;
-const drain = () => t.container.services.relay.drain();
+const drain = () => t.container.relay.drain();
 const statusOf = async (id: string) => (await Order.findById(id).lean())!.status;
 
 async function paidOrder(qty = 2) {
@@ -41,7 +43,7 @@ async function paidOrder(qty = 2) {
 }
 
 async function advance(orderId: string, ...steps: Array<'packed' | 'shipped' | 'delivered'>) {
-  for (const step of steps) await t.container.services.orders.adminTransition(orderId, step, 'admin-1');
+  for (const step of steps) await ordersService.adminTransition(orderId, step, 'admin-1');
 }
 
 function fakeGateway(refund: () => Promise<RefundResult>): PaymentGateway {
@@ -98,7 +100,7 @@ describe('refund saga (demo gateway)', () => {
           .lean()
       ).map(e => e.name),
     ).toEqual(['OrderPlaced', 'OrderPaid', 'RefundRequested', 'RefundCompleted']);
-    expect(await t.container.services.inventory.reconcile()).toMatchObject({ ok: true });
+    expect(await inventoryService.reconcile()).toMatchObject({ ok: true });
   });
 
   it('accepts post-delivery refund requests inside the window and restocks as returns', async () => {

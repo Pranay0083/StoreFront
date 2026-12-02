@@ -13,6 +13,7 @@ import { registerSearchIndexer } from '../src/modules/search/search-indexer';
 import type { SearchProvider } from '../src/modules/search/search.provider';
 import { createProduct } from './helpers/factories';
 import { API, useTestApp } from './helpers/app';
+import * as catalogService from '../src/modules/catalog/catalog.service';
 
 const t = useTestApp();
 const MEILI_URL = process.env.TEST_MEILI_URL;
@@ -166,8 +167,8 @@ describe('search over HTTP', () => {
   it('emits ProductChanged through the outbox on catalog writes', async () => {
     const product = await createProduct({ title: 'Event Tee' });
     const { OutboxModel } = await import('../src/core/events/outbox.model');
-    await t.container.services.catalog.update(String(product._id), { price: 120_000 }, 'admin-1');
-    await t.container.services.catalog.remove(String(product._id), 'admin-1');
+    await catalogService.update(String(product._id), { price: 120_000 }, 'admin-1');
+    await catalogService.remove(String(product._id), 'admin-1');
     const events = await OutboxModel.find({ name: 'ProductChanged' }).sort({ occurredAt: 1 }).lean();
     expect(events.map(e => (e.payload as { change: string }).change)).toEqual(['updated', 'deleted']);
   });

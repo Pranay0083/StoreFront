@@ -4,8 +4,9 @@ import { migrations } from '../src/db/migrations';
 import { Migrator } from '../src/db/migrator';
 import { createProduct } from './helpers/factories';
 import { useTestApp } from './helpers/app';
+import * as inventoryService from '../src/modules/inventory/inventory.service';
 
-const t = useTestApp();
+useTestApp();
 
 describe('migrations', () => {
   it('re-apply cleanly on an existing database and baseline the inventory ledger', async () => {
@@ -15,7 +16,7 @@ describe('migrations', () => {
 
     const applied = await new Migrator(db, migrations).up();
     expect(applied).toEqual(expect.arrayContaining(['010-inventory-ledger', '011-order-consistency-indexes']));
-    expect(await t.container.services.inventory.reconcile()).toMatchObject({ ok: true, variantsChecked: 2 });
+    expect(await inventoryService.reconcile()).toMatchObject({ ok: true, variantsChecked: 2 });
 
     const ttl = (await db.collection('idempotencykeys').indexes()).find(i => i.key.createdAt === 1);
     expect(ttl?.expireAfterSeconds).toBe(86_400);

@@ -3,6 +3,7 @@ import { AuditLogModel } from '../src/modules/admin/audit-log.model';
 import { redact, targetsOf } from '../src/modules/admin/audit-trail';
 import { createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
+import * as auditService from '../src/modules/admin/audit.service';
 
 const t = useTestApp();
 
@@ -16,7 +17,7 @@ const PRODUCT = {
 
 /** Entries are written after the response finishes. */
 async function entries() {
-  await t.container.services.audit.flush();
+  await auditService.flush();
   return AuditLogModel.find().sort({ _id: 1 }).lean();
 }
 
@@ -75,7 +76,7 @@ describe('audit trail', () => {
     for (const price of [10_000, 20_000, 30_000]) {
       await t.http().put(`${API}/products/${product._id}`).set(bearer(admin.token)).send({ price }).expect(200);
     }
-    await t.container.services.audit.flush();
+    await auditService.flush();
 
     const support = await createUser({ role: 'support' });
     await t.http().get(`${API}/admin/audit-log`).set(bearer(support.token)).expect(403);

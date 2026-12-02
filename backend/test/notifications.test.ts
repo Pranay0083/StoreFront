@@ -7,10 +7,11 @@ import { NotificationLogModel } from '../src/modules/notifications/notification-
 import * as notifications from '../src/modules/notifications/notification.service';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
+import * as abandonedCart from '../src/modules/notifications/abandoned-cart';
 
 const t = useTestApp();
-const email = () => t.container.services.emailProvider as ConsoleProvider<EmailMessage>;
-const sms = () => t.container.services.smsProvider as ConsoleProvider<ShortMessage>;
+const email = () => notifications.notificationChannels().email as ConsoleProvider<EmailMessage>;
+const sms = () => notifications.notificationChannels().sms as ConsoleProvider<ShortMessage>;
 const inbox = (to: string) => email().sent.filter(m => m.to === to);
 
 async function paidOrder() {
@@ -43,7 +44,7 @@ describe('order notifications', () => {
       attempts: 1,
     });
 
-    const replay = await t.container.services.notifications.deliver({
+    const replay = await notifications.deliver({
       key: `order-confirmation:${order._id}`,
       template: 'orderConfirmation',
       data: { name: 'x', orderNumber: order.orderNumber, total: 1, items: [], orderUrl: 'u' },
@@ -102,7 +103,7 @@ describe('notification delivery guarantees', () => {
   });
 
   it('skips channels without a recipient or provider', async () => {
-    const service = t.container.services.notifications;
+    const service = notifications;
     const out = await service.deliver({
       key: 'k1',
       template: 'orderDelivered',
@@ -133,7 +134,7 @@ describe('abandoned-cart reminders', () => {
     const { shopper, cart } = await idleCart(8);
     const fresh = await idleCart(1);
     const stale = await idleCart(24 * 10);
-    const reminder = t.container.services.abandonedCarts;
+    const reminder = abandonedCart;
 
     expect(await reminder.scan()).toBe(1);
     await t.settle();

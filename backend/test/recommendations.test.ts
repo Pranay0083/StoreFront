@@ -3,6 +3,7 @@ import { ProductModel } from '../src/modules/catalog/product.model';
 import { OrderModel } from '../src/modules/orders/order.model';
 import { createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
+import * as recommendationsService from '../src/modules/recommendations/recommendations.service';
 
 const t = useTestApp();
 
@@ -37,7 +38,7 @@ describe('recommendations', () => {
     await paidOrder(buyer.user._id, [shirt, belt], 2);
     await paidOrder(buyer.user._id, [lonely], 1);
 
-    const stats = await t.container.services.recommendations.rebuild();
+    const stats = await recommendationsService.rebuild();
     expect(stats).toMatchObject({ orders: 6 });
 
     const res = await t.http().get(`${API}/products/${shirt._id}/recommendations`).expect(200);

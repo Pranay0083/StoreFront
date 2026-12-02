@@ -10,6 +10,7 @@ import { EXPIRE_RESERVATION_JOB, expire, registerReservationJobs } from '../src/
 import { EventBus } from '../src/core/events/event-bus';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
+import * as inventoryService from '../src/modules/inventory/inventory.service';
 
 const t = useTestApp();
 const TTL_MS = 15 * 60_000;
@@ -38,7 +39,7 @@ function scheduler() {
 describe('reservation expiry jobs', () => {
   it('schedules a delayed expiry job for every placed order', async () => {
     const { order } = await placeOrder();
-    await t.container.services.relay.drain();
+    await t.container.relay.drain();
     const maintenance = (await t.container.jobs.counts()).find(c => c.queue === 'maintenance')!;
     expect(maintenance.delayed).toBe(1);
     expect(order._id).toBeDefined();
@@ -59,7 +60,7 @@ describe('reservation expiry jobs', () => {
     expect((await Product.findById(product._id).lean())!.sizes.find(x => x.size === 'M')!.stock).toBe(10);
 
     await expireNow(order._id);
-    expect(await t.container.services.inventory.reconcile()).toMatchObject({ ok: true });
+    expect(await inventoryService.reconcile()).toMatchObject({ ok: true });
   });
 
   it('leaves paid orders alone when their expiry job fires late', async () => {

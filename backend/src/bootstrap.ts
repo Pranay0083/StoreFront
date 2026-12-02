@@ -9,6 +9,8 @@ import { logger } from './core/logger';
 import { closeHttpServer, GracefulShutdown } from './core/runtime/graceful-shutdown';
 import { SERVICE_NAMES, type ServiceRole } from './core/service';
 import { nameTracedService, shutdownTracing, tracingEnabled } from './instrumentation';
+import * as auditService from './modules/admin/audit.service';
+import { realtimeHub } from './modules/realtime/realtime.hub';
 
 /**
  * The API serves HTTP and, without a shared queue, also does the background work; the worker only
@@ -37,9 +39,9 @@ export async function run(role: ServiceRole): Promise<void> {
 
     new GracefulShutdown(logger, env.SHUTDOWN_TIMEOUT_MS)
       .onBegin(() => container.health.markDraining())
-      .add('realtime streams', () => container.services.realtime.close())
+      .add('realtime streams', () => realtimeHub().close())
       .add('http server', () => closeHttpServer(server))
-      .add('audit log', () => container.services.audit.flush())
+      .add('audit log', () => auditService.flush())
       .add('background work', () => (consumes ? container.background.stop() : undefined))
       .add('infrastructure', () => infra.close())
       .add('mongodb', () => mongoose.disconnect())
