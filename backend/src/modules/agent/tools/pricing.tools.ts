@@ -1,9 +1,12 @@
 import { formatINR, MAX_CART_LINES, MAX_LINE_QTY, MAX_PROMO_CODES, shippingCharged, type PriceBreakdown } from '@storefront/contracts';
 import { z } from 'zod';
 import type * as catalogService from '../../catalog/catalog.service';
-import type { OffersService } from '../../offers/offers.service';
+import type * as offersModule from '../../offers/offers.service';
 import type * as pricingModule from '../../pricing/pricing.service';
 import { AgentTool, type ToolContext, type ToolResult } from './agent-tool';
+
+// Transitional: the assistant's tools are still classes and receive offers (now a function module).
+type OffersService = typeof offersModule;
 
 // Transitional: the assistant's tools are still classes and receive pricing (now a function module).
 type PricingService = typeof pricingModule;

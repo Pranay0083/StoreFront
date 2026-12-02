@@ -1,7 +1,7 @@
 import type { UserDirectory } from '../../auth/user.repository';
 import type * as catalogService from '../../catalog/catalog.service';
 import type * as ordersModule from '../../orders/orders.service';
-import type { OffersService } from '../../offers/offers.service';
+import type * as offersModule from '../../offers/offers.service';
 import type * as pricingModule from '../../pricing/pricing.service';
 import type * as reviewsModule from '../../reviews/reviews.service';
 import type { PendingActionService } from '../actions/pending-action.service';
@@ -20,6 +20,8 @@ type CatalogService = typeof catalogService;
 type ReviewsService = typeof reviewsModule;
 // Transitional: the assistant's tools are still classes and receive orders (now a function module).
 type OrdersService = typeof ordersModule;
+// Transitional: the assistant's tools are still classes and receive offers (now a function module).
+type OffersService = typeof offersModule;
 
 interface ToolDependencies {
   catalog: CatalogService;

@@ -37,8 +37,8 @@ import { realtimeRoutes } from '../modules/realtime/realtime.routes';
 import { importsRoutes } from '../modules/imports/imports.routes';
 import * as importsService from '../modules/imports/imports.service';
 import { StorefrontRevalidator } from '../modules/storefront/storefront-revalidator';
-import { OffersController, offersRoutes, productBundlesRoutes } from '../modules/offers/offers.routes';
-import { OffersService } from '../modules/offers/offers.service';
+import { offersRoutes, productBundlesRoutes } from '../modules/offers/offers.routes';
+import * as offersService from '../modules/offers/offers.service';
 import { apiSpec, docsUiRoutes, openApiRoutes } from '../modules/docs/docs.routes';
 import { registerSearchIndexer } from '../modules/search/search-indexer';
 import { createSearchEngine, setSearchEngine } from '../modules/search/search.engine';
@@ -73,7 +73,6 @@ import { PaymentsService } from '../modules/payments/payments.service';
 import { WebhookEventRepository } from '../modules/payments/webhook-event.repository';
 import { reviewsRoutes } from '../modules/reviews/reviews.routes';
 import * as reviewsService from '../modules/reviews/reviews.service';
-import * as pricingCatalogModule from '../modules/pricing/pricing-catalog';
 import { registerPricingHandlers } from '../modules/pricing/pricing.handlers';
 import { adminPromotionsRoutes, pricingRoutes } from '../modules/pricing/pricing.routes';
 import { PromotionCache, setPromotionCache } from '../modules/pricing/promotion.cache';
@@ -156,10 +155,10 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   setPromotionCache(promotionCache);
   // Transitional: notifications and admin still receive order queries.
   const orderQueries = orderQueriesModule;
-  // Transitional: offers and the assistant still receive pricing and its catalog view as objects.
-  const pricingCatalog = pricingCatalogModule;
+  // Transitional: the assistant's tools still receive pricing as one object.
   const pricing = pricingService;
-  const offers = new OffersService(promotionCache, pricingCatalog, pricing, infra.cache, logger, metrics.cacheObserver());
+  // Transitional: the assistant's tools still receive offers as one object, and tests invalidate it through services.offers.
+  const offers = offersService;
   // Transitional: payments, the refund saga, admin and the assistant still receive orders as one object.
   const orders = ordersService;
   const configuredLlm = overrides.llm === undefined ? createLLMProvider(env) : null;
@@ -220,7 +219,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     relay,
     wiring => registerSearchIndexer(wiring),
     ({ bus }) => registerCatalogCacheHandlers(bus),
-    offers,
+    ({ bus }) => offersService.registerOffersHandlers(bus),
     ({ bus }) => registerBusinessMetricHandlers(bus),
     ({ bus }) => registerInventoryHandlers(bus),
     ({ bus }) => registerPricingHandlers(bus),
@@ -313,7 +312,6 @@ export function buildHttp(container: Container) {
     mcp: new McpController(services.agentTools),
     admin: new AdminController(services.admin),
     staff: new StaffController(services.audit, services.adminUsers),
-    offers: new OffersController(services.offers),
     jobs: new JobsController(services.jobsAdmin),
   };
 
@@ -357,10 +355,10 @@ export function buildHttp(container: Container) {
       docs: { 'POST /': { summary: 'Model Context Protocol endpoint (JSON-RPC over streamable HTTP)' } },
     },
     { path: '/pricing', router: pricingRoutes() },
-    { path: '/pricing', router: productBundlesRoutes(controllers.offers) },
+    { path: '/pricing', router: productBundlesRoutes() },
     {
       path: '/offers',
-      router: offersRoutes(controllers.offers),
+      router: offersRoutes(),
       rateLimits: { catalogRead: ['GET /'] },
       docs: { 'GET /': { summary: 'Offers live now, with their in-stock pieces and a worked example priced by the pricing engine' } },
     },

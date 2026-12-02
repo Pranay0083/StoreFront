@@ -1,33 +1,27 @@
-import type { PriceBreakdown } from '@storefront/contracts';
-import { describe, expect, it, vi } from 'vitest';
-import { MemoryLruCache } from '../../core/cache/cache';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MemoryLruCache, setCache } from '../../core/cache/cache';
 import { LocalPubSub } from '../../core/pubsub';
-import { PromotionCache } from '../pricing/promotion.cache';
+import { PromotionCache, setPromotionCache } from '../pricing/promotion.cache';
 import { storedPromotion } from '../../../test/helpers/promotions';
-import { OffersService } from './offers.service';
+import * as offers from './offers.service';
 
 const HOUR = 3_600_000;
 const T0 = new Date('2026-10-30T04:30:00Z');
 const offer = (input: Record<string, unknown>) => storedPromotion({ action: { type: 'freeShipping' }, ...input });
 
+/** Offers reads promotions and caches through the startup holders; the clock is the (faked) system time. */
 function service(initial: ReturnType<typeof offer>[]) {
-  const clock = { now: T0 };
+  vi.useFakeTimers({ toFake: ['Date'], now: T0 });
   const source = { records: initial, findActive: async () => source.records };
-  const pricing = { price: vi.fn(async () => ({}) as PriceBreakdown) };
   const promotions = new PromotionCache(source, new LocalPubSub());
-  const offers = new OffersService(
-    promotions,
-    { findByIds: async () => [], findMatching: async () => [] },
-    pricing,
-    new MemoryLruCache(100, () => clock.now.getTime()),
-    { warn: vi.fn() },
-    undefined,
-    () => clock.now,
-  );
-  return { offers, clock, source, promotions };
+  setPromotionCache(promotions);
+  setCache(new MemoryLruCache(100));
+  return { offers, source, promotions, at: (date: Date) => vi.setSystemTime(date) };
 }
 
-describe('OffersService', () => {
+afterEach(() => vi.useRealTimers());
+
+describe('offers read model', () => {
   it('serves the cached read model until it is invalidated', async () => {
     const { offers, source, promotions } = service([offer({ name: 'Ships free' })]);
     expect((await offers.live()).offers.map(o => o.name)).toEqual(['Ships free']);
@@ -39,7 +33,7 @@ describe('OffersService', () => {
   });
 
   it('drops an offer at its end and adds one at its start without any event', async () => {
-    const { offers, clock } = service([
+    const { offers, at } = service([
       offer({ name: 'Ends soon', endsAt: new Date(T0.getTime() + HOUR).toISOString() }),
       offer({ name: 'Starts later', startsAt: new Date(T0.getTime() + 2 * HOUR).toISOString() }),
     ]);
@@ -47,9 +41,9 @@ describe('OffersService', () => {
     expect(first.offers.map(o => o.name)).toEqual(['Ends soon']);
     expect(first.nextChangeAt).toBe(new Date(T0.getTime() + HOUR).toISOString());
 
-    clock.now = new Date(T0.getTime() + HOUR);
+    at(new Date(T0.getTime() + HOUR));
     expect((await offers.live()).offers).toEqual([]);
-    clock.now = new Date(T0.getTime() + 2 * HOUR + 1);
+    at(new Date(T0.getTime() + 2 * HOUR + 1));
     expect((await offers.live()).offers.map(o => o.name)).toEqual(['Starts later']);
   });
 });
