@@ -1,17 +1,12 @@
 import { systemActor } from '@storefront/contracts';
-import type { Logger } from 'pino';
-import type { HandlerContext } from '../../core/events/event-bus';
-import type { Wiring } from '../../core/lifecycle';
-import type * as ordersModule from '../orders/orders.service';
+import type { EventBus, HandlerContext } from '../../core/events/event-bus';
+import { moduleLogger } from '../../core/logger';
+import * as orders from '../orders/orders.service';
 import type { OrderLocator } from '../orders/orders.service';
+import { paymentGateway } from './gateways/payment-gateway.factory';
 import { PermanentGatewayError, type PaymentGateway, type RefundResult } from './gateways/payment-gateway';
 
-// Transitional: this class still receives orders (now a function module) through its constructor.
-type OrdersService = typeof ordersModule;
-
-const ACTOR = systemActor('refund-saga');
-
-/**
+/*
  * Orchestrates refunds (whole orders or individual lines) across the order, the payment provider and inventory:
  *   1. claim the refund (requested → processing) so only one worker submits it
  *   2. ask the gateway to refund the captured payment
@@ -19,42 +14,53 @@ const ACTOR = systemActor('refund-saga');
  *      compensate by returning the order to its previous status.
  * Transient gateway errors release the claim and rethrow so the outbox retries with backoff.
  */
-export class RefundSaga {
-  constructor(
-    private readonly orders: OrdersService,
-    private readonly gateway: PaymentGateway,
-    private readonly logger: Logger,
-  ) {}
 
-  register({ bus }: Wiring): void {
-    bus.subscribe('RefundRequested', 'payments.submit-refund', (event, ctx) => this.submit(event.payload.orderId, ctx));
+const log = moduleLogger('payments.refunds');
+
+const ACTOR = systemActor('refund-saga');
+
+/** `gateway` is for tests; by default the one set at startup is used. */
+export function registerRefundSaga(bus: EventBus, gateway?: PaymentGateway): void {
+  bus.subscribe('RefundRequested', 'payments.submit-refund', (event, ctx) => submit(event.payload.orderId, ctx, gateway));
+}
+
+export async function submit(orderId: string, ctx: HandlerContext, gateway: PaymentGateway = paymentGateway()): Promise<void> {
+  log.debug({ orderId, attempt: ctx.attempt, maxAttempts: ctx.maxAttempts }, 'Refund: got RefundRequested, claiming the submission');
+  const submission = await orders.claimRefundSubmission(orderId);
+  if (!submission) {
+    log.debug({ orderId }, 'Refund: nothing to submit, another worker has it or it is already settled');
+    return;
   }
 
-  async submit(orderId: string, ctx: HandlerContext): Promise<void> {
-    const submission = await this.orders.claimRefundSubmission(orderId);
-    if (!submission) return;
-
-    let result: RefundResult;
-    try {
-      result = await this.gateway.refund(submission);
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      if (err instanceof PermanentGatewayError || ctx.attempt >= ctx.maxAttempts) {
-        await this.fail({ orderId }, reason);
-        return;
-      }
-      await this.orders.retryRefundSubmission(orderId);
-      throw err;
+  let result: RefundResult;
+  try {
+    log.debug({ orderId, refundId: submission.refundId, amount: submission.amount }, 'Refund: asking the gateway to refund the payment');
+    result = await gateway.refund(submission);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    if (err instanceof PermanentGatewayError || ctx.attempt >= ctx.maxAttempts) {
+      log.debug(
+        { orderId, permanent: err instanceof PermanentGatewayError },
+        'Refund: gateway error that retrying cannot fix, compensating',
+      );
+      await fail({ orderId }, reason);
+      return;
     }
-
-    if (result.status === 'processed') await this.orders.completeRefund({ orderId }, { by: ACTOR, gatewayRefundId: result.refundId });
-    else if (result.status === 'failed') await this.fail({ orderId }, 'Refund was declined by the payment provider');
-    else await this.orders.markRefundPending(orderId, result.refundId);
-    this.logger.info({ orderId, refundId: result.refundId, status: result.status }, 'Refund submitted to gateway');
+    log.debug({ orderId, attempt: ctx.attempt }, 'Refund: transient gateway error, releasing the claim so the delivery is retried');
+    await orders.retryRefundSubmission(orderId);
+    throw err;
   }
 
-  async fail(locator: OrderLocator, reason: string, by = ACTOR): Promise<void> {
-    const order = await this.orders.failRefund(locator, { by, reason });
-    this.logger.warn({ orderId: order.id, reason }, 'Refund failed; order restored to previous status');
-  }
+  log.debug({ orderId, gatewayRefundId: result.refundId, status: result.status }, 'Refund: gateway answered, settling the order');
+  if (result.status === 'processed') await orders.completeRefund({ orderId }, { by: ACTOR, gatewayRefundId: result.refundId });
+  else if (result.status === 'failed') await fail({ orderId }, 'Refund was declined by the payment provider');
+  else await orders.markRefundPending(orderId, result.refundId);
+  log.info({ orderId, refundId: result.refundId, status: result.status }, 'Refund submitted to gateway');
+}
+
+/** Compensates a refund that will not happen: the order goes back to the status it had before. */
+export async function fail(locator: OrderLocator, reason: string, by = ACTOR): Promise<void> {
+  log.debug({ locator, by }, 'Refund: failing the refund and restoring the order');
+  const order = await orders.failRefund(locator, { by, reason });
+  log.warn({ orderId: order.id, reason }, 'Refund failed; order restored to previous status');
 }

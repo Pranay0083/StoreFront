@@ -75,7 +75,7 @@ ledger and keeps the old collections as `coupons_legacy` / `couponredemptions_le
 ## Refund saga
 
 `RefundRequested` (from a customer cancelling a paid order, a post-delivery return of the whole
-order or of specific items within 7 days, an admin action, or a late capture) drives `RefundSaga`.
+order or of specific items within 7 days, an admin action, or a late capture) drives the refund saga (`refund.saga.ts`).
 An order keeps a `refunds[]` history and has at most one refund open at a time. A refund line is
 worth its units' share of the line's paid total (`refundableAmount` in contracts splits `lineTotal`
 over units by largest remainder), so successive partial refunds add up to exactly what was paid;

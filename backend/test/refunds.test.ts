@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
 import pino from 'pino';
 import { describe, expect, it, vi } from 'vitest';
+import type { HandlerContext } from '../src/core/events/event-bus';
 import { OutboxModel } from '../src/core/events/outbox.model';
-import { logger } from '../src/core/logger';
 import { MongoDeadLetterStore } from '../src/core/queue/dead-letter.store';
 import { MemoryJobQueue } from '../src/core/queue/memory-job-queue';
 import { ProductModel as Product } from '../src/modules/catalog/product.model';
@@ -10,9 +10,9 @@ import { InventoryMovementModel as Movement } from '../src/modules/inventory/inv
 import { recordOpeningBalances } from '../src/modules/inventory/opening-balances';
 import { OrderModel as Order } from '../src/modules/orders/order.model';
 import { PermanentGatewayError, type PaymentGateway, type RefundResult } from '../src/modules/payments/gateways/payment-gateway';
-import { PaymentsService } from '../src/modules/payments/payments.service';
-import { RefundSaga } from '../src/modules/payments/refund.saga';
-import { WebhookEventRepository } from '../src/modules/payments/webhook-event.repository';
+import * as payments from '../src/modules/payments/payments.service';
+import type { WebhookInput } from '../src/modules/payments/payments.service';
+import * as refundSaga from '../src/modules/payments/refund.saga';
 import { ADDRESS, createProduct, createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
 
@@ -58,14 +58,15 @@ function fakeGateway(refund: () => Promise<RefundResult>): PaymentGateway {
 
 /** The context of an outbox delivery with no retries left. */
 const LAST_ATTEMPT = { attempt: 1, maxAttempts: 1 };
-const sagaWith = (gateway: PaymentGateway) => new RefundSaga(t.container.services.orders, gateway, logger);
+const sagaWith = (gateway: PaymentGateway) => ({
+  submit: (orderId: string, ctx: HandlerContext) => refundSaga.submit(orderId, ctx, gateway),
+});
 
 /** Payments with its own job queue, so a test can process webhooks against a fake gateway. */
-function paymentsWith(gateway: PaymentGateway, saga: RefundSaga) {
+function paymentsWith(gateway: PaymentGateway) {
   const jobs = new MemoryJobQueue(new MongoDeadLetterStore(), pino({ level: 'silent' }));
-  const payments = new PaymentsService(gateway, t.container.services.orders, new WebhookEventRepository(), saga, jobs, logger);
-  payments.register({ bus: t.container.eventBus, jobs });
-  return { payments, jobs };
+  payments.registerPaymentJobs({ bus: t.container.eventBus, jobs }, gateway);
+  return { webhooks: { handleWebhook: (input: WebhookInput) => payments.handleWebhook(input, { gateway, jobs }) }, jobs };
 }
 
 describe('refund saga (demo gateway)', () => {
@@ -171,13 +172,13 @@ describe('refund saga (asynchronous gateway)', () => {
     expect((await Order.findById(order._id).lean())!.refunds![0]).toMatchObject({ status: 'pending', gatewayRefundId: 'rfnd_async' });
     expect(await stockOf(product._id)).toBe(8);
 
-    const { payments, jobs } = paymentsWith(gateway, saga);
+    const { webhooks, jobs } = paymentsWith(gateway);
     const body = {
       event: 'refund.processed',
       payload: { refund: { entity: { id: 'rfnd_async', payment_id: 'pay_async', status: 'processed' } } },
     };
     const send = (eventId: string) =>
-      payments.handleWebhook({ rawBody: Buffer.from(JSON.stringify(body)), signature: 'sig', eventId, payload: body });
+      webhooks.handleWebhook({ rawBody: Buffer.from(JSON.stringify(body)), signature: 'sig', eventId, payload: body });
     await expect(send('evt_r1')).resolves.toEqual({ status: 'accepted' });
     await expect(send('evt_r1')).resolves.toEqual({ status: 'duplicate_ignored' });
     await expect(send('evt_r2')).resolves.toEqual({ status: 'accepted' });
@@ -196,12 +197,12 @@ describe('refund saga (asynchronous gateway)', () => {
     await t.http().post(`${API}/orders/${order._id}/cancel`).set(bearer(buyer.token)).expect(200);
     await saga.submit(order._id, LAST_ATTEMPT);
 
-    const { payments, jobs } = paymentsWith(gateway, saga);
+    const { webhooks, jobs } = paymentsWith(gateway);
     const body = {
       event: 'refund.failed',
       payload: { refund: { entity: { id: 'rfnd_fail', payment_id: 'x', status: 'failed', error_description: 'Account closed' } } },
     };
-    await payments.handleWebhook({ rawBody: Buffer.from('{}'), signature: 'sig', eventId: 'evt_f1', payload: body });
+    await webhooks.handleWebhook({ rawBody: Buffer.from('{}'), signature: 'sig', eventId: 'evt_f1', payload: body });
     await jobs.drain();
 
     const restored = (await Order.findById(order._id).lean())!;

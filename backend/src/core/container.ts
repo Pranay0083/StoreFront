@@ -59,18 +59,16 @@ import { ordersRoutes } from '../modules/orders/orders.routes';
 import * as ordersService from '../modules/orders/orders.service';
 import * as orderQueriesModule from '../modules/orders/order-queries';
 import * as reservationJobs from '../modules/orders/reservation-jobs';
-import { PaymentsController } from '../modules/payments/payments.controller';
 import { registerInventoryHandlers } from '../modules/inventory/inventory.handlers';
 import * as inventoryMovementRepository from '../modules/inventory/inventory-movement.repository';
 import { inventoryRoutes } from '../modules/inventory/inventory.routes';
 import * as stockRepository from '../modules/inventory/stock.repository';
 import * as inventoryService from '../modules/inventory/inventory.service';
-import { createPaymentGateway } from '../modules/payments/gateways/payment-gateway.factory';
-import { gatewayBreaker, ResilientPaymentGateway } from '../modules/payments/gateways/resilient.gateway';
+import { createPaymentGateway, setPaymentGateway } from '../modules/payments/gateways/payment-gateway.factory';
+import { gatewayBreaker, resilientGateway } from '../modules/payments/gateways/resilient.gateway';
 import { paymentsRoutes } from '../modules/payments/payments.routes';
-import { RefundSaga } from '../modules/payments/refund.saga';
-import { PaymentsService } from '../modules/payments/payments.service';
-import { WebhookEventRepository } from '../modules/payments/webhook-event.repository';
+import { registerRefundSaga } from '../modules/payments/refund.saga';
+import { registerPaymentJobs } from '../modules/payments/payments.service';
 import { reviewsRoutes } from '../modules/reviews/reviews.routes';
 import * as reviewsService from '../modules/reviews/reviews.service';
 import { registerPricingHandlers } from '../modules/pricing/pricing.handlers';
@@ -120,7 +118,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     stock: stockRepository,
     products: productRepository,
     carts: cartRepository,
-    webhookEvents: new WebhookEventRepository(),
     conversations: new ConversationRepository(),
     auditLogs: new AuditLogRepository(),
   };
@@ -159,7 +156,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const pricing = pricingService;
   // Transitional: the assistant's tools still receive offers as one object, and tests invalidate it through services.offers.
   const offers = offersService;
-  // Transitional: payments, the refund saga, admin and the assistant still receive orders as one object.
+  // Transitional: admin and the assistant still receive orders as one object.
   const orders = ordersService;
   const configuredLlm = overrides.llm === undefined ? createLLMProvider(env) : null;
   const llm = configuredLlm ?? overrides.llm ?? null;
@@ -180,12 +177,12 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     keySecret: env.RAZORPAY_KEY_SECRET,
     webhookSecret: env.RAZORPAY_WEBHOOK_SECRET,
   });
-  const paymentGateway = new ResilientPaymentGateway(rawGateway, gatewayBreaker(`payment-gateway:${rawGateway.name}`));
+  const paymentGateway = resilientGateway(rawGateway, gatewayBreaker(`payment-gateway:${rawGateway.name}`));
+  // Payments and the refund saga use paymentGateway() instead of receiving it.
+  setPaymentGateway(paymentGateway);
   metrics.trackQueue(jobs).trackOutbox(outbox).trackCircuit(paymentGateway.breaker);
   if (configuredLlm) metrics.trackCircuit(configuredLlm.breaker);
 
-  const refunds = new RefundSaga(orders, paymentGateway, logger);
-  const payments = new PaymentsService(paymentGateway, orders, repositories.webhookEvents, refunds, jobs, logger);
   const realtime = new RealtimeHub(infra.pubsub, { bufferSize: REALTIME_REPLAY_BUFFER, heartbeatMs: env.REALTIME_HEARTBEAT_MS });
   setRealtimeHub(realtime);
   // Optional: only when the storefront's revalidation secret is configured.
@@ -218,8 +215,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     ({ bus }) => registerBusinessMetricHandlers(bus),
     ({ bus }) => registerInventoryHandlers(bus),
     ({ bus }) => registerPricingHandlers(bus),
-    refunds,
-    payments,
+    ({ bus }) => registerRefundSaga(bus),
+    wiring => registerPaymentJobs(wiring),
     ({ bus }) => registerExperimentHandlers(bus),
     recommendationsService.recommendationsBackground,
     ({ bus }) => registerRealtimeHandlers(bus),
@@ -259,8 +256,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     reviews,
     cart,
     orders,
-    payments,
-    paymentGateway,
     relay,
     // Transitional: tests run the reservation sweep through services.reservations.
     reservations: reservationJobs,
@@ -302,7 +297,6 @@ export function buildHttp(container: Container) {
   const idempotency = idempotent(infra.idempotency);
 
   const controllers = {
-    payments: new PaymentsController(services.payments, services.paymentGateway),
     agent: new AgentController(services.agent, services.agentActions, services.agentUsage),
     mcp: new McpController(services.agentTools),
     admin: new AdminController(services.admin),
@@ -330,7 +324,7 @@ export function buildHttp(container: Container) {
     },
     {
       path: '/payments',
-      router: paymentsRoutes(controllers.payments, guards, idempotency),
+      router: paymentsRoutes(idempotency),
       rateLimits: { checkout: ['POST /create', 'POST /verify', 'POST /demo-confirm'] },
       unlimited: ['POST /webhook'],
       csrfExempt: ['* /webhook/**'],

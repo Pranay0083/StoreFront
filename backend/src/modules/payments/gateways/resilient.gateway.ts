@@ -1,14 +1,9 @@
+import { moduleLogger } from '../../../core/logger';
 import { CircuitBreaker, CircuitOpenError } from '../../../core/resilience/circuit-breaker';
 import { isConnectionError, isTransientError, withRetry, type RetryOptions } from '../../../core/resilience/retry';
-import {
-  PermanentGatewayError,
-  type PaymentGateway,
-  type PaymentSession,
-  type PaymentSessionRequest,
-  type PaymentVerification,
-  type RefundRequest,
-  type RefundResult,
-} from './payment-gateway';
+import { PermanentGatewayError, type PaymentGateway } from './payment-gateway';
+
+const log = moduleLogger('payments.gateway');
 
 type GatewayRetryPolicy = Omit<RetryOptions, 'shouldRetry'>;
 
@@ -24,49 +19,41 @@ export function gatewayBreaker(name: string, onStateChange?: ConstructorParamete
   return new CircuitBreaker({ name, failureThreshold: 5, resetTimeoutMs: 30_000, isFailure: isGatewayOutage, onStateChange });
 }
 
+export interface ResilientPaymentGateway extends PaymentGateway {
+  readonly breaker: CircuitBreaker;
+}
+
+const logRetry = (call: string) => (err: unknown, attempt: number, delayMs: number) =>
+  log.debug({ call, attempt, delayMs, statusCode: statusOf(err) ?? null }, 'Gateway: call failed, retrying');
+
 /**
  * Retries and a circuit breaker around provider calls. Order creation is safe to
  * retry on any transient failure; refunds are not idempotent at the provider, so they are only
  * retried when the request provably never left this process (connection errors).
  */
-export class ResilientPaymentGateway implements PaymentGateway {
-  constructor(
-    private readonly inner: PaymentGateway,
-    readonly breaker: CircuitBreaker,
-    private readonly retry: GatewayRetryPolicy = DEFAULT_GATEWAY_RETRY,
-  ) {}
-
-  get name() {
-    return this.inner.name;
-  }
-
-  get mode() {
-    return this.inner.mode;
-  }
-
-  publicConfig() {
-    return this.inner.publicConfig();
-  }
-
-  verifyPayment(input: PaymentVerification): boolean {
-    return this.inner.verifyPayment(input);
-  }
-
-  verifyWebhook(rawBody: Buffer, signature: string): boolean {
-    return this.inner.verifyWebhook(rawBody, signature);
-  }
-
-  createPayment(request: PaymentSessionRequest): Promise<PaymentSession> {
-    return withRetry(() => this.breaker.execute(() => this.inner.createPayment(request)), {
-      ...this.retry,
-      shouldRetry: err => !(err instanceof CircuitOpenError) && isTransientError(err),
-    });
-  }
-
-  refund(request: RefundRequest): Promise<RefundResult> {
-    return withRetry(() => this.breaker.execute(() => this.inner.refund(request)), {
-      ...this.retry,
-      shouldRetry: err => !(err instanceof CircuitOpenError) && isConnectionError(err),
-    });
-  }
+export function resilientGateway(
+  inner: PaymentGateway,
+  breaker: CircuitBreaker,
+  retry: GatewayRetryPolicy = DEFAULT_GATEWAY_RETRY,
+): ResilientPaymentGateway {
+  return {
+    name: inner.name,
+    mode: inner.mode,
+    breaker,
+    publicConfig: () => inner.publicConfig(),
+    verifyPayment: input => inner.verifyPayment(input),
+    verifyWebhook: (rawBody, signature) => inner.verifyWebhook(rawBody, signature),
+    createPayment: request =>
+      withRetry(() => breaker.execute(() => inner.createPayment(request)), {
+        onRetry: logRetry('createPayment'),
+        ...retry,
+        shouldRetry: err => !(err instanceof CircuitOpenError) && isTransientError(err),
+      }),
+    refund: request =>
+      withRetry(() => breaker.execute(() => inner.refund(request)), {
+        onRetry: logRetry('refund'),
+        ...retry,
+        shouldRetry: err => !(err instanceof CircuitOpenError) && isConnectionError(err),
+      }),
+  };
 }

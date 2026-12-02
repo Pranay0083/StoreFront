@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DemoGateway } from './demo.gateway';
+import { demoGateway } from './demo.gateway';
 import { PermanentGatewayError } from './payment-gateway';
 import { createPaymentGateway } from './payment-gateway.factory';
-import { RazorpayGateway, type RazorpayClient } from './razorpay.gateway';
+import { razorpayGateway, type RazorpayClient } from './razorpay.gateway';
 import { hmacSha256Hex } from './signature';
 
 const config = { keyId: 'rzp_test_key', keySecret: 'key-secret', webhookSecret: 'hook-secret' };
@@ -22,24 +22,24 @@ describe('createPaymentGateway', () => {
   });
 });
 
-describe('RazorpayGateway', () => {
+describe('razorpayGateway', () => {
   it('creates a provider order for the exact amount in paise', async () => {
     const client = fakeClient();
-    const gateway = new RazorpayGateway(config, client);
+    const gateway = razorpayGateway(config, client);
     const session = await gateway.createPayment({ orderId: 'o1', orderNumber: 'SF-ABC123', amount: 209_900 });
     expect(session).toEqual({ provider: 'razorpay', gatewayOrderId: 'order_rzp_1', amount: 209_900, currency: 'INR' });
     expect(client.orders.create).toHaveBeenCalledWith(expect.objectContaining({ amount: 209_900, currency: 'INR', receipt: 'SF-ABC123' }));
   });
 
   it('verifies checkout signatures over "order_id|payment_id"', () => {
-    const gateway = new RazorpayGateway(config, fakeClient());
+    const gateway = razorpayGateway(config, fakeClient());
     const signature = hmacSha256Hex(config.keySecret, 'order_rzp_1|pay_1');
     expect(gateway.verifyPayment({ gatewayOrderId: 'order_rzp_1', paymentId: 'pay_1', signature })).toBe(true);
     expect(gateway.verifyPayment({ gatewayOrderId: 'order_rzp_1', paymentId: 'pay_2', signature })).toBe(false);
   });
 
   it('verifies webhooks with the webhook secret, not the key secret', () => {
-    const gateway = new RazorpayGateway(config, fakeClient());
+    const gateway = razorpayGateway(config, fakeClient());
     const body = Buffer.from('{"event":"payment.captured"}');
     expect(gateway.verifyWebhook(body, hmacSha256Hex(config.webhookSecret, body))).toBe(true);
     expect(gateway.verifyWebhook(body, hmacSha256Hex(config.keySecret, body))).toBe(false);
@@ -48,19 +48,19 @@ describe('RazorpayGateway', () => {
   });
 
   it('accepts no webhook while the webhook secret is unset, even one signed with the empty secret', () => {
-    const gateway = new RazorpayGateway({ ...config, webhookSecret: '' }, fakeClient());
+    const gateway = razorpayGateway({ ...config, webhookSecret: '' }, fakeClient());
     const body = Buffer.from('{"event":"payment.captured"}');
     expect(gateway.verifyWebhook(body, hmacSha256Hex('', body))).toBe(false);
   });
 
   it('maps refund responses and classifies 4xx rejections as permanent', async () => {
-    const ok = new RazorpayGateway(config, fakeClient({ refund: async () => ({ id: 'rfnd_9', status: 'processed' }) }));
+    const ok = razorpayGateway(config, fakeClient({ refund: async () => ({ id: 'rfnd_9', status: 'processed' }) }));
     await expect(ok.refund({ paymentId: 'pay_1', amount: 100, orderId: 'o1', orderNumber: 'SF-1', refundId: 'r1' })).resolves.toEqual({
       refundId: 'rfnd_9',
       status: 'processed',
     });
 
-    const rejected = new RazorpayGateway(
+    const rejected = razorpayGateway(
       config,
       fakeClient({
         refund: async () => {
@@ -72,7 +72,7 @@ describe('RazorpayGateway', () => {
       rejected.refund({ paymentId: 'pay_1', amount: 100, orderId: 'o1', orderNumber: 'SF-1', refundId: 'r1' }),
     ).rejects.toThrowError(new PermanentGatewayError('The refund amount exceeds the payment'));
 
-    const outage = new RazorpayGateway(
+    const outage = razorpayGateway(
       config,
       fakeClient({
         refund: async () => {
@@ -86,9 +86,9 @@ describe('RazorpayGateway', () => {
   });
 });
 
-describe('DemoGateway', () => {
+describe('demoGateway', () => {
   it('settles refunds synchronously and never accepts client-side payment signatures', async () => {
-    const gateway = new DemoGateway('hook-secret');
+    const gateway = demoGateway('hook-secret');
     expect(gateway.publicConfig()).toEqual({ mode: 'demo', keyId: null });
     expect(gateway.verifyPayment()).toBe(false);
     await expect(

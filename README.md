@@ -282,7 +282,7 @@ sequenceDiagram
   participant C as Customer or staff
   participant API as api
   participant DB as MongoDB
-  participant S as RefundSaga (outbox handler)
+  participant S as refund.saga.ts (outbox handler)
   participant G as PaymentGateway
 
   C->>API: POST /orders/:id/refund {reason, lines?}

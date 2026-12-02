@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CircuitOpenError } from '../../../core/resilience/circuit-breaker';
 import { PermanentGatewayError } from './payment-gateway';
-import { RazorpayGateway, type RazorpayClient } from './razorpay.gateway';
-import { gatewayBreaker, ResilientPaymentGateway } from './resilient.gateway';
+import { razorpayGateway, type RazorpayClient } from './razorpay.gateway';
+import { gatewayBreaker, resilientGateway } from './resilient.gateway';
 
 const config = { keyId: 'rzp_test_key', keySecret: 'key-secret', webhookSecret: 'hook-secret' };
 const request = { orderId: 'o1', orderNumber: 'SF-1', amount: 10_000 };
@@ -17,11 +17,11 @@ function gateway(client: Partial<RazorpayClient['orders'] & RazorpayClient['paym
     orders: { create: vi.fn(client.create ?? (async () => ({ id: 'order_rzp_1', amount: 10_000 }))) },
     payments: { refund: vi.fn(client.refund ?? (async () => ({ id: 'rfnd_1', status: 'processed' }))) },
   };
-  const resilient = new ResilientPaymentGateway(new RazorpayGateway(config, raw), gatewayBreaker('razorpay'), retry);
+  const resilient = resilientGateway(razorpayGateway(config, raw), gatewayBreaker('razorpay'), retry);
   return { raw, resilient };
 }
 
-describe('ResilientPaymentGateway', () => {
+describe('resilientGateway', () => {
   it('retries order creation through transient provider failures', async () => {
     const create = vi
       .fn()
