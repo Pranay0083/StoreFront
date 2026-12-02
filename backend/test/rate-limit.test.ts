@@ -13,6 +13,7 @@ describe('route rate-limit policies', () => {
   it('counts each request against the global budget and the policies its route names', () => {
     const policies = (method: string, path: string) => t.routes.rateLimitPolicies({ method, path });
     expect(policies('POST', '/auth/login')).toEqual(['global', 'auth']);
+    expect(policies('POST', '/auth/change-password')).toEqual(['global', 'auth']);
     expect(policies('GET', '/auth/me')).toEqual(['global']);
     expect(policies('POST', '/auth/refresh')).toEqual(['global', 'session']);
     expect(policies('POST', '/orders')).toEqual(['global', 'checkout']);

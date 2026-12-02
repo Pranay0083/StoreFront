@@ -54,9 +54,11 @@ export async function revoke(id: string, reason: RevokeReason, userId?: string):
   return res.modifiedCount > 0;
 }
 
-export async function revokeAllForUser(userId: string, reason: RevokeReason): Promise<number> {
-  log.debug({ userId, reason }, 'DB authsessions.updateMany: revoking every active session of the user');
-  const res = await AuthSessionModel.updateMany({ userId, revokedAt: null }, { $set: { revokedAt: new Date(), revokedReason: reason } });
+/** Revokes every active session of the user, except `keepId` when given (the device making the request). */
+export async function revokeAllForUser(userId: string, reason: RevokeReason, keepId?: string): Promise<number> {
+  log.debug({ userId, reason, keepSessionId: keepId ?? null }, 'DB authsessions.updateMany: revoking the active sessions of the user');
+  const filter = { userId, revokedAt: null, ...(keepId && { _id: { $ne: keepId } }) };
+  const res = await AuthSessionModel.updateMany(filter, { $set: { revokedAt: new Date(), revokedReason: reason } });
   log.debug({ userId, revoked: res.modifiedCount }, 'DB authsessions.updateMany: done');
   return res.modifiedCount;
 }

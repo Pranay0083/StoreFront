@@ -1,7 +1,14 @@
-import { permissionsFor, type AuthSessionInfo, type LoginInput, type RegisterInput, type User } from '@storefront/contracts';
+import {
+  permissionsFor,
+  type AuthSessionInfo,
+  type ChangePasswordInput,
+  type LoginInput,
+  type RegisterInput,
+  type User,
+} from '@storefront/contracts';
 import bcrypt from 'bcryptjs';
 import { Types } from 'mongoose';
-import { ConflictError, NotFoundError, UnauthorizedError } from '../../core/errors';
+import { BadRequestError, ConflictError, NotFoundError, UnauthorizedError } from '../../core/errors';
 import type { AuthUser } from '../../core/http/types';
 import { moduleLogger } from '../../core/logger';
 import { maskEmail } from '../../core/text';
@@ -139,6 +146,45 @@ export async function logoutAll(userId: string): Promise<number> {
   await users.invalidateSessionsBefore(userId, new Date());
   log.info({ userId, revoked }, 'User signed out of all sessions');
   return revoked;
+}
+
+/**
+ * Changes the password of a signed-in user who proves they know the current one. Every other device is
+ * signed out; this one stays signed in, with a new access token because older ones stop working.
+ */
+export async function changePassword(
+  userId: string,
+  input: ChangePasswordInput,
+  refreshToken: string | undefined,
+  meta: ClientMeta = {},
+): Promise<{ accessToken: string; signedOut: number }> {
+  const ip = meta.ip ?? 'unknown';
+  log.debug({ userId, ip }, 'Change password: got the request');
+  const user = await users.findById(userId);
+  if (!user) throw new UnauthorizedError('User not found');
+  // Guessing the current password here is the same attack as guessing it at login, so it shares the login throttle.
+  await throttle.assertAllowed(ip, user.email);
+  log.debug({ userId }, 'Change password: comparing the current password');
+  if (!(await bcrypt.compare(input.currentPassword, user.passwordHash))) {
+    log.debug({ userId }, 'Change password: rejected, the current password is wrong');
+    await throttle.recordFailure(ip, user.email);
+    const message = 'Your current password is incorrect';
+    throw new BadRequestError(message, [{ path: 'currentPassword', message }]);
+  }
+  await throttle.recordSuccess(ip, user.email);
+  if (input.newPassword === input.currentPassword) {
+    log.debug({ userId }, 'Change password: rejected, the new password is the same as the current one');
+    const message = 'Choose a password different from your current one';
+    throw new BadRequestError(message, [{ path: 'newPassword', message }]);
+  }
+
+  const now = new Date();
+  log.debug({ userId }, 'Change password: hashing and saving the new password');
+  await users.setPassword(userId, await hashPassword(input.newPassword), now);
+  const keep = sessionIdOf(refreshToken);
+  const signedOut = await sessions.revokeAllForUser(userId, 'password_changed', keep);
+  log.info({ userId, signedOut, keptSessionId: keep ?? null }, 'Password changed; other sessions signed out');
+  return { accessToken: tokens.signAccess(userId, user.email), signedOut };
 }
 
 export async function listSessions(userId: string, refreshToken: string | undefined): Promise<AuthSessionInfo[]> {

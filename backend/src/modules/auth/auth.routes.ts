@@ -1,4 +1,4 @@
-import { IdParamsSchema, LoginSchema, RegisterSchema } from '@storefront/contracts';
+import { ChangePasswordSchema, IdParamsSchema, LoginSchema, RegisterSchema } from '@storefront/contracts';
 import { Router } from 'express';
 import { handler } from '../../core/http/handler';
 import { validate } from '../../core/http/validate';
@@ -12,6 +12,7 @@ export function authRoutes(): Router {
   router.post('/login', validate({ body: LoginSchema }), handler(controller.login));
   router.post('/logout', handler(controller.logout));
   router.post('/logout-all', requireAuth, handler(controller.logoutAll));
+  router.post('/change-password', requireAuth, validate({ body: ChangePasswordSchema }), handler(controller.changePassword));
   router.get('/me', requireAuth, handler(controller.me));
   router.get('/session', optionalAuth, handler(controller.session));
   router.post('/refresh', handler(controller.refresh));

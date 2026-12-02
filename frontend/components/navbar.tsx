@@ -80,6 +80,9 @@ export function Navbar() {
                   <DropdownMenuItem data-testid="nav-orders-link" onClick={() => router.push('/orders')}>
                     My orders
                   </DropdownMenuItem>
+                  <DropdownMenuItem data-testid="nav-change-password-link" onClick={() => router.push('/change-password')}>
+                    Change password
+                  </DropdownMenuItem>
                   {isStaff(user.role) && (
                     <DropdownMenuItem data-testid="nav-admin-link" onClick={() => router.push('/admin')}>
                       Back office

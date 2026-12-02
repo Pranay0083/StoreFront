@@ -1,6 +1,6 @@
 import mongoose, { Schema, type InferSchemaType, type Types } from 'mongoose';
 
-const REVOKE_REASONS = ['logout', 'logout_all', 'reuse_detected', 'user_revoked'] as const;
+const REVOKE_REASONS = ['logout', 'logout_all', 'reuse_detected', 'user_revoked', 'password_changed'] as const;
 export type RevokeReason = (typeof REVOKE_REASONS)[number];
 
 /**

@@ -349,7 +349,10 @@ export function buildHttp(container: Container) {
     {
       path: '/auth',
       router: authRoutes(),
-      rateLimits: { auth: ['POST /login', 'POST /register'], session: ['POST /refresh', 'POST /logout', 'POST /logout-all'] },
+      rateLimits: {
+        auth: ['POST /login', 'POST /register', 'POST /change-password'],
+        session: ['POST /refresh', 'POST /logout', 'POST /logout-all'],
+      },
     },
     { path: '/products', router: recommendationsRoutes(controllers.recommendations), rateLimits: { catalogRead: ['GET /**'] } },
     { path: '/products', router: catalogRoutes(controllers.catalog, guards), rateLimits: { catalogRead: ['GET /**'] } },

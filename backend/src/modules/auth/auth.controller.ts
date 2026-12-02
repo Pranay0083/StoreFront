@@ -1,4 +1,4 @@
-import type { LoginInput, RegisterInput } from '@storefront/contracts';
+import type { ChangePasswordInput, LoginInput, RegisterInput } from '@storefront/contracts';
 import type { Request, Response } from 'express';
 import { ACCESS_COOKIE, accessCookieOptions, clearAuthCookies, REFRESH_COOKIE, refreshCookieOptions } from '../../core/http/cookies';
 import { issueCsrfToken } from '../../core/http/csrf';
@@ -63,6 +63,15 @@ export const logoutAll = async (req: AuthedReq, res: Response) => {
   const revoked = await auth.logoutAll(req.user.id);
   clearAuthCookies(res);
   res.json({ ok: true, revoked });
+};
+
+export const changePassword = async (req: AuthedReq<ChangePasswordInput>, res: Response) => {
+  log.debug({ userId: req.user.id }, 'HTTP POST /auth/change-password: request received');
+  const { accessToken, signedOut } = await auth.changePassword(req.user.id, req.body, refreshCookie(req), clientMeta(req));
+  // Access tokens issued before the change stop working, this device's included, so it gets a new one.
+  res.cookie(ACCESS_COOKIE, accessToken, accessCookieOptions(ACCESS_TOKEN_TTL_MS));
+  log.debug({ userId: req.user.id, signedOut }, 'HTTP POST /auth/change-password: responding 200');
+  res.json({ ok: true, token: accessToken, signedOut });
 };
 
 export const sessions = async (req: AuthedReq, res: Response) => {

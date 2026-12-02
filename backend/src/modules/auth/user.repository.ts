@@ -73,6 +73,12 @@ export async function invalidateSessionsBefore(id: string, at: Date): Promise<vo
   await UserModel.updateOne({ _id: id }, { $set: { sessionsValidAfter: at } });
 }
 
+/** Replaces the password and, in the same write, invalidates every access token issued before `at`. */
+export async function setPassword(id: string, passwordHash: string, at: Date): Promise<void> {
+  log.debug({ userId: id, at }, 'DB users.updateOne: storing the new password hash and invalidating older access tokens');
+  await UserModel.updateOne({ _id: id }, { $set: { passwordHash, sessionsValidAfter: at } });
+}
+
 export async function search(
   filter: { q?: string; role?: Role },
   page: number,
