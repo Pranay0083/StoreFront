@@ -89,3 +89,15 @@ export class UnrecoverableJobError extends Error {
 
 /** Some backends reserve ':' in custom ids. */
 export const safeJobId = (id: string) => id.replace(/:/g, '_');
+
+let shared: JobQueue | undefined;
+
+/** Stores the startup queue once so function modules can enqueue jobs, like `outbox()`. */
+export function setJobQueue(queue: JobQueue): void {
+  shared = queue;
+}
+
+export function jobQueue(): JobQueue {
+  if (!shared) throw new Error('Job queue not set: call setJobQueue() at startup');
+  return shared;
+}

@@ -39,8 +39,8 @@ import { RecommendationsService } from '../modules/recommendations/recommendatio
 import { registerRealtimeHandlers } from '../modules/realtime/realtime.handlers';
 import { REALTIME_REPLAY_BUFFER, RealtimeHub, setRealtimeHub } from '../modules/realtime/realtime.hub';
 import { realtimeRoutes } from '../modules/realtime/realtime.routes';
-import { ImportsController, importsRoutes } from '../modules/imports/imports.routes';
-import { ImportsService } from '../modules/imports/imports.service';
+import { importsRoutes } from '../modules/imports/imports.routes';
+import * as importsService from '../modules/imports/imports.service';
 import { StorefrontRevalidator } from '../modules/storefront/storefront-revalidator';
 import { OffersController, offersRoutes, productBundlesRoutes } from '../modules/offers/offers.routes';
 import { OffersService } from '../modules/offers/offers.service';
@@ -106,6 +106,7 @@ import { Background } from './lifecycle';
 import { logger } from './logger';
 import { HealthMonitor, mongoCheck } from './observability/health';
 import { setTransactionRunner, TransactionRunner } from './persistence/transaction';
+import { setJobQueue } from './queue/job-queue';
 
 export interface ContainerOverrides {
   /** The agent's model; defaults to the one configured in env. Tests pass a scripted one. */
@@ -117,6 +118,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   // Migrated (functional) modules read settings through config() instead of receiving env.
   setConfig(env);
   const { metrics, queue: jobs } = infra;
+  // Migrated modules enqueue through jobQueue() instead of receiving the queue.
+  setJobQueue(jobs);
   // Migrated modules cache through cacheNamespace(), bound to this provider.
   setCache(infra.cache, metrics.cacheObserver());
 
@@ -156,7 +159,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const search = createSearchEngine(env);
   // Migrated modules search through searchEngine() instead of receiving it.
   setSearchEngine(search);
-  // Transitional: imports and the assistant still receive the catalog as one object, and
+  // Transitional: the assistant still receives the catalog as one object, and
   // tests reach the cached reads through services.cachedCatalog.
   const catalog = catalogService;
   const cachedCatalog = cachedCatalogModule;
@@ -212,7 +215,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   );
   const realtime = new RealtimeHub(infra.pubsub, { bufferSize: REALTIME_REPLAY_BUFFER, heartbeatMs: env.REALTIME_HEARTBEAT_MS });
   setRealtimeHub(realtime);
-  const imports = new ImportsService(catalog, jobs, logger, { maxBytes: env.IMPORT_MAX_BYTES, maxRows: env.IMPORT_MAX_ROWS });
   const storefront = env.STOREFRONT_REVALIDATE_SECRET
     ? new StorefrontRevalidator(
         { url: env.STOREFRONT_REVALIDATE_URL ?? `${env.FRONTEND_URL}/api/revalidate`, secret: env.STOREFRONT_REVALIDATE_SECRET },
@@ -254,7 +256,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     ({ bus }) => registerExperimentHandlers(bus),
     recommendations,
     ({ bus }) => registerRealtimeHandlers(bus),
-    imports,
+    importsService.registerImportJobs,
     storefront,
     reservations,
     notificationDispatcher,
@@ -310,7 +312,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     abandonedCarts,
     recommendations,
     realtime,
-    imports,
+    imports: importsService,
   };
 
   const health = new HealthMonitor([
@@ -343,7 +345,6 @@ export function buildHttp(container: Container) {
     offers: new OffersController(services.offers),
     jobs: new JobsController(services.jobsAdmin),
     recommendations: new RecommendationsController(services.recommendations),
-    imports: new ImportsController(services.imports),
   };
 
   const routes: RouteTable = new RouteTable([
@@ -407,7 +408,7 @@ export function buildHttp(container: Container) {
     { path: '/admin/agent', router: adminAgentRoutes(controllers.agent, guards) },
     {
       path: '/admin/imports',
-      router: importsRoutes(controllers.imports, guards),
+      router: importsRoutes(),
       docs: {
         'POST /': {
           summary: 'Upload a product CSV for background import',
