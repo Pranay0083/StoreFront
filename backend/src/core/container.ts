@@ -56,7 +56,8 @@ import { registerNotificationHandlers } from '../modules/notifications/notificat
 import { NotificationDispatcher, NotificationService } from '../modules/notifications/notification.service';
 import { createEmailProvider } from '../modules/notifications/providers';
 import { JobsController, jobsAdminRoutes } from '../modules/operations/jobs.routes';
-import { BusinessMetrics } from '../modules/operations/business-metrics';
+import * as businessMetricsModule from '../modules/operations/business-metrics';
+import { registerBusinessMetricHandlers, setupBusinessMetrics } from '../modules/operations/business-metrics';
 import { JobsAdminService } from '../modules/operations/jobs.service';
 import { mcpRoutes } from '../modules/mcp/mcp.routes';
 import { OrderRepository } from '../modules/orders/order.repository';
@@ -147,7 +148,9 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   // With a shared durable queue, each handler becomes its own job that any worker can run.
   const delivery = infra.sharedQueue ? new QueuedDelivery(outbox, eventBus, jobs, logger) : new DirectDelivery(outbox, eventBus, logger);
   const relay = new OutboxRelay(outbox, delivery, infra.pubsub, logger, { pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS });
-  const businessMetrics = new BusinessMetrics(metrics.registry);
+  setupBusinessMetrics(metrics.registry);
+  // Transitional: pricing and the assistant still receive the metrics they report to.
+  const businessMetrics = businessMetricsModule;
 
   // Transitional: catalog and orders still receive inventory as one object.
   const inventory = inventoryService;
@@ -237,7 +240,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     search.indexer,
     cachedCatalog,
     offers,
-    businessMetrics,
+    ({ bus }) => registerBusinessMetricHandlers(bus),
     ({ bus }) => registerInventoryHandlers(bus),
     ({ bus }) => registerPricingHandlers(bus, { pricing, tx }),
     refunds,
