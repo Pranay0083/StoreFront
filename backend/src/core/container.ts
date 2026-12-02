@@ -43,8 +43,9 @@ import {
 } from '../modules/recommendations/recommendations.routes';
 import { RecommendationRepository } from '../modules/recommendations/recommendation.model';
 import { RecommendationsService } from '../modules/recommendations/recommendations.service';
-import { REALTIME_REPLAY_BUFFER, RealtimeHub } from '../modules/realtime/realtime.hub';
-import { RealtimeController, realtimeRoutes, registerRealtimeHandlers } from '../modules/realtime/realtime.routes';
+import { registerRealtimeHandlers } from '../modules/realtime/realtime.handlers';
+import { REALTIME_REPLAY_BUFFER, RealtimeHub, setRealtimeHub } from '../modules/realtime/realtime.hub';
+import { realtimeRoutes } from '../modules/realtime/realtime.routes';
 import { ImportsController, importsRoutes } from '../modules/imports/imports.routes';
 import { ImportsService } from '../modules/imports/imports.service';
 import { StorefrontRevalidator } from '../modules/storefront/storefront-revalidator';
@@ -204,7 +205,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     { rebuildIntervalMs: env.RECOMMENDATIONS_REBUILD_INTERVAL_MS, lookbackDays: env.RECOMMENDATIONS_LOOKBACK_DAYS },
     metrics.cacheObserver(),
   );
-  const realtime = new RealtimeHub(infra.pubsub, logger, { bufferSize: REALTIME_REPLAY_BUFFER, heartbeatMs: env.REALTIME_HEARTBEAT_MS });
+  const realtime = new RealtimeHub(infra.pubsub, { bufferSize: REALTIME_REPLAY_BUFFER, heartbeatMs: env.REALTIME_HEARTBEAT_MS });
+  setRealtimeHub(realtime);
   const imports = new ImportsService(catalog, jobs, logger, { maxBytes: env.IMPORT_MAX_BYTES, maxRows: env.IMPORT_MAX_ROWS });
   const storefront = env.STOREFRONT_REVALIDATE_SECRET
     ? new StorefrontRevalidator(
@@ -245,7 +247,7 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     payments,
     ({ bus }) => registerExperimentHandlers(bus, experiments),
     recommendations,
-    ({ bus }) => registerRealtimeHandlers(bus, realtime),
+    ({ bus }) => registerRealtimeHandlers(bus),
     imports,
     storefront,
     reservations,
@@ -341,7 +343,6 @@ export function buildHttp(container: Container) {
     jobs: new JobsController(services.jobsAdmin),
     experiments: new ExperimentsController(services.experiments),
     recommendations: new RecommendationsController(services.recommendations),
-    realtime: new RealtimeController(services.realtime),
     imports: new ImportsController(services.imports),
   };
 
@@ -395,7 +396,7 @@ export function buildHttp(container: Container) {
     { path: '/experiments', router: experimentsRoutes(controllers.experiments, guards) },
     {
       path: '/realtime',
-      router: realtimeRoutes(controllers.realtime, guards),
+      router: realtimeRoutes(),
       docs: {
         'GET /stream': { summary: 'Server-Sent Events stream of order and stock updates', responseContentType: 'text/event-stream' },
       },

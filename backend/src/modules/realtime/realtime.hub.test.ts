@@ -1,9 +1,7 @@
-import pino from 'pino';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalPubSub } from '../../core/pubsub';
 import { RealtimeHub } from './realtime.hub';
 
-const logger = pino({ level: 'silent' });
 const delivered = () => new Promise(r => setImmediate(r));
 
 function client() {
@@ -29,9 +27,9 @@ describe('RealtimeHub', () => {
   it('fans out across instances sharing pub/sub and filters by channel', async () => {
     const pubsub = new LocalPubSub();
     const options = { bufferSize: 100, heartbeatMs: 60_000 };
-    const api1 = new RealtimeHub(pubsub, logger, options);
-    const api2 = new RealtimeHub(pubsub, logger, options);
-    const worker = new RealtimeHub(pubsub, logger, options);
+    const api1 = new RealtimeHub(pubsub, options);
+    const api2 = new RealtimeHub(pubsub, options);
+    const worker = new RealtimeHub(pubsub, options);
     const a = client();
     const b = client();
     const other = client();
@@ -51,7 +49,7 @@ describe('RealtimeHub', () => {
 
   it('replays missed messages after Last-Event-ID, in order, from a bounded buffer', async () => {
     const pubsub = new LocalPubSub();
-    const hub = new RealtimeHub(pubsub, logger, { bufferSize: 3, heartbeatMs: 60_000 });
+    const hub = new RealtimeHub(pubsub, { bufferSize: 3, heartbeatMs: 60_000 });
     await hub.attach(client(), ['admin:orders']);
     for (let i = 0; i < 5; i++) await hub.publish('admin:orders', 'order.placed', { orderId: `o${i}`, orderNumber: `SF-${i}`, total: i });
     await delivered();
@@ -72,7 +70,7 @@ describe('RealtimeHub', () => {
 
   it('sends heartbeats and ends streams on close', async () => {
     vi.useFakeTimers();
-    const hub = new RealtimeHub(new LocalPubSub(), logger, { bufferSize: 10, heartbeatMs: 10 });
+    const hub = new RealtimeHub(new LocalPubSub(), { bufferSize: 10, heartbeatMs: 10 });
     const c = client();
     await hub.attach(c, ['x']);
     expect(c.chunks.some(chunk => chunk.startsWith(': ping'))).toBe(false);

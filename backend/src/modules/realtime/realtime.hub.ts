@@ -1,6 +1,8 @@
 import type { RealtimeEvent, RealtimePayloads } from '@storefront/contracts';
-import type { Logger } from 'pino';
+import { moduleLogger } from '../../core/logger';
 import type { PubSub } from '../../core/pubsub';
+
+const log = moduleLogger('realtime.hub');
 
 const REALTIME_PUBSUB_CHANNEL = 'realtime:events';
 /** How long browsers wait before reconnecting a dropped stream. */
@@ -53,17 +55,17 @@ export class RealtimeHub {
 
   constructor(
     private readonly pubsub: PubSub,
-    private readonly logger: Logger,
     private readonly options: { bufferSize: number; heartbeatMs: number },
   ) {}
 
   /** Subscribes this instance to the shared channel on its first client; processes without clients never subscribe. */
   private listen(): Promise<void> {
+    if (!this.listening) log.debug('Hub: first client on this instance, subscribing to the shared pub/sub channel');
     this.listening ??= this.pubsub.subscribe(REALTIME_PUBSUB_CHANNEL, raw => {
       try {
         this.deliver(JSON.parse(raw) as RealtimeMessage);
       } catch (err) {
-        this.logger.warn({ err }, 'Dropped a malformed realtime message');
+        log.warn({ err }, 'Dropped a malformed realtime message');
       }
     });
     return this.listening;
@@ -71,6 +73,7 @@ export class RealtimeHub {
 
   async publish<E extends RealtimeEvent>(channel: string, event: E, data: RealtimePayloads[E]): Promise<void> {
     const message: RealtimeMessage = { id: `${Date.now()}-${this.seq++}`, channel, event, data };
+    log.debug({ id: message.id, channel, event }, 'Publish: sending the message to every instance through pub/sub');
     await this.pubsub.publish(REALTIME_PUBSUB_CHANNEL, JSON.stringify(message));
   }
 
@@ -89,14 +92,18 @@ export class RealtimeHub {
         .flatMap(c => this.buffers.get(c) ?? [])
         .filter(m => isAfter(m.id, after))
         .sort((a, b) => (isAfter(a.id, parseId(b.id)!) ? 1 : -1));
+      log.debug({ channels, lastEventId, missed: missed.length }, 'Attach: replaying the messages the client missed');
       for (const m of missed) client.write(formatSse(m));
     }
     this.subscribers.add(subscriber);
+    log.debug({ channels, connections: this.subscribers.size }, 'Attach: client connected');
     const heartbeat = setInterval(() => client.write(`: ping ${Date.now()}\n\n`), this.options.heartbeatMs);
     heartbeat.unref?.();
     const detach = () => {
       clearInterval(heartbeat);
-      this.subscribers.delete(subscriber);
+      if (this.subscribers.delete(subscriber)) {
+        log.debug({ channels, connections: this.subscribers.size }, 'Detach: client disconnected');
+      }
     };
     subscriber.detach = detach;
     return detach;
@@ -104,6 +111,7 @@ export class RealtimeHub {
 
   /** Ends every open stream so the HTTP server can drain during shutdown; clients reconnect elsewhere. */
   close(): void {
+    log.debug({ connections: this.subscribers.size }, 'Close: ending every open stream');
     for (const s of this.subscribers) {
       try {
         s.detach?.();
@@ -121,13 +129,31 @@ export class RealtimeHub {
     if (buffer.length > this.options.bufferSize) buffer.splice(0, buffer.length - this.options.bufferSize);
     this.buffers.set(message.channel, buffer);
     const chunk = formatSse(message);
+    let reached = 0;
     for (const s of this.subscribers) {
       if (!s.channels.has(message.channel)) continue;
       try {
         s.client.write(chunk);
+        reached++;
       } catch (err) {
-        this.logger.debug({ err }, 'Realtime client write failed');
+        log.debug({ err }, 'Realtime client write failed');
       }
     }
+    log.debug(
+      { id: message.id, channel: message.channel, event: message.event, reached },
+      'Deliver: wrote the message to this instance’s clients',
+    );
   }
+}
+
+let shared: RealtimeHub | undefined;
+
+/** Stores this process's hub once at startup, like `outbox()`: it holds the open streams, so there is one per process. */
+export function setRealtimeHub(hub: RealtimeHub): void {
+  shared = hub;
+}
+
+export function realtimeHub(): RealtimeHub {
+  if (!shared) throw new Error('Realtime hub not set: call setRealtimeHub() at startup');
+  return shared;
 }
