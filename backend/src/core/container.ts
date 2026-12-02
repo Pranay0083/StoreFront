@@ -63,7 +63,7 @@ import { OrderRepository } from '../modules/orders/order.repository';
 import { OrdersController } from '../modules/orders/orders.controller';
 import { ordersRoutes } from '../modules/orders/orders.routes';
 import { OrdersService } from '../modules/orders/orders.service';
-import { OrderQueries } from '../modules/orders/order-queries';
+import * as orderQueriesModule from '../modules/orders/order-queries';
 import { ReservationExpiry } from '../modules/orders/reservation-jobs';
 import { PaymentsController } from '../modules/payments/payments.controller';
 import { registerInventoryHandlers } from '../modules/inventory/inventory.handlers';
@@ -156,7 +156,8 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
   const cachedCatalog = new CachingCatalog(catalog, infra.cache, env.CATALOG_CACHE_TTL_SECONDS, metrics.cacheObserver());
   const cart = new CartService(repositories.carts, repositories.products);
   const promotionCache = new PromotionCache(repositories.promotions, infra.pubsub, logger);
-  const orderQueries = new OrderQueries();
+  // Transitional: pricing, reviews, recommendations, notifications and admin still receive order queries.
+  const orderQueries = orderQueriesModule;
   const pricingCatalog = new CatalogPricingSource(repositories.products);
   const pricing = new PricingService(
     pricingCatalog,

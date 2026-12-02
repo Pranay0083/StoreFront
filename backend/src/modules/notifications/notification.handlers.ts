@@ -1,7 +1,11 @@
 import type { EventBus } from '../../core/events/event-bus';
 import type { UserDirectory } from '../auth/user.repository';
-import type { OrderNotificationView, OrderQueries } from '../orders/order-queries';
+import type * as orderQueries from '../orders/order-queries';
+import type { OrderNotificationView } from '../orders/order-queries';
 import type { NotificationDispatcher } from './notification.service';
+
+// Transitional: these handlers still receive order queries (now a function module) as a dependency.
+type OrderQueries = typeof orderQueries;
 
 interface NotificationHandlerDeps {
   users: Pick<UserDirectory, 'findProfile'>;

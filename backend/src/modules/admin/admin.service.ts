@@ -17,9 +17,12 @@ import type { UserDirectory } from '../auth/user.repository';
 import type { CartRepository } from '../cart/cart.repository';
 import type { ConversationRepository } from '../agent/conversation.repository';
 import type { StockReader } from '../inventory/stock.repository';
-import type { OrderQueries } from '../orders/order-queries';
+import type * as orderQueries from '../orders/order-queries';
 import type { OrderRecord } from '../orders/order.model';
 import type { OrdersService } from '../orders/orders.service';
+
+// Transitional: this class still receives order queries (now a function module) through its constructor.
+type OrderQueries = typeof orderQueries;
 
 const DAY_MS = 86_400_000;
 const ORDERS_PAGE_SIZE = 20;

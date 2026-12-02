@@ -6,9 +6,12 @@ import type { Wiring } from '../../core/lifecycle';
 import type { JobQueue } from '../../core/queue/job-queue';
 import type { ProductRecord } from '../catalog/product.model';
 import type { ProductRepository } from '../catalog/product.repository';
-import type { OrderQueries } from '../orders/order-queries';
+import type * as orderQueries from '../orders/order-queries';
 import { DEFAULT_THRESHOLDS, mineAssociations } from './association';
 import type { RecommendationRepository } from './recommendation.model';
+
+// Transitional: this module still receives order queries (now a function module) as a dependency.
+type OrderQueries = typeof orderQueries;
 
 export const REBUILD_RECOMMENDATIONS_JOB = 'recommendations.rebuild';
 const CACHE_TTL_SECONDS = 600;
