@@ -116,6 +116,15 @@ describe('resilientProvider', () => {
     await expect(provider.generate(request)).rejects.toMatchObject({ code: 'CIRCUIT_OPEN' });
     expect(down.generate).toHaveBeenCalledTimes(5);
   });
+
+  it('keeps the circuit closed when the vendor only rate-limits', async () => {
+    const limited = fakeProvider(async () => {
+      throw http(429);
+    });
+    const provider = resilientProvider(limited, { ...noSleep, retries: 0 });
+    for (let i = 0; i < 8; i++) await expect(provider.generate(request)).rejects.toThrow('http 429');
+    expect(provider.breaker.state).toBe('closed');
+  });
 });
 
 describe('createLLMProvider', () => {

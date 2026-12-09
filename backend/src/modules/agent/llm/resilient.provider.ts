@@ -17,6 +17,8 @@ export interface ResilientLLMProvider extends LLMProvider {
   readonly breaker: CircuitBreaker;
 }
 
+const isRateLimited = (err: unknown) => (err as { status?: number })?.status === 429;
+
 const isAbort = (err: unknown) =>
   (err as { name?: string })?.name === 'AbortError' || (err as { name?: string })?.name === 'APIUserAbortError';
 
@@ -31,7 +33,9 @@ export function resilientProvider(inner: LLMProvider, options: ResilienceOptions
       name: `llm:${inner.name}`,
       failureThreshold: 5,
       resetTimeoutMs: 30_000,
-      isFailure: err => isTransientError(err) && !isAbort(err),
+      // A rate limit (429) means the vendor is up but this account is over its quota: retrying later helps,
+      // shutting every shopper out for the reset timeout does not, so it never counts toward opening.
+      isFailure: err => isTransientError(err) && !isAbort(err) && !isRateLimited(err),
     });
 
   return {
