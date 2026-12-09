@@ -24,6 +24,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import {
+  IMAGE_URL_HINT,
+  isAllowedImageUrl,
   isLowStock,
   LOW_STOCK_THRESHOLD,
   paiseToRupees,
@@ -153,6 +155,7 @@ export default function AdminProductsPage() {
     if (!form.title || !form.price || images.length === 0 || sizes.length === 0) {
       return toast.error('Title, price, at least one image URL and one size are required');
     }
+    if (!images.every(isAllowedImageUrl)) return toast.error(IMAGE_URL_HINT);
     const payload: ProductPayload = {
       title: form.title,
       category: form.category,

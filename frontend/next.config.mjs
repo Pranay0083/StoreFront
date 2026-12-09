@@ -12,6 +12,7 @@ const nextConfig = {
   // Render metadata in <head> for every client (not only known bots) so crawlers and audits see it.
   htmlLimitedBots: /.*/,
   images: {
+    // Keep in step with IMAGE_HOSTS in packages/contracts/src/catalog.ts: product images are validated against it.
     remotePatterns: [
       { protocol: 'https', hostname: 'images.unsplash.com' },
       { protocol: 'https', hostname: 'images.pexels.com' },

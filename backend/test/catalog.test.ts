@@ -89,7 +89,7 @@ describe('catalog', () => {
       title: 'New Tee',
       category: 'Men',
       price: 99_900,
-      images: ['https://example.com/a.jpg'],
+      images: ['https://images.unsplash.com/photo-1?w=900'],
       sizes: [{ size: 'M', stock: 5 }],
     };
 
@@ -98,6 +98,11 @@ describe('catalog', () => {
     const created = await t.http().post(`${API}/products`).set(bearer(admin.token)).send(body).expect(201);
     expect(created.body.slug).toBe('new-tee');
     await t.http().post(`${API}/products`).set(bearer(admin.token)).send(body).expect(409);
+
+    // A photo page (not the image file) or another host would break every page that shows the product.
+    const pageLink = { ...body, title: 'Page Link Tee', images: ['https://unsplash.com/photos/a-white-tee-PB32ec426ho'] };
+    const refused = await t.http().post(`${API}/products`).set(bearer(admin.token)).send(pageLink).expect(400);
+    expect(refused.body.details[0].message).toMatch(/direct image link/);
 
     const invalid = await t.http().post(`${API}/products`).set(bearer(admin.token)).send({ title: 'X' }).expect(400);
     expect(invalid.body.error).toBe('Validation failed');

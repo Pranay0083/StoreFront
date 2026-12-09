@@ -39,6 +39,20 @@ export const LOW_STOCK_THRESHOLD = 5;
 
 export const isLowStock = (stock: number, threshold = LOW_STOCK_THRESHOLD): boolean => stock < threshold;
 
+/** Hosts the web app can display product images from. frontend/next.config.mjs `images.remotePatterns` lists the same hosts. */
+export const IMAGE_HOSTS = ['images.unsplash.com', 'images.pexels.com'] as const;
+export const IMAGE_URL_HINT =
+  'Use a direct image link from images.unsplash.com or images.pexels.com (on Unsplash, right-click the photo and choose "Copy image address")';
+
+export function isAllowedImageUrl(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === 'https:' && (IMAGE_HOSTS as readonly string[]).includes(hostname);
+  } catch {
+    return false;
+  }
+}
+
 export const ProductInputSchema = z
   .object({
     title: z.string({ required_error: 'Product title is required' }).min(2, 'Title must be at least 2 characters'),
@@ -47,7 +61,9 @@ export const ProductInputSchema = z
     category: z.string({ required_error: 'Category is required' }).min(2, 'Category must be at least 2 characters'),
     price: PaiseSchema.positive('Price must be greater than 0'),
     compareAtPrice: PaiseSchema.positive('Compare at price must be greater than 0').optional().nullable(),
-    images: z.array(z.string().url('Image must be a valid URL')).min(1, 'At least one image is required'),
+    images: z
+      .array(z.string().url('Image must be a valid URL').refine(isAllowedImageUrl, IMAGE_URL_HINT))
+      .min(1, 'At least one image is required'),
     sizes: z.array(SizeVariantSchema).min(1, 'At least one size is required'),
     featured: z.boolean().default(false),
   })
