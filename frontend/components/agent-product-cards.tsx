@@ -29,7 +29,7 @@ export function AgentProductCards({ products }: { products: AgentProductCard[] }
 }
 
 function ProductCard({ product: p }: { product: AgentProductCard }) {
-  const { addItem } = useCart();
+  const { addItem, setOpen } = useCart();
   // A piece with one size left needs no choice.
   const [size, setSize] = useState<string | null>(p.sizesInStock.length === 1 ? p.sizesInStock[0] : null);
   const [adding, setAdding] = useState(false);
@@ -42,8 +42,9 @@ function ProductCard({ product: p }: { product: AgentProductCard }) {
     try {
       // Read the product fresh so the bag line carries current price and stock.
       const product = await api<Product>(href);
-      addItem(cartItemFor(product, size, 1));
-      toast.success(`Added ${p.title} (${size}) to your bag`);
+      // The bag stays closed so the chat stays in view (on a phone the bag would cover it); the toast opens it.
+      addItem(cartItemFor(product, size, 1), { openBag: false });
+      toast.success(`Added ${p.title} (${size}) to your bag`, { action: { label: 'View bag', onClick: () => setOpen(true) } });
     } catch (e) {
       toast.error(errorMessage(e, 'We couldn’t add that piece.'));
     } finally {

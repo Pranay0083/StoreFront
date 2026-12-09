@@ -46,7 +46,8 @@ interface CartCtx {
   open: boolean;
   syncing: boolean;
   setOpen: (v: boolean) => void;
-  addItem: (item: CartItem) => void;
+  /** Opens the bag sheet afterwards unless `openBag` is false (e.g. from the chat, which stays in view). */
+  addItem: (item: CartItem, options?: { openBag?: boolean }) => void;
   updateQty: (productId: string, size: string, qty: number) => void;
   removeItem: (productId: string, size: string) => void;
   clear: () => void;
@@ -178,7 +179,7 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
     setAuth(GUEST);
   }, [queryClient]);
 
-  const addItem = useCallback((item: CartItem) => {
+  const addItem = useCallback((item: CartItem, { openBag = true }: { openBag?: boolean } = {}) => {
     setItems(prev => {
       const idx = prev.findIndex(i => lineKey(i) === lineKey(item));
       if (idx >= 0) {
@@ -188,7 +189,7 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
       }
       return [...prev, { ...item, qty: Math.min(maxLineQty(item.stock), item.qty) }];
     });
-    setOpen(true);
+    if (openBag) setOpen(true);
   }, []);
 
   const updateQty = useCallback((productId: string, size: string, qty: number) => {
