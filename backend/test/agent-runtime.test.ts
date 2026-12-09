@@ -146,6 +146,25 @@ describe('agent runtime', () => {
     expect(events.at(-1)!.data.products).toEqual(cards);
   });
 
+  it('tells shoppers plainly when the model fails, and keeps the technical reason out of the reply', async () => {
+    for (const [status, shown] of [
+      [429, 'Aria is busy right now. Please try again in a moment.'],
+      [401, 'Aria is unavailable right now. Please try again later.'],
+      [500, 'Aria couldn’t answer just now. Please try again.'],
+    ] as const) {
+      current = {
+        name: 'scripted',
+        model: 'scripted-model',
+        generate: async () => {
+          throw Object.assign(new Error(`vendor said ${status}`), { status });
+        },
+      };
+      const res = await chat('hello', undefined, `session-fail-${status}`).expect(502);
+      expect(res.body.error).toBe(shown);
+      expect(res.body.error).not.toMatch(/api key|groq|anthropic|llm/i);
+    }
+  });
+
   it('stops when the client cancels', async () => {
     let generating!: () => void;
     const started = new Promise<void>(r => (generating = r));

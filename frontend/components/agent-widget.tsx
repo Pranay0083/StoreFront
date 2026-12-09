@@ -27,6 +27,8 @@ interface Msg {
   content: string;
   action?: PendingActionView;
   products?: AgentProductCard[];
+  /** Aria could not answer; shown as an error with a Try again button. */
+  failed?: boolean;
   tools?: Array<{ name: string; title: string; done: boolean }>;
   streaming?: boolean;
 }
@@ -50,7 +52,7 @@ function getSessionId() {
 }
 
 function renderInline(text: string, keyPrefix: string) {
-  const parts = text.split(/(\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*)/g);
+  const parts = text.split(/(\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g);
   return parts.map((part, i) => {
     const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
     if (link) {
@@ -77,6 +79,8 @@ function renderInline(text: string, keyPrefix: string) {
     const bold = part.match(/^\*\*([^*]+)\*\*$/);
     // The model often bolds a link ("**[Title](/products/slug)**"), so the inside is rendered too.
     if (bold) return <strong key={`${keyPrefix}-${i}`}>{renderInline(bold[1], `${keyPrefix}-${i}`)}</strong>;
+    const italic = part.match(/^\*([^*\s][^*]*)\*$/);
+    if (italic) return <em key={`${keyPrefix}-${i}`}>{renderInline(italic[1], `${keyPrefix}-${i}`)}</em>;
     return <span key={`${keyPrefix}-${i}`}>{part}</span>;
   });
 }
@@ -270,17 +274,32 @@ function AgentWidgetInner() {
         else if (e.event === 'action') updateLast(m => ({ ...m, action: e.data.action }));
         else if (e.event === 'products') updateLast(m => ({ ...m, products: e.data.products }));
         else if (e.event === 'done') finish(e.data);
-        else if (e.event === 'error') updateLast(m => ({ ...m, content: e.data.error, streaming: false }));
+        else if (e.event === 'error') updateLast(m => ({ ...m, content: e.data.error, failed: true, streaming: false }));
       }
     } catch (e) {
       if (abort.signal.aborted) updateLast(m => ({ ...m, content: m.content || 'Stopped.', streaming: false }));
-      else updateLast(m => ({ ...m, content: errorMessage(e, 'Something went wrong. Please try again.'), streaming: false }));
+      else
+        updateLast(m => ({
+          ...m,
+          // A network failure carries the browser's wording ("Failed to fetch"); say what it means instead.
+          content: e instanceof ApiError ? errorMessage(e) : 'Aria couldn’t be reached. Check your connection and try again.',
+          failed: true,
+          streaming: false,
+        }));
     } finally {
       updateLast(m => ({ ...m, streaming: false }));
       abortRef.current = null;
       setLoading(false);
       inputRef.current?.focus();
     }
+  };
+
+  /** Sends the question behind a failed reply again, replacing both. */
+  const retry = (index: number) => {
+    const question = messages[index - 1];
+    if (loading || question?.role !== 'user') return;
+    setMessages(prev => prev.slice(0, index - 1));
+    void send(question.content);
   };
 
   return (
@@ -374,7 +393,24 @@ function AgentWidgetInner() {
                         ))}
                       </div>
                     )}
-                    {m.content ? (
+                    {m.failed ? (
+                      <div
+                        role="alert"
+                        data-testid="agent-message-error"
+                        className="border border-destructive/40 bg-destructive/5 px-4 py-3 text-[15px] leading-relaxed"
+                      >
+                        <p>{m.content}</p>
+                        <button
+                          type="button"
+                          data-testid="agent-retry-button"
+                          onClick={() => retry(i)}
+                          disabled={loading}
+                          className="mt-2 text-sm font-medium underline underline-offset-4 disabled:opacity-50"
+                        >
+                          Try again
+                        </button>
+                      </div>
+                    ) : m.content ? (
                       <div data-testid="agent-message-assistant" className="bg-secondary px-4 py-3 text-[15px] leading-relaxed">
                         <AssistantText content={m.content} />
                       </div>

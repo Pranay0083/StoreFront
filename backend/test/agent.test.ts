@@ -131,7 +131,7 @@ describe('agent http api', () => {
         r.on('data', (c: Buffer) => (body += c.toString()));
         r.on('end', () => cb(null, body));
       });
-    expect(res.body).toMatch(/^event: error\ndata: \{"error":"AI agent is not configured[^"]*","status":503\}\n\n$/);
+    expect(res.body).toMatch(/^event: error\ndata: \{"error":"The shopping assistant is not configured[^"]*","status":503\}\n\n$/);
   });
 });
 

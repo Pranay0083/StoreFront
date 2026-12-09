@@ -11,6 +11,7 @@ import {
 } from '@storefront/contracts';
 import { config } from '../../core/config/env';
 import { AppError, BadGatewayError, ServiceUnavailableError } from '../../core/errors';
+import { CircuitOpenError } from '../../core/resilience/circuit-breaker';
 import type { AuthUser } from '../../core/http/types';
 import { moduleLogger } from '../../core/logger';
 import * as cart from '../cart/cart.service';
@@ -64,18 +65,40 @@ export async function chat(input: ChatInput, user: AuthUser | null, options: Cha
     },
     'Chat: got a customer message',
   );
-  if (!provider) throw new ServiceUnavailableError('AI agent is not configured (set ANTHROPIC_API_KEY or GROQ_API_KEY)');
+  if (!provider) {
+    log.warn('Chat: no AI provider is configured; set ANTHROPIC_API_KEY or GROQ_API_KEY in backend/.env');
+    throw new ServiceUnavailableError(SHOPPER_MESSAGES.notConfigured);
+  }
   try {
     return await run(provider, input, user, options);
   } catch (e) {
+    if (e instanceof CircuitOpenError) {
+      log.warn({ provider: provider.name }, 'Chat: the AI provider circuit is open after repeated outages; failing fast');
+      throw new ServiceUnavailableError(SHOPPER_MESSAGES.busy);
+    }
     if (e instanceof AppError || e instanceof LLMAbortedError) throw e;
     const status = (e as { status?: number }).status;
+    // The technical reason goes to the log; shoppers get a message they can act on.
+    if (status === 429) {
+      log.warn({ status, provider: provider.name }, 'AI provider rate limit reached (consider a model or plan with higher limits)');
+      throw new BadGatewayError(SHOPPER_MESSAGES.busy);
+    }
+    if (status === 401 || status === 403) {
+      log.error({ status, provider: provider.name }, 'AI provider rejected the API key; check ANTHROPIC_API_KEY / GROQ_API_KEY');
+      throw new BadGatewayError(SHOPPER_MESSAGES.unavailable);
+    }
     log.error({ err: e, status, provider: provider.name }, 'AI provider request failed');
-    if (status === 429) throw new BadGatewayError('The AI agent is rate-limited right now, please try again in a moment.');
-    if (status === 401 || status === 403) throw new BadGatewayError('AI agent authentication failed, check the provider API key.');
-    throw new BadGatewayError('The AI agent is unavailable right now, please try again.');
+    throw new BadGatewayError(SHOPPER_MESSAGES.failed);
   }
 }
+
+/** What shoppers see when Aria cannot answer; the technical reason is logged instead. */
+const SHOPPER_MESSAGES = {
+  notConfigured: 'The shopping assistant is not configured on this store yet.',
+  busy: 'Aria is busy right now. Please try again in a moment.',
+  unavailable: 'Aria is unavailable right now. Please try again later.',
+  failed: 'Aria couldn’t answer just now. Please try again.',
+};
 
 /** The same agent on another model, e.g. each model the eval suite grades. */
 export function withProvider(provider: LLMProvider) {
