@@ -67,6 +67,22 @@ export class ProductQueryBuilder {
     return this;
   }
 
+  /**
+   * Every meaningful word of the query must appear in the title, description or category, so
+   * "linen shirt" means linen AND shirt. A trailing plural "s"/"es" is dropped so "shirts" finds "shirt".
+   */
+  containingEveryWord(q?: string): this {
+    const words = meaningfulWords(q);
+    if (words.length) {
+      this.filter.$and = words.map(word => {
+        // At the start of a word: "men" must not match "women"; "shirt" still matches "shirts".
+        const pattern = { $regex: `\\b${escapeRegex(word)}`, $options: 'i' };
+        return { $or: [{ title: pattern }, { description: pattern }, { category: pattern }] };
+      });
+    }
+    return this;
+  }
+
   titleMatchingAnyWord(q?: string): this {
     const words = q?.trim().split(/\s+/).filter(Boolean).map(escapeRegex) ?? [];
     if (words.length) this.filter.title = { $regex: words.join('|'), $options: 'i' };
@@ -109,4 +125,42 @@ export class ProductQueryBuilder {
       this.relevance && '$text' in this.filter ? { score: { $meta: 'textScore' as const }, _id: 1 as const } : sortSpec(this.sortName);
     return { filter, countFilter, sort, skip: this.skipCount, limit: this.limitCount };
   }
+}
+
+/** Words that carry no meaning in a product search ("shirts for men under the…"). */
+const FILLER_WORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'any',
+  'for',
+  'from',
+  'in',
+  'me',
+  'my',
+  'of',
+  'on',
+  'or',
+  'show',
+  'some',
+  'the',
+  'to',
+  'under',
+  'with',
+]);
+
+/** The query's words worth requiring: lower-cased, filler and one-letter words dropped, plurals singularised. */
+export function meaningfulWords(q?: string): string[] {
+  const words = (q ?? '')
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(w => w.length > 1 && !FILLER_WORDS.has(w))
+    .map(w =>
+      w.length > 4 && w.endsWith('es') && !w.endsWith('ses')
+        ? w.slice(0, -2)
+        : w.length > 3 && w.endsWith('s') && !w.endsWith('ss')
+          ? w.slice(0, -1)
+          : w,
+    );
+  return [...new Set(words)];
 }

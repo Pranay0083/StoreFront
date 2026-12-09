@@ -7,9 +7,13 @@ import type { SearchProvider } from './search.provider';
 const log = moduleLogger('search.mongo');
 
 async function search(query: ProductTextQuery): Promise<ProductSearchResults> {
-  log.debug({ q: query.q }, 'Mongo search: trying the stemmed $text index');
+  if (!query.q.trim()) return products.searchText(query, 'text');
+  log.debug({ q: query.q }, 'Mongo search: products containing every word of the query');
+  const all = await products.searchText(query, 'all');
+  if (all.total > 0) return all;
+  log.debug({ q: query.q }, 'Mongo search: nothing has every word, trying any word on the stemmed $text index');
   const text = await products.searchText(query, 'text');
-  if (text.total > 0 || !query.q.trim()) return text;
+  if (text.total > 0) return text;
   log.debug({ q: query.q }, 'Mongo search: nothing found, falling back to title words');
   return products.searchText(query, 'words');
 }
@@ -20,7 +24,10 @@ async function suggest(prefix: string, limit: number): Promise<ProductSuggestion
   return term ? products.suggestByTitle(term, limit) : [];
 }
 
-/** Default provider: Mongo `$text` with facet counts, falling back to title words when stemming finds nothing. */
+/**
+ * Default provider, narrowest match first: every word of the query, then any word on the stemmed `$text` index,
+ * then any title word (for partial words the stemmer misses). Each step runs only when the one before found nothing.
+ */
 export const mongoTextSearch: SearchProvider = {
   name: 'mongo',
   requiresIndexing: false,

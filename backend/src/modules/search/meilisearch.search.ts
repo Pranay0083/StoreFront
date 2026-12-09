@@ -93,14 +93,22 @@ export function meilisearchSearch(config: { host: string; apiKey?: string; index
       if (query.maxPrice) filter.push(`price <= ${query.maxPrice}`);
       if (query.featured) filter.push('featured = true');
       log.debug({ q: query.q, filter, page: query.page, sort: query.sort ?? null }, 'Meilisearch: searching');
-      const res = await meiliIndex.search(query.q, {
-        filter,
-        limit: query.limit,
-        offset: (query.page - 1) * query.limit,
-        facets: ['category', 'sizesInStock'],
-        attributesToRetrieve: ['id'],
-        ...(query.sort && { sort: [sortRule(query.sort)] }),
-      });
+      const run = (matchingStrategy: 'all' | 'last') =>
+        meiliIndex.search(query.q, {
+          filter,
+          limit: query.limit,
+          offset: (query.page - 1) * query.limit,
+          facets: ['category', 'sizesInStock'],
+          attributesToRetrieve: ['id'],
+          matchingStrategy,
+          ...(query.sort && { sort: [sortRule(query.sort)] }),
+        });
+      // Every word first ("linen shirt" = linen AND shirt); only when nothing has them all, drop words from the end.
+      let res = await run('all');
+      if (!res.hits.length && query.q.trim()) {
+        log.debug({ q: query.q }, 'Meilisearch: nothing has every word, retrying with words dropped from the end');
+        res = await run('last');
+      }
       log.debug(
         { q: query.q, hits: res.hits.length, estimatedTotal: res.estimatedTotalHits },
         'Meilisearch: got the hits, loading the products from Mongo',

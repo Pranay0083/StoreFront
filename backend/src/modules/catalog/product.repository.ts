@@ -135,9 +135,10 @@ export async function findPage(afterId: string | undefined, limit: number): Prom
  * matches any title word instead of the stemmed `$text` index; results without an explicit sort
  * are ranked by text relevance.
  */
-export async function searchText(query: ProductTextQuery, match: 'text' | 'words'): Promise<ProductSearchResults> {
+export async function searchText(query: ProductTextQuery, match: 'all' | 'text' | 'words'): Promise<ProductSearchResults> {
   const builder = ProductQueryBuilder.filteredBy(query);
-  if (match === 'text') builder.matchingText(query.q);
+  if (match === 'all') builder.matchingText(query.q).containingEveryWord(query.q);
+  else if (match === 'text') builder.matchingText(query.q);
   else builder.titleMatchingAnyWord(query.q);
   const { filter, sort, skip, limit } = builder.sortBy(query.sort).rankByRelevance(!query.sort).page(query.page, query.limit).build();
   log.debug({ q: query.q, match, page: query.page, limit }, 'DB products.aggregate: text search with facet counts');

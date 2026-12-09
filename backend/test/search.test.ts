@@ -57,6 +57,13 @@ function providerContract(name: string, make: () => SearchProvider, enabled = tr
       expect(res.facets.sizes.find(f => f.value === 'XL')).toBeUndefined();
     });
 
+    it('requires every word of a multi-word query, falling back to any word when nothing has them all', async () => {
+      // "shirts" finds "shirt"; filler words like "for" are ignored; "men" does not match "Women".
+      expect((await titlesOf(provider, 'linen shirts')).sort()).toEqual(['Breton Linen Shirt', 'Linen Camp Collar']);
+      expect(await titlesOf(provider, 'denim for men')).toEqual(['Selvedge Denim Jeans']);
+      expect((await titlesOf(provider, 'linen tuxedo')).sort()).toEqual(['Breton Linen Shirt', 'Linen Camp Collar', 'Linen Wrap Dress']);
+    });
+
     it('applies filters and explicit sort orders', async () => {
       expect(await titlesOf(provider, 'linen', { category: 'Men', sort: 'price-asc' })).toEqual([
         'Linen Camp Collar',
@@ -148,7 +155,8 @@ describe('search over HTTP', () => {
 
   it('ranks unsorted text matches by relevance, and by the sort when one is given', async () => {
     await seedCatalog();
-    await createProduct({ title: 'Denim Jacket', description: 'Washed denim', category: 'Men' });
+    // Both pieces contain both words (a query needs every word), the jeans more prominently.
+    await createProduct({ title: 'Denim Jacket', description: 'Washed denim, cut to wear with jeans', category: 'Men' });
     const ranked = await t.http().get(`${API}/products?q=denim jeans`).expect(200);
     expect(ranked.body.items.map((p: { title: string }) => p.title)).toEqual(['Selvedge Denim Jeans', 'Denim Jacket']);
     const newest = await t.http().get(`${API}/products?q=denim jeans&sort=newest`).expect(200);
