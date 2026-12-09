@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-10-31
 
+> **Update 2026-12-09: CSRF protection removed** at the owner's request. The CSRF token, `GET /auth/csrf` and `CSRF_SECRET` are gone; cookie-authenticated writes rely only on SameSite cookies and the CORS allow-list. The refresh-token families below are unchanged.
+
 ## Context
 
 Auth used one JWT secret for 7-day refresh tokens that could not be revoked, and cookies with `SameSite=None` and no CSRF defence. The frontend and API can be on different sites (Vercel and Render), so cookies must be cross-site in production.

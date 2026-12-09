@@ -11,8 +11,6 @@ envVarGroups:
         generateValue: true
       - key: JWT_REFRESH_SECRET
         generateValue: true
-      - key: CSRF_SECRET
-        generateValue: true
       - key: FRONTEND_URL
         sync: false
       - key: RAZORPAY_KEY_ID

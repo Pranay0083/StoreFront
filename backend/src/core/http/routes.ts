@@ -23,8 +23,6 @@ export interface RouteMount {
   rateLimits?: Partial<Record<Exclude<RateLimitPolicyName, 'global'>, RouteMatch>>;
   /** Server-to-server callers that retry on their own schedule: exempt from every limit, the global one included. */
   unlimited?: RouteMatch;
-  /** Callers that never authenticate with cookies, so there is no session for a cross-site request to ride. */
-  csrfExempt?: RouteMatch;
   /** The router answers CORS itself, so the app-wide credentialed policy leaves it alone. */
   ownCors?: true;
   /** Keyed by `METHOD /path` as the router declares it; `false` leaves the mount out of the spec. */
@@ -80,10 +78,6 @@ export class RouteTable {
         .map(([name]) => name as RateLimitPolicyName),
     );
     return ['global', ...new Set(named)];
-  }
-
-  csrfExempt(req: RouteRequest): boolean {
-    return this.some(req, m => m.csrfExempt);
   }
 
   ownsCors(path: string): boolean {

@@ -19,10 +19,9 @@ export async function adminApi() {
   const ctx = await request.newContext({ baseURL: `${API}/api/v1/` });
   const res = await ctx.post('auth/login', { data: ADMIN });
   expect(res.ok()).toBeTruthy();
-  const { csrfToken } = (await res.json()) as { csrfToken: string };
   return {
     transition: async (orderId: string, to: string) => {
-      const r = await ctx.post('admin/orders/bulk-transition', { data: { ids: [orderId], to }, headers: { 'X-CSRF-Token': csrfToken } });
+      const r = await ctx.post('admin/orders/bulk-transition', { data: { ids: [orderId], to } });
       expect(r.ok()).toBeTruthy();
       expect(((await r.json()) as { updated: number }).updated).toBe(1);
     },

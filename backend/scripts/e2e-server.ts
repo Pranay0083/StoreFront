@@ -21,7 +21,6 @@ const env = {
   DB_NAME: 'storefront_e2e',
   JWT_ACCESS_SECRET: 'e2e-access-secret-0123456789abcdef0123',
   JWT_REFRESH_SECRET: 'e2e-refresh-secret-0123456789abcdef012',
-  CSRF_SECRET: 'e2e-csrf-secret-0123456789abcdef0123456',
   ADMIN_EMAIL: E2E_ADMIN.email,
   ADMIN_PASSWORD: E2E_ADMIN.password,
   SEED_DEMO_DATA: 'true',

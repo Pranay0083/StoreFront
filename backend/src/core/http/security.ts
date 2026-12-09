@@ -3,7 +3,6 @@ import type { RequestHandler } from 'express';
 import helmet from 'helmet';
 import { DEFAULT_FRONTEND_URL, type Env } from '../config/env';
 import { REQUEST_ID_HEADER } from '../request-context';
-import { CSRF_HEADER } from './csrf';
 import { IDEMPOTENCY_HEADER } from './idempotency/idempotency.middleware';
 
 type SecurityEnv = Pick<Env, 'NODE_ENV' | 'FRONTEND_URL' | 'CORS_ORIGINS'>;
@@ -35,7 +34,7 @@ export function corsPolicy(env: SecurityEnv, ownCors: (path: string) => boolean)
     origin: (origin, done) => done(null, !origin || allowed.has(origin)),
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization', CSRF_HEADER, IDEMPOTENCY_HEADER, REQUEST_ID_HEADER],
+    allowedHeaders: ['Content-Type', 'Authorization', IDEMPOTENCY_HEADER, REQUEST_ID_HEADER],
     exposedHeaders: ['RateLimit', 'RateLimit-Policy', 'Retry-After', REQUEST_ID_HEADER],
     maxAge: 600,
   });

@@ -2,12 +2,12 @@ import { expect, test } from '@playwright/test';
 import { DEMO_CUSTOMER } from '@storefront/contracts';
 import { ADMIN, API, CUSTOMER, signIn } from './helpers';
 
-test('login and logout, with cookie-authenticated writes requiring the CSRF token', async ({ page }) => {
+test('login and logout, with cookie-authenticated writes', async ({ page }) => {
   await signIn(page, CUSTOMER);
   await page.getByTestId('nav-account-button').click();
   await expect(page.getByTestId('nav-account-name')).toContainText(DEMO_CUSTOMER.name);
 
-  const withoutToken = await page.evaluate(async api => {
+  const write = await page.evaluate(async api => {
     const res = await fetch(`${api}/api/v1/cart`, {
       method: 'PUT',
       credentials: 'include',
@@ -16,8 +16,7 @@ test('login and logout, with cookie-authenticated writes requiring the CSRF toke
     });
     return { status: res.status, body: await res.json() };
   }, API);
-  expect(withoutToken.status).toBe(403);
-  expect(withoutToken.body.code).toBe('CSRF_INVALID');
+  expect(write.status).toBe(200);
 
   await page.getByTestId('nav-logout-button').click();
   // The menu animates out and Radix blocks pointer events until it has gone; a person would wait too.

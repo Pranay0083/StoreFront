@@ -189,22 +189,15 @@ describe('human-in-the-loop actions', () => {
     expect(expired.body.code).toBe('ACTION_EXPIRED');
   });
 
-  it('requires the CSRF token when confirming with a cookie session', async () => {
+  it('confirms with a cookie session', async () => {
     await createProduct({ title: 'Oxford Shirt' });
     const { user, password } = await createUser();
     const login = await t.http().post(`${API}/auth/login`).send({ email: user.email, password }).expect(200);
     const access = cookieFrom(login, 'access_token')!;
-    const csrfCookie = cookieFrom(login, 'csrf_token')!;
     useModel(addScript);
     const action = (await chat('add the oxford shirt to my bag', login.body.token).expect(200)).body.actions[0];
 
-    const rejected = await t.http().post(`${API}/agent/actions/${action.id}/confirm`).set('Cookie', access).expect(403);
-    expect(rejected.body.code).toBe('CSRF_INVALID');
-    await t
-      .http()
-      .post(`${API}/agent/actions/${action.id}/confirm`)
-      .set({ Cookie: `${access}; ${csrfCookie}`, 'X-CSRF-Token': login.body.csrfToken })
-      .expect(200);
+    await t.http().post(`${API}/agent/actions/${action.id}/confirm`).set('Cookie', access).expect(200);
   });
 
   it('cancels an order only after confirmation', async () => {

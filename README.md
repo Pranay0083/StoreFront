@@ -51,7 +51,6 @@ without them the same code runs on in-memory implementations.
   - A generated OpenAPI 3.1 reference.
 - **Security.**
   - Rotating refresh-token families with reuse detection.
-  - Signed double-submit CSRF.
   - IP+email login throttling.
   - Permission-based RBAC with an audit log.
   - A server-side cart trust boundary.
@@ -163,7 +162,7 @@ flowchart TB
   end
 
   browser --> web
-  browser -- "fetch + SSE (cookies, CSRF)" --> api
+  browser -- "fetch + SSE (cookies)" --> api
   web -- "server-side fetch (tagged cache)" --> api
   api -- "POST /api/revalidate" --> web
   api --> mongo
@@ -191,7 +190,7 @@ error types (matched with `instanceof`), the `Order` aggregate, the pricing rule
 ```mermaid
 flowchart LR
   subgraph Edge
-    http["core/http<br/>validate, CSRF, rate limits,<br/>idempotency, error handler"]
+    http["core/http<br/>validate, rate limits,<br/>idempotency, error handler"]
     auth[auth<br/>tokens, sessions, guards]
   end
   subgraph Commerce
@@ -257,7 +256,7 @@ sequenceDiagram
   B->>API: POST /pricing/quote {items, codes}
   API->>P: price(cart) (markdowns → bundles → cart → codes → shipping)
   P-->>API: breakdown + quoteId (10 min, content hash)
-  B->>API: POST /orders {items, quoteId} + Idempotency-Key + X-CSRF-Token
+  B->>API: POST /orders {items, quoteId} + Idempotency-Key
   API->>API: per-variant KeyedMutex, sold-out fast fail
   API->>DB: begin
   API->>P: verifyQuote re-prices (410 expired / 409 PRICE_CHANGED)
@@ -360,7 +359,7 @@ capacity. Methodology is in [docs/performance.md](docs/performance.md).
 | Concurrency | 50 parallel checkouts for 1 unit, verify vs webhook races, 20 checkouts on a 5-use promotion | `npm test -w backend` |
 | Real infrastructure | BullMQ, Redis stores, pub/sub and Meilisearch against containers (skipped cleanly without them) | `TEST_REDIS_URL=… TEST_MEILI_URL=… npm test -w backend` |
 | Agent evals | 34 scenarios (multi-turn, confirmed actions, safety) graded on tool use, outcome, grounding and database state; scripted references and negative controls in CI, live runs across models ([scorecard](docs/evals/scorecard.md)) | `npm test`, `npm run eval:agent -w backend` |
-| End-to-end | Playwright in Chromium: bundle offer → cart discount → demo pay → live order update; promo rejection; CSRF; admin simulator | `npm run e2e:build -w frontend && npm run e2e -w frontend` |
+| End-to-end | Playwright in Chromium: bundle offer → cart discount → demo pay → live order update; promo rejection; admin simulator | `npm run e2e:build -w frontend && npm run e2e -w frontend` |
 | Lighthouse CI | Budgets on the home and product pages | `npm run lhci -w frontend` |
 | Contract drift | The committed OpenAPI spec must match the routes | `npm run openapi:check -w backend` |
 
@@ -379,7 +378,7 @@ CodeQL runs separately.
 backend/                 @storefront/api
   src/app.ts             Express app built from a container (tests build their own)
   src/server.ts          API process · src/worker.ts worker process · src/instrumentation.ts OTel
-  src/core/              config, http (CSRF, rate limits, idempotency, OpenAPI), events (bus, outbox,
+  src/core/              config, http (rate limits, idempotency, OpenAPI), events (bus, outbox,
                          relays), queue (BullMQ or memory, dead letters), cache, persistence, resilience,
                          observability, composition root
   src/modules/           admin agent auth cart catalog docs experiments imports inventory mcp

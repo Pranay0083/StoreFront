@@ -7,7 +7,6 @@ import { optionalAuth, requireAuth } from './auth.guards';
 
 export function authRoutes(): Router {
   const router = Router();
-  router.get('/csrf', handler(controller.csrfToken));
   router.post('/register', validate({ body: RegisterSchema }), handler(controller.register));
   router.post('/login', validate({ body: LoginSchema }), handler(controller.login));
   router.post('/logout', handler(controller.logout));

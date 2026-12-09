@@ -19,7 +19,6 @@ const EnvSchema = LoggingSchema.extend({
   JWT_ACCESS_SECRET: secret('JWT_ACCESS_SECRET').optional(),
   JWT_REFRESH_SECRET: secret('JWT_REFRESH_SECRET').optional(),
   JWT_SECRET: z.string().min(8, 'JWT_SECRET must be at least 8 characters').optional(),
-  CSRF_SECRET: secret('CSRF_SECRET').optional(),
   COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).optional(),
   COOKIE_SECURE: bool.optional(),
   COOKIE_DOMAIN: z.string().min(1).optional(),
@@ -122,7 +121,6 @@ const EnvSchema = LoggingSchema.extend({
       ...env,
       JWT_ACCESS_SECRET: accessSecret,
       JWT_REFRESH_SECRET: legacy ? derive('refresh') : env.JWT_REFRESH_SECRET!,
-      CSRF_SECRET: env.CSRF_SECRET ?? Buffer.from(hkdfSync('sha256', accessSecret, '', 'storefront:csrf', 32)).toString('hex'),
       JWT_SECRETS_DERIVED: legacy,
     };
   });

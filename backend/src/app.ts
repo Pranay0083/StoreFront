@@ -42,7 +42,6 @@ export function buildApp(container: Container, http: Http = buildHttp(container)
   const api = express.Router();
   api.use(http.rateLimit);
   api.get('/', (_req, res) => res.json({ status: 'ok', service: SERVICE_NAMES.api }));
-  api.use(http.csrf);
   api.use(http.auditTrail);
   for (const { path, router } of http.routes.mountOrder) api.use(path, routePrefix(`${API_PREFIX}${path}`), router);
 

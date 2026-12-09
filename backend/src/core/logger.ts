@@ -7,12 +7,11 @@ const { NODE_ENV, LOG_LEVEL } = loadLoggingEnv();
 
 /**
  * The request logger (pino-http) records request and response headers. These carry session
- * credentials (JWT cookies, Bearer tokens, CSRF tokens) and must never reach the log stream.
+ * credentials (JWT cookies, Bearer tokens) and must never reach the log stream.
  */
 const REDACTED_HEADERS = [
   'req.headers.cookie',
   'req.headers.authorization',
-  'req.headers["x-csrf-token"]',
   'req.headers["x-razorpay-signature"]',
   'res.headers["set-cookie"]',
 ];

@@ -27,12 +27,6 @@ describe('route rate-limit policies', () => {
     expect(policies('POST', '/mcp')).toEqual(['global', 'mcp']);
     expect(policies('GET', '/admin/jobs')).toEqual(['global']);
   });
-
-  it('exempts only the signed webhook and MCP from CSRF', () => {
-    expect(t.routes.csrfExempt({ method: 'POST', path: '/payments/webhook' })).toBe(true);
-    expect(t.routes.csrfExempt({ method: 'POST', path: '/mcp' })).toBe(true);
-    expect(t.routes.csrfExempt({ method: 'POST', path: '/payments/verify' })).toBe(false);
-  });
 });
 
 describe('rate limiting', () => {

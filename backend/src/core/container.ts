@@ -50,7 +50,6 @@ import { EventBus } from './events/event-bus';
 import { OutboxStore, setOutbox } from './events/outbox.store';
 import { DirectDelivery, QueuedDelivery } from './outbox/delivery';
 import { OutboxRelay } from './outbox/relay';
-import { csrfMiddleware } from './http/csrf';
 import { idempotent } from './http/idempotency/idempotency.middleware';
 import { API_PREFIX } from './http/paths';
 import { rateLimiter } from './http/rate-limit';
@@ -179,7 +178,6 @@ export function buildHttp(container: Container) {
       router: paymentsRoutes(idempotency),
       rateLimits: { checkout: ['POST /create', 'POST /verify', 'POST /demo-confirm'] },
       unlimited: ['POST /webhook'],
-      csrfExempt: ['* /webhook/**'],
       docs: { 'POST /webhook': { summary: 'Razorpay webhook (HMAC-SHA256 signed raw body)' } },
     },
     {
@@ -191,7 +189,6 @@ export function buildHttp(container: Container) {
       path: '/mcp',
       router: mcpRoutes(),
       rateLimits: { mcp: ['* /**'] },
-      csrfExempt: ['* /**'],
       ownCors: true,
       docs: { 'POST /': { summary: 'Model Context Protocol endpoint (JSON-RPC over streamable HTTP)' } },
     },
@@ -237,7 +234,6 @@ export function buildHttp(container: Container) {
 
   return {
     routes,
-    csrf: csrfMiddleware(req => routes.csrfExempt(req)),
     rateLimit: rateLimiter(env, req => routes.rateLimitPolicies(req), infra.rateLimitStores),
     auditTrail: auditTrail(),
   };

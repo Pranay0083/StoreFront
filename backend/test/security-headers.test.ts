@@ -26,15 +26,14 @@ describe('CORS', () => {
     expect(evil.headers['access-control-allow-origin']).toBeUndefined();
   });
 
-  it('permits the CSRF and idempotency headers in preflight', async () => {
+  it('permits the idempotency header in preflight', async () => {
     const res = await t
       .http()
       .options(`${API}/cart`)
       .set('Origin', 'http://localhost:3000')
       .set('Access-Control-Request-Method', 'PUT')
-      .set('Access-Control-Request-Headers', 'content-type,x-csrf-token')
+      .set('Access-Control-Request-Headers', 'content-type,idempotency-key')
       .expect(204);
-    expect(res.headers['access-control-allow-headers']).toMatch(/x-csrf-token/i);
     expect(res.headers['access-control-allow-headers']).toMatch(/idempotency-key/i);
     expect(res.headers['access-control-max-age']).toBe('600');
   });

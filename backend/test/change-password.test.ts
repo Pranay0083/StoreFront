@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cookieFrom, fetchCsrf } from './helpers/cookies';
+import { cookieFrom } from './helpers/cookies';
 import { createUser } from './helpers/factories';
 import { API, bearer, useTestApp } from './helpers/app';
 
@@ -12,11 +12,7 @@ async function signIn(email: string, password: string) {
 }
 
 async function refresh(refreshCookie: string) {
-  const csrf = await fetchCsrf(t);
-  return t
-    .http()
-    .post(`${API}/auth/refresh`)
-    .set({ Cookie: `${refreshCookie}; ${csrf.cookie}`, 'X-CSRF-Token': csrf.token });
+  return t.http().post(`${API}/auth/refresh`).set('Cookie', refreshCookie);
 }
 
 describe('change password', () => {
@@ -25,11 +21,10 @@ describe('change password', () => {
     const laptop = await signIn('nisha@test.dev', password);
     const phone = await signIn('nisha@test.dev', password);
 
-    const csrf = await fetchCsrf(t);
     const res = await t
       .http()
       .post(`${API}/auth/change-password`)
-      .set({ Cookie: `${laptop.access}; ${laptop.refresh}; ${csrf.cookie}`, 'X-CSRF-Token': csrf.token })
+      .set('Cookie', `${laptop.access}; ${laptop.refresh}`)
       .send({ currentPassword: password, newPassword: 'brand-new-pass' })
       .expect(200);
     expect(res.body).toMatchObject({ ok: true, signedOut: 1 });

@@ -58,7 +58,7 @@ That gives the code three rules:
 | admin, imports, operations | audit log, uploads (GridFS), dead letters | the owning modules' services | — | — |
 
 Cross-cutting concerns sit in `backend/src/core/`:
-- `http`: validation, CSRF, rate limits, idempotency, OpenAPI metadata, error mapping
+- `http`: validation, rate limits, idempotency, OpenAPI metadata, error mapping
 - `events`: bus, outbox, relays
 - `queue`: BullMQ or memory, dead letters
 - `cache`, `persistence` (`TransactionRunner`, `KeyedMutex`)

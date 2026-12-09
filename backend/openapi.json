@@ -60,76 +60,6 @@
     "parameters": {}
   },
   "paths": {
-    "/auth/csrf": {
-      "get": {
-        "operationId": "getAuthCsrf",
-        "tags": [
-          "auth"
-        ],
-        "summary": "GET /auth/csrf",
-        "security": [],
-        "responses": {
-          "400": {
-            "description": "Validation failed or the request is malformed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflicts with the current state",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limited",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "2XX": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          }
-        }
-      }
-    },
     "/auth/register": {
       "post": {
         "operationId": "postAuthRegister",
@@ -181,7 +111,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -275,7 +205,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -345,7 +275,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -402,7 +332,6 @@
           "auth"
         ],
         "summary": "POST /auth/logout-all",
-        "description": "Cookie-authenticated browser calls must send `X-CSRF-Token`.",
         "security": [
           {
             "bearerAuth": []
@@ -433,7 +362,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -490,7 +419,6 @@
           "auth"
         ],
         "summary": "POST /auth/change-password",
-        "description": "Cookie-authenticated browser calls must send `X-CSRF-Token`.",
         "security": [
           {
             "bearerAuth": []
@@ -546,7 +474,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -633,7 +561,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -712,7 +640,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -782,7 +710,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -869,7 +797,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -926,7 +854,6 @@
           "auth"
         ],
         "summary": "DELETE /auth/sessions/{id}",
-        "description": "Cookie-authenticated browser calls must send `X-CSRF-Token`.",
         "security": [
           {
             "bearerAuth": []
@@ -968,7 +895,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1059,7 +986,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1233,7 +1160,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1288,7 +1215,7 @@
           "products"
         ],
         "summary": "POST /products",
-        "description": "Requires permission: `catalog:write`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `catalog:write`.",
         "security": [
           {
             "bearerAuth": []
@@ -1400,7 +1327,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1470,7 +1397,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1563,7 +1490,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1644,7 +1571,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1701,7 +1628,7 @@
           "products"
         ],
         "summary": "PUT /products/{id}",
-        "description": "Requires permission: `catalog:write`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `catalog:write`.",
         "security": [
           {
             "bearerAuth": []
@@ -1816,7 +1743,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1871,7 +1798,7 @@
           "products"
         ],
         "summary": "DELETE /products/{id}",
-        "description": "Requires permission: `catalog:write`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `catalog:write`.",
         "security": [
           {
             "bearerAuth": []
@@ -1915,7 +1842,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1996,7 +1923,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2053,7 +1980,6 @@
           "reviews"
         ],
         "summary": "POST /reviews",
-        "description": "Cookie-authenticated browser calls must send `X-CSRF-Token`.",
         "security": [
           {
             "bearerAuth": []
@@ -2113,7 +2039,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2225,7 +2151,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2312,7 +2238,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2367,7 +2293,6 @@
           "cart"
         ],
         "summary": "PUT /cart",
-        "description": "Cookie-authenticated browser calls must send `X-CSRF-Token`.",
         "security": [
           {
             "bearerAuth": []
@@ -2440,7 +2365,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2497,7 +2422,6 @@
           "orders"
         ],
         "summary": "POST /orders",
-        "description": "Cookie-authenticated browser calls must send `X-CSRF-Token`.",
         "security": [
           {
             "bearerAuth": []
@@ -2633,7 +2557,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2718,7 +2642,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2816,7 +2740,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2873,7 +2797,6 @@
           "orders"
         ],
         "summary": "POST /orders/{id}/cancel",
-        "description": "Cookie-authenticated browser calls must send `X-CSRF-Token`.",
         "security": [
           {
             "bearerAuth": []
@@ -2915,7 +2838,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2972,7 +2895,6 @@
           "orders"
         ],
         "summary": "POST /orders/{id}/refund",
-        "description": "Cookie-authenticated browser calls must send `X-CSRF-Token`.",
         "security": [
           {
             "bearerAuth": []
@@ -3061,7 +2983,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3131,7 +3053,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3188,7 +3110,6 @@
           "payments"
         ],
         "summary": "POST /payments/create",
-        "description": "Cookie-authenticated browser calls must send `X-CSRF-Token`.",
         "security": [
           {
             "bearerAuth": []
@@ -3237,7 +3158,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3294,7 +3215,6 @@
           "payments"
         ],
         "summary": "POST /payments/verify",
-        "description": "Cookie-authenticated browser calls must send `X-CSRF-Token`.",
         "security": [
           {
             "bearerAuth": []
@@ -3355,7 +3275,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3412,7 +3332,6 @@
           "payments"
         ],
         "summary": "POST /payments/demo-confirm",
-        "description": "Cookie-authenticated browser calls must send `X-CSRF-Token`.",
         "security": [
           {
             "bearerAuth": []
@@ -3461,7 +3380,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3531,7 +3450,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3588,7 +3507,7 @@
           "agent"
         ],
         "summary": "POST /agent/chat",
-        "description": "Authentication is optional; signed-in callers get personalised results. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Authentication is optional; signed-in callers get personalised results.",
         "security": [
           {},
           {
@@ -3673,7 +3592,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3730,7 +3649,7 @@
           "agent"
         ],
         "summary": "POST /agent/chat/stream",
-        "description": "Authentication is optional; signed-in callers get personalised results. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Authentication is optional; signed-in callers get personalised results.",
         "security": [
           {},
           {
@@ -3815,7 +3734,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3896,7 +3815,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3953,7 +3872,6 @@
           "agent"
         ],
         "summary": "POST /agent/actions/{id}/confirm",
-        "description": "Cookie-authenticated browser calls must send `X-CSRF-Token`.",
         "security": [
           {
             "bearerAuth": []
@@ -3995,7 +3913,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4052,7 +3970,6 @@
           "agent"
         ],
         "summary": "POST /agent/actions/{id}/decline",
-        "description": "Cookie-authenticated browser calls must send `X-CSRF-Token`.",
         "security": [
           {
             "bearerAuth": []
@@ -4094,7 +4011,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4164,7 +4081,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4232,7 +4149,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4300,7 +4217,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4357,7 +4274,7 @@
           "pricing"
         ],
         "summary": "POST /pricing/quote",
-        "description": "Authentication is optional; signed-in callers get personalised results. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Authentication is optional; signed-in callers get personalised results.",
         "security": [
           {},
           {
@@ -4440,7 +4357,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4521,7 +4438,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4591,7 +4508,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4681,7 +4598,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4738,7 +4655,7 @@
           "experiments"
         ],
         "summary": "POST /experiments/exposures",
-        "description": "Authentication is optional; signed-in callers get personalised results. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Authentication is optional; signed-in callers get personalised results.",
         "security": [
           {},
           {
@@ -4783,7 +4700,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4890,7 +4807,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4981,7 +4898,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5101,7 +5018,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5208,7 +5125,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5263,7 +5180,7 @@
           "admin/promotions"
         ],
         "summary": "POST /admin/promotions",
-        "description": "Requires permission: `promotions:write`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `promotions:write`.",
         "security": [
           {
             "bearerAuth": []
@@ -5862,7 +5779,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5919,7 +5836,7 @@
           "admin/promotions"
         ],
         "summary": "POST /admin/promotions/simulate",
-        "description": "Requires permission: `promotions:write`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `promotions:write`.",
         "security": [
           {
             "bearerAuth": []
@@ -6032,7 +5949,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6134,7 +6051,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6189,7 +6106,7 @@
           "admin/promotions"
         ],
         "summary": "PUT /admin/promotions/{id}",
-        "description": "Requires permission: `promotions:write`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `promotions:write`.",
         "security": [
           {
             "bearerAuth": []
@@ -6795,7 +6712,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6850,7 +6767,7 @@
           "admin/promotions"
         ],
         "summary": "DELETE /admin/promotions/{id}",
-        "description": "Requires permission: `promotions:write`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `promotions:write`.",
         "security": [
           {
             "bearerAuth": []
@@ -6895,7 +6812,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6997,7 +6914,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7088,7 +7005,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7204,7 +7121,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7261,7 +7178,7 @@
           "admin/jobs"
         ],
         "summary": "POST /admin/jobs/dead-letters/{source}/{id}/retry",
-        "description": "Requires permission: `jobs:manage`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `jobs:manage`.",
         "security": [
           {
             "bearerAuth": []
@@ -7319,7 +7236,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7376,7 +7293,7 @@
           "admin/jobs"
         ],
         "summary": "DELETE /admin/jobs/dead-letters/{source}/{id}",
-        "description": "Requires permission: `jobs:manage`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `jobs:manage`.",
         "security": [
           {
             "bearerAuth": []
@@ -7434,7 +7351,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7536,7 +7453,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7627,7 +7544,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7682,7 +7599,7 @@
           "admin/imports"
         ],
         "summary": "Upload a product CSV for background import",
-        "description": "Requires permission: `catalog:write`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `catalog:write`.",
         "security": [
           {
             "bearerAuth": []
@@ -7734,7 +7651,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7835,7 +7752,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7936,7 +7853,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7993,7 +7910,7 @@
           "admin/recommendations"
         ],
         "summary": "POST /admin/recommendations/rebuild",
-        "description": "Requires permission: `catalog:write`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `catalog:write`.",
         "security": [
           {
             "bearerAuth": []
@@ -8027,7 +7944,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8118,7 +8035,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8173,7 +8090,7 @@
           "admin/flags"
         ],
         "summary": "POST /admin/flags",
-        "description": "Requires permission: `experiments:manage`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `experiments:manage`.",
         "security": [
           {
             "bearerAuth": []
@@ -8272,7 +8189,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8329,7 +8246,7 @@
           "admin/flags"
         ],
         "summary": "PUT /admin/flags/{key}",
-        "description": "Requires permission: `experiments:manage`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `experiments:manage`.",
         "security": [
           {
             "bearerAuth": []
@@ -8432,7 +8349,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8487,7 +8404,7 @@
           "admin/flags"
         ],
         "summary": "DELETE /admin/flags/{key}",
-        "description": "Requires permission: `experiments:manage`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `experiments:manage`.",
         "security": [
           {
             "bearerAuth": []
@@ -8532,7 +8449,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8623,7 +8540,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8678,7 +8595,7 @@
           "admin/experiments"
         ],
         "summary": "POST /admin/experiments",
-        "description": "Requires permission: `experiments:manage`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `experiments:manage`.",
         "security": [
           {
             "bearerAuth": []
@@ -8815,7 +8732,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8917,7 +8834,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8972,7 +8889,7 @@
           "admin/experiments"
         ],
         "summary": "PUT /admin/experiments/{key}",
-        "description": "Requires permission: `experiments:manage`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `experiments:manage`.",
         "security": [
           {
             "bearerAuth": []
@@ -9112,7 +9029,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9167,7 +9084,7 @@
           "admin/experiments"
         ],
         "summary": "DELETE /admin/experiments/{key}",
-        "description": "Requires permission: `experiments:manage`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `experiments:manage`.",
         "security": [
           {
             "bearerAuth": []
@@ -9212,7 +9129,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9314,7 +9231,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9405,7 +9322,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9507,7 +9424,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9598,7 +9515,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9689,7 +9606,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9791,7 +9708,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9914,7 +9831,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9971,7 +9888,7 @@
           "admin"
         ],
         "summary": "POST /admin/orders/bulk-transition",
-        "description": "Requires permission: `orders:manage`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `orders:manage`.",
         "security": [
           {
             "bearerAuth": []
@@ -10041,7 +9958,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10098,7 +10015,7 @@
           "admin"
         ],
         "summary": "POST /admin/orders/{id}/refund",
-        "description": "Requires permission: `orders:manage`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `orders:manage`.",
         "security": [
           {
             "bearerAuth": []
@@ -10190,7 +10107,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10281,7 +10198,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10412,7 +10329,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10540,7 +10457,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10597,7 +10514,7 @@
           "admin"
         ],
         "summary": "PATCH /admin/users/{id}/role",
-        "description": "Requires permission: `users:manage`. Cookie-authenticated browser calls must send `X-CSRF-Token`.",
+        "description": "Requires permission: `users:manage`.",
         "security": [
           {
             "bearerAuth": []
@@ -10667,7 +10584,7 @@
             }
           },
           "403": {
-            "description": "Authenticated but not allowed (permission or CSRF)",
+            "description": "Authenticated but not allowed (permission)",
             "content": {
               "application/json": {
                 "schema": {

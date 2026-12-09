@@ -13,14 +13,6 @@ describe('loadEnv', () => {
     expect(env.JWT_SECRETS_DERIVED).toBe(false);
   });
 
-  it('derives the same CSRF key on every instance unless one is configured, never reusing a JWT secret', () => {
-    const env = loadEnv({ ...base, JWT_ACCESS_SECRET: ACCESS, JWT_REFRESH_SECRET: REFRESH });
-    expect([ACCESS, REFRESH]).not.toContain(env.CSRF_SECRET);
-    expect(loadEnv({ ...base, JWT_ACCESS_SECRET: ACCESS, JWT_REFRESH_SECRET: REFRESH }).CSRF_SECRET).toBe(env.CSRF_SECRET);
-    const csrf = 'c'.repeat(32);
-    expect(loadEnv({ ...base, JWT_ACCESS_SECRET: ACCESS, JWT_REFRESH_SECRET: REFRESH, CSRF_SECRET: csrf }).CSRF_SECRET).toBe(csrf);
-  });
-
   it('derives independent keys from the legacy JWT_SECRET', () => {
     const env = loadEnv({ ...base, JWT_SECRET: 'legacy-secret' });
     expect(env.JWT_SECRETS_DERIVED).toBe(true);

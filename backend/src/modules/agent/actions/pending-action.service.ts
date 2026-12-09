@@ -9,7 +9,7 @@ import { PendingActionModel, toView, type ActionPayloads, type PendingActionReco
 
 /*
  * Human-in-the-loop gate for agent write tools: the agent can only propose; the signed-in owner
- * confirms through an authenticated, CSRF-protected request, and execution goes through the
+ * confirms through an authenticated request, and execution goes through the
  * same services the rest of the API uses.
  */
 

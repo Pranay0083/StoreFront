@@ -10,11 +10,10 @@ const PREFIX = 'Knit and canvas';
 async function archiveEarlierSets() {
   const ctx = await request.newContext({ baseURL: `${API}/api/v1/` });
   try {
-    const login = await ctx.post('auth/login', { data: ADMIN });
-    const { csrfToken } = (await login.json()) as { csrfToken: string };
+    expect((await ctx.post('auth/login', { data: ADMIN })).ok()).toBeTruthy();
     const promotions = (await (await ctx.get('admin/promotions?status=active')).json()) as Array<{ _id: string; name: string }>;
     for (const p of promotions.filter(p => p.name.startsWith(PREFIX))) {
-      expect((await ctx.delete(`admin/promotions/${p._id}`, { headers: { 'X-CSRF-Token': csrfToken } })).ok()).toBeTruthy();
+      expect((await ctx.delete(`admin/promotions/${p._id}`)).ok()).toBeTruthy();
     }
   } finally {
     await ctx.dispose();

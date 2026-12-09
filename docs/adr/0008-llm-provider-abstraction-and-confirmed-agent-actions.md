@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-10-31
 
+> **Update 2026-12-09: CSRF protection removed.** The confirm call is still authenticated and bound to the owner, but no longer CSRF-protected.
+
 ## Context
 
 The assistant was hard-wired to Groq, with tool definitions duplicated between the chat agent and the MCP server, and a copy-pasted retry on HTTP 429. Letting a model change carts or cancel orders creates prompt-injection risk: review text is user-generated, and it flows into the model's context.

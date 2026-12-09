@@ -40,7 +40,7 @@ const ApiErrorSchema = z
 const ERROR_RESPONSES = {
   400: 'Validation failed or the request is malformed',
   401: 'Missing or invalid credentials',
-  403: 'Authenticated but not allowed (permission or CSRF)',
+  403: 'Authenticated but not allowed (permission)',
   404: 'Resource not found',
   409: 'Conflicts with the current state',
   429: 'Rate limited',
@@ -158,9 +158,6 @@ export function generateOpenApi(mounts: readonly RouteMount[], options: OpenApiO
             : '',
           role ? `Requires the \`${role}\` role.` : '',
           optionalAuth ? 'Authentication is optional; signed-in callers get personalised results.' : '',
-          !['get', 'head'].includes(method) && (requiresAuth || optionalAuth)
-            ? 'Cookie-authenticated browser calls must send `X-CSRF-Token`.'
-            : '',
         ].filter(Boolean);
 
         const body = override.requestSchema

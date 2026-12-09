@@ -11,7 +11,6 @@ export interface ApiErrorBody {
 
 /** Error codes clients branch on. */
 export const ERROR_CODES = {
-  CSRF_INVALID: 'CSRF_INVALID',
   QUOTE_EXPIRED: 'QUOTE_EXPIRED',
   PRICE_CHANGED: 'PRICE_CHANGED',
   QUOTE_CART_MISMATCH: 'QUOTE_CART_MISMATCH',

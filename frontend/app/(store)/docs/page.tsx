@@ -73,8 +73,7 @@ export default function DocsPage() {
         <Section id="api" title="REST API">
           <p>
             All routes live under <code className={inline}>{origin}/api/v1</code>. Authentication uses JWT, sent as an httpOnly cookie or an{' '}
-            <code className={inline}>Authorization: Bearer</code> header. Cookie-authenticated writes also send an{' '}
-            <code className={inline}>X-CSRF-Token</code> header, and staff routes need a permission such as{' '}
+            <code className={inline}>Authorization: Bearer</code> header. Staff routes need a permission such as{' '}
             <code className={inline}>orders:manage</code>.
           </p>
           <p>

@@ -4,7 +4,6 @@ import { API_PREFIX } from './paths';
 
 export const ACCESS_COOKIE = 'access_token';
 export const REFRESH_COOKIE = 'refresh_token';
-export const CSRF_COOKIE = 'csrf_token';
 /** The refresh token is only ever sent to the auth endpoints that consume it. */
 const REFRESH_COOKIE_PATH = `${API_PREFIX}/auth`;
 
@@ -28,9 +27,6 @@ export const refreshCookieOptions = (maxAge: number): CookieOptions => ({
   path: REFRESH_COOKIE_PATH,
   maxAge,
 });
-
-/** Readable by same-site scripts; cross-site clients get the value from the response body instead. */
-export const csrfCookieOptions = (): CookieOptions => ({ ...cookieBase(), httpOnly: false });
 
 export function clearAuthCookies(res: Response): void {
   const base = cookieBase();
