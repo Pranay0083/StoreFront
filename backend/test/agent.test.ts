@@ -144,7 +144,6 @@ describe('mcp endpoint', () => {
     const list = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }).expect(200);
     expect(list.body.result.tools.map((tool: { name: string }) => tool.name).sort()).toEqual([
       'get_best_price',
-      'get_order_status',
       'get_product_details',
       'get_store_info',
       'list_categories',
@@ -163,5 +162,16 @@ describe('mcp endpoint', () => {
     }).expect(200);
     expect(missing.body.result.isError).toBe(true);
     await t.http().get(`${API}/mcp`).expect(405);
+  });
+
+  it('keeps order lookup and write tools out of MCP, refusing them in plain words', async () => {
+    for (const [id, name, args] of [
+      [4, 'get_order_status', { orderNumber: 'SF-1', email: 'someone@test.dev' }],
+      [5, 'add_to_cart', { slug: 'canvas-sneakers', size: 'M' }],
+    ] as const) {
+      const res = await rpc({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }).expect(200);
+      expect(res.body.result.isError).toBe(true);
+      expect(JSON.parse(res.body.result.content[0].text)).toEqual({ error: 'This tool is not available here' });
+    }
   });
 });

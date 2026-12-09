@@ -30,6 +30,8 @@ export const getOrderStatus = defineTool({
   title: 'Get order status',
   description:
     'Look up the status and timeline of an order. Signed-in customers need only the order number (or none for their latest order); guests need the order number and the account email.',
+  // Chat only: over MCP any script could try order numbers and emails against it.
+  channels: ['widget'],
   schema: StatusSchema,
   async execute(args: z.infer<typeof StatusSchema>, ctx: ToolContext): Promise<ToolResult> {
     if (ctx.user) {

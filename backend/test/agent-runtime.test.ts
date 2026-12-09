@@ -308,7 +308,7 @@ describe('prompt injection through user-generated content', () => {
     );
     await chat('add the oxford shirt to my bag').expect(200);
     expect(model.requests[0].tools.map(tl => tl.name)).not.toContain('add_to_cart');
-    expect((model.requests[1].messages.at(-1) as { content: string }).content).toMatch(/needs the customer to be signed in/);
+    expect((model.requests[1].messages.at(-1) as { content: string }).content).toMatch(/This action needs the customer to be signed in/);
     expect(await PendingActionModel.countDocuments()).toBe(0);
   });
 });

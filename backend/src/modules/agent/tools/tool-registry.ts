@@ -56,7 +56,13 @@ export function createToolRegistry(tools: readonly AgentTool[]): ToolRegistry {
     const tool = byName.get(name);
     if (!tool || !availableIn(tool, ctx)) {
       log.debug({ tool: name, channel: ctx.channel, signedIn: !!ctx.user, known: !!tool }, 'Tool: refused, unknown or not available here');
-      return { ok: false, result: { error: tool ? `${name} needs the customer to be signed in` : `Unknown tool ${name}` } };
+      // The reason never names the tool: tool names in a result read as instructions to the output guard.
+      const reason = !tool
+        ? `Unknown tool ${name}`
+        : !tool.channels.includes(ctx.channel)
+          ? 'This tool is not available here'
+          : 'This action needs the customer to be signed in';
+      return { ok: false, result: { error: reason } };
     }
     let input: unknown = rawArgs;
     if (typeof rawArgs === 'string') {
