@@ -53,7 +53,7 @@ That gives the code three rules:
 | payments | `webhookevents`, refund saga | orders, inventory, `PaymentGateway` | `RefundCompleted`, `RefundFailed` | `RefundRequested` |
 | auth | users, sessions, login attempts | — | — | — |
 | notifications | notification log | e-mail and messaging providers | — | order, refund and cart events |
-| experiments, recommendations, search, realtime, storefront | their own collections or indexes | — | — | domain events (conversions, reindexing, SSE fan-out, ISR revalidation) |
+| recommendations, search, realtime, storefront | their own collections or indexes | — | — | domain events (reindexing, SSE fan-out, ISR revalidation) |
 | agent, mcp | conversations, `agent_pending_actions` | catalog, pricing, orders, cart (through the tool registry) | — | — |
 | admin, imports, operations | audit log, uploads (GridFS), dead letters | the owning modules' services | — | — |
 

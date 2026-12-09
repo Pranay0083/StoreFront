@@ -7,8 +7,6 @@ import { authRoutes } from '../modules/auth/auth.routes';
 import { cartRoutes } from '../modules/cart/cart.routes';
 import { catalogRoutes } from '../modules/catalog/catalog.routes';
 import { registerCatalogCacheHandlers } from '../modules/catalog/cached-catalog';
-import { registerExperimentHandlers } from '../modules/experiments/experiments.handlers';
-import { adminExperimentsRoutes, adminFlagsRoutes, experimentsRoutes } from '../modules/experiments/experiments.routes';
 import { adminRecommendationsRoutes, recommendationsRoutes } from '../modules/recommendations/recommendations.routes';
 import { recommendationsBackground } from '../modules/recommendations/recommendations.service';
 import { registerRealtimeHandlers } from '../modules/realtime/realtime.handlers';
@@ -128,7 +126,6 @@ export function buildContainer(env: Env, infra: Infrastructure = memoryInfrastru
     ({ bus }) => registerPricingHandlers(bus),
     ({ bus }) => registerRefundSaga(bus),
     wiring => registerPaymentJobs(wiring),
-    ({ bus }) => registerExperimentHandlers(bus),
     recommendationsBackground,
     ({ bus }) => registerRealtimeHandlers(bus),
     registerImportJobs,
@@ -200,7 +197,6 @@ export function buildHttp(container: Container) {
       rateLimits: { catalogRead: ['GET /'] },
       docs: { 'GET /': { summary: 'Offers live now, with their in-stock pieces and a worked example priced by the pricing engine' } },
     },
-    { path: '/experiments', router: experimentsRoutes() },
     {
       path: '/realtime',
       router: realtimeRoutes(),
@@ -225,8 +221,6 @@ export function buildHttp(container: Container) {
       },
     },
     { path: '/admin/recommendations', router: adminRecommendationsRoutes() },
-    { path: '/admin/flags', router: adminFlagsRoutes() },
-    { path: '/admin/experiments', router: adminExperimentsRoutes() },
     { path: '/admin', router: adminRoutes() },
     { path: '/openapi.json', router: openApiRoutes(() => apiSpec(routes.mounts)), docs: false },
     { path: '/docs', router: docsUiRoutes(`${API_PREFIX}/openapi.json`), docs: false },

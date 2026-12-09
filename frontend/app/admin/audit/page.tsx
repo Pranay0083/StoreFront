@@ -50,8 +50,6 @@ function describe(e: AuditLogEntry): string {
   const noun: Record<string, string> = {
     promotions: 'promotion',
     products: 'product',
-    flags: 'feature flag',
-    experiments: 'experiment',
     orders: 'order',
     users: 'user',
     reviews: 'review',

@@ -12,7 +12,6 @@ import { recordOpeningBalances } from '../../modules/inventory/opening-balances'
 import { generateOrderNumber } from '../../modules/orders/order-number';
 import { OrderModel } from '../../modules/orders/order.model';
 import { ReviewModel } from '../../modules/reviews/review.model';
-import { seedDemoExperiments } from './demo-experiments';
 import { DEMO_PRODUCTS } from './demo-products';
 import { seedDemoPromotions } from './demo-promotions';
 
@@ -94,7 +93,6 @@ export async function seedDemoData(env: Pick<Env, 'ADMIN_EMAIL' | 'ADMIN_PASSWOR
   await seedAdmin(env);
   const customer = await seedCustomer(DEMO_CUSTOMER.email, DEMO_CUSTOMER.name, DEMO_CUSTOMER.password);
   await seedDemoPromotions();
-  await seedDemoExperiments(mongoose.connection.db!);
   const freshCatalog = (await ProductModel.countDocuments()) === 0;
   const products = await topUpCatalog();
   if (!freshCatalog) {

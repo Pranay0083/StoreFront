@@ -3,7 +3,6 @@
 import { QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { refreshExperiments } from '@/lib/experiments';
 import { api, isClientError, loadSession } from '@/lib/api';
 import { makeQueryClient, queryKeys } from '@/lib/query';
 import { local } from '@/lib/storage';
@@ -147,7 +146,6 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
 
   const onSignedIn = useCallback(
     (next: User) => {
-      refreshExperiments();
       mergedFor.current = null;
       queryClient.invalidateQueries();
       setAuth({ status: 'signedIn', user: next });
@@ -175,7 +173,6 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     // Signing out always ends the session here; a failed call leaves only a cookie the server expires.
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
-    refreshExperiments();
     mergedFor.current = null;
     queryClient.clear();
     setAuth(GUEST);

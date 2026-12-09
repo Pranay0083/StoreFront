@@ -42,7 +42,6 @@ without them the same code runs on in-memory implementations.
   - Token cost tracking.
   - A 34-scenario eval suite that confirms actions end to end and checks the database, run against several models ([agent evals](docs/agent-evals.md)).
 - **Growth and back office.**
-  - Feature flags and A/B experiments with a two-proportion z-test.
   - Frequently-bought-together recommendations mined with association rules.
   - Live order and stock updates over SSE.
   - CSV bulk import.
@@ -205,7 +204,6 @@ flowchart LR
   subgraph Engagement
     agent[agent<br/>tool registry, LLM adapters]
     mcp[mcp]
-    experiments[experiments<br/>flags, A/B]
     recs[recommendations]
     realtime[realtime<br/>SSE hub]
     notifications[notifications]
@@ -230,12 +228,12 @@ flowchart LR
   imports --> catalog
   admin --> orders & catalog
   orders & payments & catalog & inventory -- append events --> core
-  core -- deliver --> notifications & realtime & recs & experiments & search & storefront & pricing & inventory & payments & catalog
+  core -- deliver --> notifications & realtime & recs & search & storefront & pricing & inventory & payments & catalog
   ops --> core
 ```
 
 Modules call each other by importing the functions they need, and react to each other through
-domain events: the refund saga, cache and search invalidation, notifications, experiment conversions,
+domain events: the refund saga, cache and search invalidation, notifications,
 promotion releases, realtime fan-out and storefront revalidation are all event handlers. Only the
 composition root picks concrete adapters (Redis or memory, Razorpay or demo, Anthropic or Groq).
 
@@ -274,7 +272,7 @@ sequenceDiagram
     API->>W: job payments.process-webhook
   end
   Note over API,W: both paths call confirmPayment: one transaction moves the reservation active → committed<br/>(SALE rows) and saves the aggregate with an optimistic version check. The loser conflicts, retries,<br/>sees paid and returns alreadyProcessed, so exactly one OrderPaid is written
-  W->>DB: outbox relay → OrderPaid handlers (e-mail, experiments, recommendations, cache)
+  W->>DB: outbox relay → OrderPaid handlers (e-mail, recommendations, cache)
 ```
 
 ### Refund saga
@@ -381,14 +379,14 @@ backend/                 @storefront/api
   src/core/              config, http (rate limits, idempotency, OpenAPI), events (bus, outbox,
                          relays), queue (BullMQ or memory, dead letters), cache, persistence, resilience,
                          observability, composition root
-  src/modules/           admin agent auth cart catalog docs experiments imports inventory mcp
+  src/modules/           admin agent auth cart catalog docs imports inventory mcp
                          notifications operations orders payments pricing realtime recommendations
                          reviews search storefront
   src/db/                migration runner, numbered migrations, demo seed
   scripts/               pricing benchmark, agent eval, e2e server, OpenAPI generator
   test/                  integration, concurrency and infrastructure tests
 frontend/                @storefront/web: Next.js app (app/(store), app/admin, app/api/revalidate),
-                         components, lib (API client, query hooks, experiments), e2e/ Playwright
+                         components, lib (API client, query hooks), e2e/ Playwright
 packages/contracts/      @storefront/contracts: shared zod schemas, types, money, RBAC, transitions
 docs/                    architecture, ADRs, performance and the detailed guides below
 ```

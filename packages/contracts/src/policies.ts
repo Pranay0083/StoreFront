@@ -383,7 +383,7 @@ const privacy: PolicyDocument = {
   slug: 'privacy',
   title: 'Privacy',
   summary: 'What STOREFRONT stores about you, why, and who else sees it.',
-  lastUpdated: UPDATED,
+  lastUpdated: '2026-12-09',
   keyPoints: [
     'We keep your account, your orders with their delivery addresses, your saved bag, your reviews and your chats with the assistant.',
     'Payment details are handled by Razorpay and never stored by us.',
@@ -452,15 +452,6 @@ const privacy: PolicyDocument = {
       ],
     },
     {
-      id: 'experiments',
-      heading: 'Experiments',
-      blocks: [
-        p(
-          'Sometimes we test two versions of part of the site. Your browser keeps a random visitor ID, and we record which version that ID was shown and whether it went on to order, so we can tell which version works better. When you sign in, the ID is linked to your account so you keep seeing the same version.',
-        ),
-      ],
-    },
-    {
       id: 'cookies',
       heading: 'Cookies and browser storage',
       blocks: [
@@ -471,7 +462,7 @@ const privacy: PolicyDocument = {
           'A security token that stops other websites from submitting forms on your behalf.',
         ),
         p(
-          'Your browser also stores your bag, the visitor ID used for experiments, the ID of your current assistant conversation and a note that you are signed in. There are no advertising or analytics cookies. Signing out clears the sign-in cookies, and clearing your browser’s site data removes the rest.',
+          'Your browser also stores your bag, the ID of your current assistant conversation and a note that you are signed in. There are no advertising or analytics cookies. Signing out clears the sign-in cookies, and clearing your browser’s site data removes the rest.',
         ),
       ],
     },
@@ -501,7 +492,7 @@ const privacy: PolicyDocument = {
       heading: 'Your choices',
       blocks: [
         p(
-          'You can shop and chat with the assistant without an account; we then keep only the chat and the experiment visitor ID. This demo store has no self-service way to delete an account or chat history yet; ask through the assistant and staff will see the request in the transcript.',
+          'You can shop and chat with the assistant without an account; we then keep only the chat. This demo store has no self-service way to delete an account or chat history yet; ask through the assistant and staff will see the request in the transcript.',
         ),
       ],
     },

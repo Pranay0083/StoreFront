@@ -1,13 +1,12 @@
 'use client';
 
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
   cartItemFor,
   formatINR,
   lineKey,
   MAX_PROMO_CODES,
-  NEAR_MISS_EXPERIMENT_KEY,
   type OptimizerReport,
   type PriceBreakdown as Breakdown,
   type PricedLine,
@@ -20,7 +19,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api, errorMessage } from '@/lib/api';
-import { useExperiment } from '@/lib/experiments';
 import { cn } from '@/lib/utils';
 
 /*
@@ -159,12 +157,9 @@ function ReceiptNotes({ breakdown }: { breakdown: ReceiptData }) {
   );
 }
 
-function NearMisses({ suggestions: all }: { suggestions: PricingSuggestion[] }) {
+function NearMisses({ suggestions }: { suggestions: PricingSuggestion[] }) {
   const { addItem } = useCart();
   const [adding, setAdding] = useState<string | null>(null);
-  const { variant, expose } = useExperiment(NEAR_MISS_EXPERIMENT_KEY);
-  useEffect(() => expose(), [expose]);
-  const suggestions = variant === 'hidden' ? [] : all;
 
   const addSuggested = async (s: PricingSuggestion) => {
     if (!s.slug || !s.size) return;

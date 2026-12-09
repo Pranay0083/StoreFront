@@ -34,7 +34,7 @@ describe('OpenAPI', () => {
     );
     expect(recs.security).toEqual([]);
 
-    expect(spec.paths['/admin/flags'].post['x-permissions']).toEqual(['experiments:manage']);
+    expect(spec.paths['/admin/promotions'].post['x-permissions']).toEqual(['promotions:write']);
     expect(spec.paths['/admin/imports'].post.requestBody!.content['multipart/form-data']).toBeTruthy();
     expect(spec.paths['/realtime/stream'].get.responses['2XX'].content!['text/event-stream']).toBeTruthy();
     expect(spec.paths['/pricing/quote'].post.security).toContainEqual({});

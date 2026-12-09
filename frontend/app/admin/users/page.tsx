@@ -50,7 +50,6 @@ const CAN: Record<Permission, string> = {
   'audit:read': 'read the audit log',
   'users:manage': 'change roles',
   'jobs:manage': 'run operations',
-  'experiments:manage': 'run experiments',
 };
 
 const canSentence = (role: Role) => {

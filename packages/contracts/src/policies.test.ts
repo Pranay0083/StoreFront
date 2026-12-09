@@ -112,7 +112,7 @@ describe('policies state the rules the code enforces', () => {
 
   it('privacy: names what is stored and that payment details stay with Razorpay', () => {
     const privacy = text('privacy');
-    for (const subject of ['password', 'delivery address', 'cookie', 'visitor ID', 'transcript', 'Razorpay', 'AI provider']) {
+    for (const subject of ['password', 'delivery address', 'cookie', 'transcript', 'Razorpay', 'AI provider']) {
       expect(privacy).toContain(subject);
     }
   });

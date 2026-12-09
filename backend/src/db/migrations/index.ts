@@ -22,6 +22,7 @@ import { promotionStorefrontVisibility } from './090-promotion-storefront-visibi
 import { dropConversationActionIndex } from './091-drop-conversation-action-index';
 import { gatewayPaymentFields } from './092-gateway-payment-fields';
 import { productRatingSum } from './093-product-rating-sum';
+import { dropExperiments } from './094-drop-experiments';
 
 export const migrations: readonly Migration[] = [
   ensureIndexes,
@@ -47,4 +48,5 @@ export const migrations: readonly Migration[] = [
   dropConversationActionIndex,
   gatewayPaymentFields,
   productRatingSum,
+  dropExperiments,
 ];
