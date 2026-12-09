@@ -455,11 +455,10 @@ const privacy: PolicyDocument = {
       id: 'cookies',
       heading: 'Cookies and browser storage',
       blocks: [
-        p('STOREFRONT sets three cookies, all needed for the site to work:'),
+        p('STOREFRONT sets two cookies, both needed for the site to work:'),
         list(
           'A short-lived sign-in cookie that proves who you are on each request. Scripts on the page can’t read it.',
           'A refresh cookie that keeps you signed in between visits. It is sent only to the sign-in service and replaced every time it is used; if an old copy is ever used again, that sign-in is ended everywhere.',
-          'A security token that stops other websites from submitting forms on your behalf.',
         ),
         p(
           'Your browser also stores your bag, the ID of your current assistant conversation and a note that you are signed in. There are no advertising or analytics cookies. Signing out clears the sign-in cookies, and clearing your browser’s site data removes the rest.',
