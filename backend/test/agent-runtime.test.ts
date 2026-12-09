@@ -70,6 +70,7 @@ describe('agent runtime', () => {
 
     const res = await chat('any oxford shirts?').expect(200);
     expect(res.body).toMatchObject({ reply: 'Try the [Oxford Shirt](/products/oxford-shirt) at ₹1,000.', actions: [] });
+    expect(res.body.products).toMatchObject([{ slug: 'oxford-shirt', title: 'Oxford Shirt', price: 100_000 }]);
     expect(res.body.usage).toMatchObject({ provider: 'scripted', llmCalls: 2 });
     expect(model.requests[1].messages.at(-1)).toMatchObject({ role: 'tool', name: 'search_products' });
     expect((model.requests[1].messages.at(-1) as { content: string }).content).toMatch(/^<tool_result name="search_products">/);
@@ -115,6 +116,34 @@ describe('agent runtime', () => {
         .join(''),
     ).toBe('We carry Footwear right now.');
     expect(events.at(-1)).toMatchObject({ event: 'done', data: { reply: 'We carry Footwear right now.', sessionId: 'session-stream-1' } });
+  });
+
+  it('attaches a product card for each product the reply links to, in order, and streams them before done', async () => {
+    await createProduct({ title: 'Linen Shirt', price: 279_900, compareAtPrice: 329_900 });
+    await createProduct({ title: 'Wool Scarf', price: 99_900 });
+    const reply =
+      'Try the [Wool Scarf](/products/wool-scarf), the [Linen Shirt](/products/linen-shirt) or [Gone](/products/no-such-piece).';
+    useModel(() => ({ text: reply }));
+
+    const res = await t
+      .http()
+      .post(`${API}/agent/chat/stream`)
+      .send({ sessionId: 'session-cards-1', message: 'something light?' })
+      .buffer(true)
+      .parse((r, cb) => {
+        let body = '';
+        r.on('data', (c: Buffer) => (body += c.toString()));
+        r.on('end', () => cb(null, body));
+      })
+      .expect(200);
+    const events = parseSse(res.body as string);
+    const cards = events.find(e => e.event === 'products')?.data.products;
+    // Unknown slugs are skipped; the order follows the reply.
+    expect(cards.map((c: { slug: string }) => c.slug)).toEqual(['wool-scarf', 'linen-shirt']);
+    expect(cards[1]).toMatchObject({ title: 'Linen Shirt', price: 279_900, compareAtPrice: 329_900, sizesInStock: ['M', 'L'] });
+    expect(cards[1].image).toMatch(/^https:\/\/images\.unsplash\.com\//);
+    expect(events.findIndex(e => e.event === 'products')).toBeLessThan(events.findIndex(e => e.event === 'done'));
+    expect(events.at(-1)!.data.products).toEqual(cards);
   });
 
   it('stops when the client cancels', async () => {

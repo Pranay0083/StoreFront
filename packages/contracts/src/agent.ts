@@ -59,10 +59,26 @@ export interface AgentMessageUsage extends AgentUsage {
   latencyMs: number;
 }
 
+/** A product Aria links to in her reply, shown as a card under it with its sizes and an Add to bag button. */
+export interface AgentProductCard {
+  slug: string;
+  title: string;
+  image?: string;
+  /** Paise. */
+  price: number;
+  /** Paise; the "was" price of a marked-down piece. */
+  compareAtPrice?: number;
+  rating: number;
+  numReviews: number;
+  sizesInStock: string[];
+}
+
 export interface AgentChatResult {
   reply: string;
   sessionId: string;
   actions: PendingActionView[];
+  /** The products the reply links to, in the order it mentions them. */
+  products: AgentProductCard[];
   usage: AgentMessageUsage;
 }
 
@@ -92,7 +108,8 @@ export type ChatInput = z.infer<typeof ChatSchema>;
 export type AgentEvent =
   | { type: 'token'; text: string }
   | { type: 'tool'; name: string; title: string; status: 'start' | 'end'; ok?: boolean }
-  | { type: 'action'; action: PendingActionView };
+  | { type: 'action'; action: PendingActionView }
+  | { type: 'products'; products: AgentProductCard[] };
 
 /** Server-Sent Events of `POST /agent/chat/stream`: every AgentEvent, then `done` or `error`. */
 export type AgentStreamEvent =

@@ -1,17 +1,20 @@
-import type {
-  AgentChatResult,
-  AgentEvent,
-  AgentMessageUsage,
-  AgentUsage,
-  CartItem,
-  CartLine,
-  PendingActionView,
+import {
+  sizesInStock,
+  type AgentChatResult,
+  type AgentEvent,
+  type AgentMessageUsage,
+  type AgentProductCard,
+  type AgentUsage,
+  type CartItem,
+  type CartLine,
+  type PendingActionView,
 } from '@storefront/contracts';
 import { config } from '../../core/config/env';
 import { AppError, BadGatewayError, ServiceUnavailableError } from '../../core/errors';
 import type { AuthUser } from '../../core/http/types';
 import { moduleLogger } from '../../core/logger';
 import * as cart from '../cart/cart.service';
+import * as catalog from '../catalog/catalog.service';
 import { observeLlmCall } from '../operations/business-metrics';
 import { buildSystemPrompt } from './agent.prompt';
 import { buildContextWindow } from './context/context-window';
@@ -199,7 +202,9 @@ async function run(provider: LLMProvider, input: ChatInput, user: AuthUser | nul
     { sessionId: input.sessionId, userId: user?.id, llmCalls: usage.llmCalls, costUsd: usage.costUsd },
     'Agent processed chat message',
   );
-  return { reply, sessionId: input.sessionId, actions: proposed, usage: messageUsage };
+  const products = await linkedProducts(reply);
+  if (products.length) emit({ type: 'products', products });
+  return { reply, sessionId: input.sessionId, actions: proposed, products, usage: messageUsage };
 }
 
 async function generate(
@@ -241,4 +246,30 @@ async function loadBag(user: AuthUser | null, lines: CartLine[] = []): Promise<C
     log.warn({ err }, 'Could not load the bag for the agent');
     return [];
   }
+}
+
+/** `[Title](/products/slug)` links in a reply: the products Aria recommended, in the order she mentions them. */
+const PRODUCT_LINK = /\]\(\/products\/([a-z0-9-]+)\)/g;
+const MAX_PRODUCT_CARDS = 6;
+
+/** Cards for the products the reply links to, read fresh from the catalog (so price and stock are current). */
+async function linkedProducts(reply: string): Promise<AgentProductCard[]> {
+  const slugs = [...new Set([...reply.matchAll(PRODUCT_LINK)].map(m => m[1]))].slice(0, MAX_PRODUCT_CARDS);
+  if (!slugs.length) return [];
+  log.debug({ slugs }, 'Chat: loading the products the reply links to, for the cards');
+  const found = await Promise.all(slugs.map(slug => catalog.findBySlug(slug)));
+  const cards = found
+    .filter(p => p !== null)
+    .map(p => ({
+      slug: p.slug,
+      title: p.title,
+      ...(p.images[0] && { image: p.images[0] }),
+      price: p.price,
+      ...(p.compareAtPrice && p.compareAtPrice > p.price && { compareAtPrice: p.compareAtPrice }),
+      rating: p.rating ?? 0,
+      numReviews: p.numReviews ?? 0,
+      sizesInStock: sizesInStock(p),
+    }));
+  log.debug({ linked: slugs.length, cards: cards.length }, 'Chat: product cards ready');
+  return cards;
 }

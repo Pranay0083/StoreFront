@@ -5,6 +5,7 @@ import {
   AGENT_ACTION_LABELS,
   toCartLine,
   type AgentChatResult,
+  type AgentProductCard,
   type AgentStreamEvent,
   type ChatInput,
   type PendingActionView,
@@ -13,6 +14,7 @@ import { ArrowUp, Check, Loader2, MessageSquare, Square, X } from 'lucide-react'
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { AgentProductCards } from '@/components/agent-product-cards';
 import { useAuth, useCart } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,6 +26,7 @@ interface Msg {
   role: 'user' | 'assistant';
   content: string;
   action?: PendingActionView;
+  products?: AgentProductCard[];
   tools?: Array<{ name: string; title: string; done: boolean }>;
   streaming?: boolean;
 }
@@ -52,7 +55,9 @@ function renderInline(text: string, keyPrefix: string) {
     const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
     if (link) {
       const href = link[2];
-      const internal = href.startsWith('/');
+      const internal = href.startsWith('/') && !href.startsWith('//');
+      // Only site paths and web links become links; anything else (javascript:, data:) stays plain text.
+      if (!internal && !/^https?:\/\//i.test(href)) return <span key={`${keyPrefix}-${i}`}>{link[1]}</span>;
       return internal ? (
         <Link key={`${keyPrefix}-${i}`} href={href} className="font-medium underline underline-offset-2 hover:opacity-70">
           {link[1]}
@@ -70,7 +75,8 @@ function renderInline(text: string, keyPrefix: string) {
       );
     }
     const bold = part.match(/^\*\*([^*]+)\*\*$/);
-    if (bold) return <strong key={`${keyPrefix}-${i}`}>{bold[1]}</strong>;
+    // The model often bolds a link ("**[Title](/products/slug)**"), so the inside is rendered too.
+    if (bold) return <strong key={`${keyPrefix}-${i}`}>{renderInline(bold[1], `${keyPrefix}-${i}`)}</strong>;
     return <span key={`${keyPrefix}-${i}`}>{part}</span>;
   });
 }
@@ -219,7 +225,13 @@ function AgentWidgetInner() {
   };
 
   const finish = (result: AgentChatResult) =>
-    updateLast(m => ({ ...m, content: result.reply, action: result.actions.at(-1) ?? m.action, streaming: false }));
+    updateLast(m => ({
+      ...m,
+      content: result.reply,
+      action: result.actions.at(-1) ?? m.action,
+      products: result.products?.length ? result.products : m.products,
+      streaming: false,
+    }));
 
   const send = async (text: string) => {
     const message = text.trim();
@@ -256,6 +268,7 @@ function AgentWidgetInner() {
                 : (m.tools ?? []).map(t => (t.name === e.data.name ? { ...t, done: true } : t)),
           }));
         else if (e.event === 'action') updateLast(m => ({ ...m, action: e.data.action }));
+        else if (e.event === 'products') updateLast(m => ({ ...m, products: e.data.products }));
         else if (e.event === 'done') finish(e.data);
         else if (e.event === 'error') updateLast(m => ({ ...m, content: e.data.error, streaming: false }));
       }
@@ -378,6 +391,7 @@ function AgentWidgetInner() {
                         </div>
                       )
                     )}
+                    {!!m.products?.length && <AgentProductCards products={m.products} />}
                     {m.action && <ActionCard action={m.action} onResolve={resolve} />}
                   </div>
                 </div>
