@@ -26,7 +26,19 @@ export function buildApp(container: Container, http: Http = buildHttp(container)
   app.use(container.metrics.httpMiddleware());
   app.use(probes(container));
   app.use(securityHeaders(env));
-  app.use(pinoHttp({ logger, genReqId: req => (req as express.Request).requestId ?? '' }));
+  // One line per request ("POST /api/v1/orders 201 893ms"). Headers are left out: they were most of
+  // the noise, and they carry credentials.
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: req => (req as express.Request).requestId ?? '',
+      serializers: { req: () => undefined, res: () => undefined },
+      customAttributeKeys: { responseTime: 'ms' },
+      customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info'),
+      customSuccessMessage: (req, res, ms) => `${req.method} ${req.originalUrl ?? req.url} ${res.statusCode} ${Math.round(ms)}ms`,
+      customErrorMessage: (req, res, err) => `${req.method} ${req.originalUrl ?? req.url} ${res.statusCode} ${err.message}`,
+    }),
+  );
 
   app.use(corsPolicy(env, path => path.startsWith(API_PREFIX) && http.routes.ownsCors(path.slice(API_PREFIX.length))));
   app.use(

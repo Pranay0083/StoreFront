@@ -6,8 +6,8 @@ import { requestContext } from './request-context';
 const { NODE_ENV, LOG_LEVEL } = loadLoggingEnv();
 
 /**
- * The request logger (pino-http) records request and response headers. These carry session
- * credentials (JWT cookies, Bearer tokens) and must never reach the log stream.
+ * The request logger no longer records headers, but if one is ever logged again it must not leak
+ * session credentials (JWT cookies, Bearer tokens) or the webhook signature.
  */
 const REDACTED_HEADERS = [
   'req.headers.cookie',
@@ -28,7 +28,20 @@ export const logger = pino({
       ...(span && { traceId: span.traceId, spanId: span.spanId }),
     };
   },
-  transport: NODE_ENV === 'development' ? { target: 'pino-pretty', options: { colorize: true, translateTime: 'SYS:standard' } } : undefined,
+  // Development: one line per entry, "17:04:21 INFO [orders] Order created {orderId: …}".
+  transport:
+    NODE_ENV === 'development'
+      ? {
+          target: 'pino-pretty',
+          options: {
+            colorize: true,
+            singleLine: true,
+            translateTime: 'SYS:HH:MM:ss',
+            ignore: 'pid,hostname,module,requestId,ms',
+            messageFormat: '{if module}[{module}] {end}{msg}',
+          },
+        }
+      : undefined,
 });
 
 /** A logger whose lines carry `module: <name>`, so one module's steps can be filtered out of the stream. */
