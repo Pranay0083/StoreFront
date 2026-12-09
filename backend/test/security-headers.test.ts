@@ -38,6 +38,17 @@ describe('CORS', () => {
     expect(res.headers['access-control-max-age']).toBe('600');
   });
 
+  it('permits If-Match in preflight, so a cross-site admin can save a versioned promotion', async () => {
+    const res = await t
+      .http()
+      .options(`${API}/admin/promotions/6ae6352ba2c8d7d4cf55df19`)
+      .set('Origin', 'http://localhost:3000')
+      .set('Access-Control-Request-Method', 'PUT')
+      .set('Access-Control-Request-Headers', 'content-type,if-match')
+      .expect(204);
+    expect(res.headers['access-control-allow-headers']).toMatch(/if-match/i);
+  });
+
   it('leaves MCP to its own open policy', async () => {
     const res = await t
       .http()

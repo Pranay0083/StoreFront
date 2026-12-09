@@ -34,7 +34,8 @@ export function corsPolicy(env: SecurityEnv, ownCors: (path: string) => boolean)
     origin: (origin, done) => done(null, !origin || allowed.has(origin)),
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization', IDEMPOTENCY_HEADER, REQUEST_ID_HEADER],
+    // If-Match carries the version for optimistic-concurrency edits (promotions).
+    allowedHeaders: ['Content-Type', 'Authorization', 'If-Match', IDEMPOTENCY_HEADER, REQUEST_ID_HEADER],
     exposedHeaders: ['RateLimit', 'RateLimit-Policy', 'Retry-After', REQUEST_ID_HEADER],
     maxAge: 600,
   });
