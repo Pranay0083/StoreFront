@@ -1,13 +1,30 @@
 # StoreFront
 
-A full-stack commerce platform built to production standards: a Next.js 15 storefront and admin, a
-TypeScript modular-monolith API, and a background worker. Behind the shop sits a data-driven
-**promotion engine** that uses branch-and-bound search to find the cheapest valid combination of
-overlapping offers. Checkout is **concurrency-safe**: under a 300-buyer race for the last 50 units it
-sold exactly 50. Every side effect leaves through a **transactional outbox**, refunds run as a
-**saga with compensation**, and an **AI shopping assistant** acts on the store through tools, with
-customer confirmation before any write. Redis, Meilisearch and the observability stack are optional;
-without them the same code runs on in-memory implementations.
+A full-stack online shop with an admin dashboard, a promotion engine and an AI shopping assistant.
+
+![Browsing the catalogue, adding to the cart, checking out with the demo gateway and asking the assistant a question](docs/media/demo.gif)
+
+## Quick start
+
+With Docker running:
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:3000. No `.env` file is needed: Compose supplies local defaults, seeds the demo
+catalog on first start and uses the built-in demo payment gateway. The assistant needs an LLM key (see
+[Running locally](#running-locally)). Stop it with `docker compose down` (add `-v` to wipe the data).
+
+## What's inside
+
+A Next.js 15 storefront and admin, a TypeScript modular-monolith API, and a background worker. Behind
+the shop sits a data-driven **promotion engine** that uses branch-and-bound search to find the cheapest
+valid combination of overlapping offers. Checkout is **concurrency-safe**: under a 300-buyer race for
+the last 50 units it sold exactly 50. Every side effect leaves through a **transactional outbox**,
+refunds run as a **saga with compensation**, and an **AI shopping assistant** acts on the store through
+tools, with customer confirmation before any write. Redis, Meilisearch and the observability stack are
+optional; without them the same code runs on in-memory implementations.
 
 **Demo accounts:**
 - Customer: `customer@storefront.dev` / `Customer@123`
@@ -76,7 +93,7 @@ without them the same code runs on in-memory implementations.
 | Testing | Vitest, Supertest, mongodb-memory-server, fast-check, Playwright, Lighthouse CI |
 | Delivery | npm workspaces, Docker multi-stage non-root images, Docker Compose, GitHub Actions, Render blueprint |
 
-## Quickstart
+## Running locally
 
 ### Everything in Docker
 
@@ -86,8 +103,8 @@ docker compose up --build       # web :3000 · api :4001 · worker · mongo (rep
 docker compose --profile observability up --build   # adds Jaeger :16686
 ```
 
-Open http://localhost:3000. The API applies migrations and seeds the demo catalog (60 products, about
-110 historical orders and 9 overlapping promotions) on first start.
+Open http://localhost:3000. The API applies migrations and seeds the demo catalog (60 products, 110
+historical orders and 15 overlapping promotions) on first start.
 
 ### Local development without Redis
 
@@ -196,6 +213,7 @@ flowchart LR
     catalog[catalog<br/>products, query builder,<br/>caching decorator]
     cart[cart]
     pricing[pricing<br/>promotion engine,<br/>quotes, redemptions]
+    offers[offers<br/>live-offer read model,<br/>worked examples]
     orders[orders<br/>aggregate, reservations]
     inventory[inventory<br/>ledger, reconcile]
     payments[payments<br/>gateways, webhooks,<br/>refund saga]
@@ -222,13 +240,14 @@ flowchart LR
   payments --> orders & inventory
   catalog --> inventory & search
   pricing -. reads products via its own port .-> catalog
+  offers --> pricing
   reviews --> orders
   agent --> catalog & pricing & orders & cart
   mcp --> agent
   imports --> catalog
   admin --> orders & catalog
   orders & payments & catalog & inventory -- append events --> core
-  core -- deliver --> notifications & realtime & recs & search & storefront & pricing & inventory & payments & catalog
+  core -- deliver --> notifications & realtime & recs & search & storefront & pricing & inventory & payments & catalog & offers
   ops --> core
 ```
 
@@ -380,8 +399,8 @@ backend/                 @storefront/api
                          relays), queue (BullMQ or memory, dead letters), cache, persistence, resilience,
                          observability, composition root
   src/modules/           admin agent auth cart catalog docs imports inventory mcp
-                         notifications operations orders payments pricing realtime recommendations
-                         reviews search storefront
+                         notifications offers operations orders payments pricing realtime
+                         recommendations reviews search storefront
   src/db/                migration runner, numbered migrations, demo seed
   scripts/               pricing benchmark, agent eval, e2e server, OpenAPI generator
   test/                  integration, concurrency and infrastructure tests
