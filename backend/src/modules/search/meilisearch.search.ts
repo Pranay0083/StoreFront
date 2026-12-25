@@ -59,8 +59,10 @@ export function meilisearchSearch(config: { host: string; apiKey?: string; index
   const client = new Meilisearch({ host: config.host, ...(config.apiKey && { apiKey: config.apiKey }) });
   const meiliIndex = client.index<ProductDocument>(config.indexUid);
 
+  // The client gives up after 5 s by default; a cold Meilisearch (first `docker compose up`) can take longer.
+  const wait = { timeout: 60_000 };
   const settle = async (task: ReturnType<typeof meiliIndex.addDocuments>) => {
-    if (waitForTasks) await task.waitTask();
+    if (waitForTasks) await task.waitTask(wait);
     else await task;
   };
 
@@ -70,7 +72,7 @@ export function meilisearchSearch(config: { host: string; apiKey?: string; index
 
     async configure() {
       log.debug({ index: config.indexUid }, 'Meilisearch: creating the index and applying its settings');
-      await client.createIndex(config.indexUid, { primaryKey: 'id' }).waitTask();
+      await client.createIndex(config.indexUid, { primaryKey: 'id' }).waitTask(wait);
       await meiliIndex
         .updateSettings({
           searchableAttributes: ['title', 'category', 'description'],
@@ -80,7 +82,7 @@ export function meilisearchSearch(config: { host: string; apiKey?: string; index
           displayedAttributes: ['id', 'slug', 'title', 'category', 'price'],
           typoTolerance: { enabled: true, minWordSizeForTypos: { oneTypo: 4, twoTypos: 8 } },
         })
-        .waitTask();
+        .waitTask(wait);
       log.debug({ index: config.indexUid }, 'Meilisearch: index configured');
     },
 
