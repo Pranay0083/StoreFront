@@ -40,7 +40,11 @@ export class RedisPubSub implements PubSub {
     private readonly logger: Logger,
     private readonly prefix: string,
   ) {
-    this.subscriber = publisher.duplicate();
+    // No ready check: ioredis writes SUBSCRIBE during the connection handshake (it is flagged `loading`),
+    // so the connection can enter subscriber mode before the ready check sends INFO, which ioredis then
+    // rejects ("Connection in subscriber mode"). A subscriber needs no ready check: SUBSCRIBE works while loading.
+    this.subscriber = publisher.duplicate({ enableReadyCheck: false });
+    this.subscriber.on('error', err => this.logger.error({ err }, 'Redis pub/sub connection error'));
     this.subscriber.on('message', (namespaced: string, message: string) => {
       const channel = namespaced.slice(this.prefix.length);
       for (const handler of this.handlers.get(channel) ?? []) {
